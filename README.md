@@ -40,7 +40,7 @@ docker compose -f docker/docker-compose.yml run --rm odoo-test
 
 La commande recrée la base `quinc_test` depuis zéro, installe le module `quincaillerie`
 et lance ses tests. Code de sortie 0 : tout passe. Elle échoue aussi si le module n'a
-pas pu être installé (c'est le cas tant qu'il n'est pas encore écrit).
+pas pu être installé.
 
 ## Version d'Odoo
 
