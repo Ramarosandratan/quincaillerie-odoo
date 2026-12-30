@@ -54,25 +54,43 @@ class ResCompany(models.Model):
             self.account_fiscal_country_id = madagascar
 
     def _quinc_setup_warehouses(self):
-        """Retourne les entrepôts des magasins, dans l'ordre de QUINC_SHOPS."""
+        """Retourne les entrepôts des magasins, dans l'ordre de QUINC_SHOPS.
+
+        Chaque magasin est recherché par son code, puis par son nom. Seul
+        l'entrepôt par défaut peut être renommé, pour le premier magasin :
+        tout autre entrepôt reste intact.
+        """
         Warehouse = self.env["stock.warehouse"].with_context(active_test=False)
-        codes = [code for _name, code in QUINC_SHOPS]
         warehouses = Warehouse.browse()
-        for name, code in QUINC_SHOPS:
-            warehouse = Warehouse.search(
-                [("company_id", "=", self.id), ("code", "=", code)])
-            if not warehouse:
-                # L'entrepôt créé par défaut par Odoo devient le premier magasin.
-                warehouse = Warehouse.search(
-                    [("company_id", "=", self.id), ("code", "not in", codes)],
-                    order="id", limit=1)
+        for index, (name, code) in enumerate(QUINC_SHOPS):
+            warehouse = (
+                Warehouse.search([("company_id", "=", self.id), ("code", "=", code)])
+                or Warehouse.search([("company_id", "=", self.id), ("name", "=", name)])
+            )
+            if not warehouse and index == 0:
+                warehouse = self._quinc_default_warehouse()
                 if warehouse:
                     warehouse.write({"name": name, "code": code})
-                else:
-                    warehouse = Warehouse.create(
-                        {"name": name, "code": code, "company_id": self.id})
+            if not warehouse:
+                warehouse = Warehouse.create(
+                    {"name": name, "code": code, "company_id": self.id})
             warehouses += warehouse
         return warehouses
+
+    def _quinc_default_warehouse(self):
+        """L'entrepôt actif qu'Odoo a créé pour la société, s'il existe encore
+        et n'est pas déjà un magasin.
+        """
+        # Société principale : identifiant externe. Autres sociétés : Odoo
+        # donne à l'entrepôt le nom de la société et ses 5 premiers caractères.
+        warehouse = self.env.ref("stock.warehouse0", raise_if_not_found=False)
+        if not warehouse or warehouse.company_id != self:
+            warehouse = self.env["stock.warehouse"].search(
+                [("company_id", "=", self.id), ("name", "=", self.name),
+                 ("code", "=", self.name[:5])])
+        names, codes = zip(*QUINC_SHOPS)
+        return warehouse.filtered(
+            lambda w: w.active and w.name not in names and w.code not in codes)
 
     def _quinc_setup_journals(self):
         """Retourne les journaux de caisse et de banque, indexés par nom."""

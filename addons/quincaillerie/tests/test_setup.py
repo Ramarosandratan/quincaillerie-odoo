@@ -59,9 +59,41 @@ class TestSetup(QuincCommon):
             return self.env[modele].with_context(active_test=False).search_count(
                 [("company_id", "=", self.company.id)])
 
+        def entrepots():
+            return [(w.id, w.name, w.code) for w in self._entrepots(self.company)]
+
         avant = {m: compte(m) for m in
                  ["stock.warehouse", "pos.config", "account.journal", "pos.payment.method"]}
         self.assertEqual(avant["pos.config"], 2)
+        entrepots_avant = entrepots()
         self.company._quinc_setup_shops()
         self.company._quinc_setup_shops()
         self.assertEqual(avant, {m: compte(m) for m in avant})
+        self.assertEqual(entrepots_avant, entrepots())
+
+    def _entrepots(self, societe):
+        return self.env["stock.warehouse"].with_context(active_test=False).search(
+            [("company_id", "=", societe.id)], order="id")
+
+    def test_entrepot_etranger_intact(self):
+        """Seul l'entrepôt par défaut est renommé : un dépôt reste un dépôt."""
+        societe = self.env["res.company"].create({"name": "Société d'essai"})
+        # En test, Odoo crée lui-même l'entrepôt par défaut de la société.
+        defaut = self._entrepots(societe)
+        self.assertEqual(len(defaut), 1)
+        depot = self.env["stock.warehouse"].create(
+            {"name": "Dépôt", "code": "DEP", "company_id": societe.id})
+        societe._quinc_setup_shops()
+        self.assertEqual((depot.name, depot.code), ("Dépôt", "DEP"))
+        self.assertEqual((defaut.name, defaut.code), ("Magasin 1", "MAG1"))
+        self.assertEqual(
+            sorted(self._entrepots(societe).mapped("code")), ["DEP", "MAG1", "MAG2"])
+
+    def test_magasin_retrouve_par_son_nom(self):
+        """Un code modifié à la main ne fait ni doublon ni erreur."""
+        magasin = self._entrepots(self.company).filtered(lambda w: w.code == "MAG2")
+        magasin.code = "M2"
+        avant = self._entrepots(self.company)
+        self.company._quinc_setup_shops()
+        self.assertEqual(self._entrepots(self.company), avant)
+        self.assertEqual((magasin.name, magasin.code), ("Magasin 2", "M2"))
