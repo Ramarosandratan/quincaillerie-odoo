@@ -8,3 +8,60 @@ class TestSetup(QuincCommon):
     def test_module_installe(self):
         module = self.env["ir.module.module"].search([("name", "=", "quincaillerie")])
         self.assertEqual(module.state, "installed")
+
+    def test_deux_magasins(self):
+        wh = self.env["stock.warehouse"].search([("company_id", "=", self.company.id)])
+        self.assertEqual(sorted(wh.mapped("code")), ["MAG1", "MAG2"])
+
+    def test_devise_ariary_sans_decimales(self):
+        self.assertEqual(self.company.currency_id.name, "MGA")
+        self.assertEqual(self.company.currency_id.rounding, 1.0)
+        # Odoo arrondit la demie vers le haut.
+        self.assertEqual(self.company.currency_id.round(1250.50), 1251.0)
+
+    def test_une_caisse_par_magasin(self):
+        configs = self.env["pos.config"].search([("company_id", "=", self.company.id)])
+        self.assertEqual(sorted(configs.mapped("name")), ["Caisse Magasin 1", "Caisse Magasin 2"])
+        self.assertEqual(
+            sorted(configs.mapped("picking_type_id.warehouse_id.code")), ["MAG1", "MAG2"])
+
+    def test_moyens_de_paiement(self):
+        configs = self.env["pos.config"].search([("company_id", "=", self.company.id)])
+        self.assertEqual(len(configs), 2)
+        for config in configs:
+            self.assertEqual(
+                sorted(config.payment_method_ids.mapped("name")),
+                ["Airtel Money", "Chèque", "Espèces", "MVola", "Orange Money"])
+            cash = config.payment_method_ids.filtered(lambda m: m.name == "Espèces")
+            self.assertIn(config.picking_type_id.warehouse_id.name, cash.journal_id.name)
+
+    def test_pas_de_credit_a_la_caisse(self):
+        methodes = self.env["pos.payment.method"].search([])
+        self.assertTrue(methodes)
+        self.assertFalse([n for n in methodes.mapped("name") if "rédit" in n])
+        # Une méthode sans journal est un « compte client », c'est-à-dire du crédit.
+        self.assertFalse(methodes.filtered(lambda m: not m.journal_id))
+
+    def test_aucune_taxe_par_defaut(self):
+        """Le plan générique apporte une taxe américaine de 15 % : elle ne doit
+        pas s'ajouter aux prix (régime de TVA à valider avec le propriétaire)."""
+        self.assertTrue(self.company.chart_template)
+        self.assertEqual(self.company.country_id, self.env.ref("base.mg"))
+        self.assertEqual(self.company.account_fiscal_country_id, self.env.ref("base.mg"))
+        self.assertFalse(self.company.account_sale_tax_id)
+        self.assertFalse(self.company.account_purchase_tax_id)
+        article = self.env["product.template"].create({"name": "Article d'essai"})
+        self.assertFalse(article.taxes_id)
+        self.assertFalse(article.supplier_taxes_id)
+
+    def test_mise_en_place_idempotente(self):
+        def compte(modele):
+            return self.env[modele].with_context(active_test=False).search_count(
+                [("company_id", "=", self.company.id)])
+
+        avant = {m: compte(m) for m in
+                 ["stock.warehouse", "pos.config", "account.journal", "pos.payment.method"]}
+        self.assertEqual(avant["pos.config"], 2)
+        self.company._quinc_setup_shops()
+        self.company._quinc_setup_shops()
+        self.assertEqual(avant, {m: compte(m) for m in avant})
