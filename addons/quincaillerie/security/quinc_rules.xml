@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Les règles de groupe s'additionnent (OU) : celle du propriétaire lève la
+         restriction qu'il hérite des autres groupes. -->
+
+    <record id="rule_quinc_pos_config_magasin" model="ir.rule">
+        <field name="name">Caisses : magasins autorisés</field>
+        <field name="model_id" ref="point_of_sale.model_pos_config"/>
+        <field name="domain_force">[("picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier')),
+            Command.link(ref('group_quinc_responsable'))]"/>
+    </record>
+    <record id="rule_quinc_pos_config_proprietaire" model="ir.rule">
+        <field name="name">Caisses : tous les magasins (propriétaire)</field>
+        <field name="model_id" ref="point_of_sale.model_pos_config"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_pos_session_magasin" model="ir.rule">
+        <field name="name">Sessions de caisse : magasins autorisés</field>
+        <field name="model_id" ref="point_of_sale.model_pos_session"/>
+        <field name="domain_force">[("config_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier')),
+            Command.link(ref('group_quinc_responsable'))]"/>
+    </record>
+    <record id="rule_quinc_pos_session_proprietaire" model="ir.rule">
+        <field name="name">Sessions de caisse : tous les magasins (propriétaire)</field>
+        <field name="model_id" ref="point_of_sale.model_pos_session"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_pos_order_magasin" model="ir.rule">
+        <field name="name">Commandes de caisse : magasins autorisés</field>
+        <field name="model_id" ref="point_of_sale.model_pos_order"/>
+        <field name="domain_force">[("config_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier')),
+            Command.link(ref('group_quinc_responsable'))]"/>
+    </record>
+    <record id="rule_quinc_pos_order_proprietaire" model="ir.rule">
+        <field name="name">Commandes de caisse : tous les magasins (propriétaire)</field>
+        <field name="model_id" ref="point_of_sale.model_pos_order"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_stock_picking_magasin" model="ir.rule">
+        <field name="name">Transferts : magasins autorisés</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="domain_force">[("picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier')),
+            Command.link(ref('group_quinc_responsable'))]"/>
+    </record>
+    <record id="rule_quinc_stock_picking_proprietaire" model="ir.rule">
+        <field name="name">Transferts : tous les magasins (propriétaire)</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_stock_picking_type_magasin" model="ir.rule">
+        <field name="name">Types d'opération : magasins autorisés</field>
+        <field name="model_id" ref="stock.model_stock_picking_type"/>
+        <field name="domain_force">[("warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier')),
+            Command.link(ref('group_quinc_responsable'))]"/>
+    </record>
+    <record id="rule_quinc_stock_picking_type_proprietaire" model="ir.rule">
+        <field name="name">Types d'opération : tous les magasins (propriétaire)</field>
+        <field name="model_id" ref="stock.model_stock_picking_type"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+</odoo>

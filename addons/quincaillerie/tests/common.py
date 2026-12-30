@@ -1,3 +1,4 @@
+from odoo import Command
 from odoo.tests import TransactionCase
 
 
@@ -8,6 +9,22 @@ class QuincCommon(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.company = cls.env.company
+
+    @classmethod
+    def _cree_utilisateur(cls, login, xmlid_groupe, codes_magasins):
+        """Crée un utilisateur du groupe, autorisé sur les magasins donnés."""
+        entrepots = cls.env["stock.warehouse"].search(
+            [("code", "in", codes_magasins), ("company_id", "=", cls.company.id)])
+        return cls.env["res.users"].with_context(no_reset_password=True).create({
+            "name": login,
+            "login": f"quinc_{login}",
+            # Odoo l'exige pour ouvrir et fermer une caisse (message de suivi).
+            "email": f"quinc_{login}@example.com",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set(cls.company.ids)],
+            "groups_id": [Command.set(cls.env.ref(xmlid_groupe).ids)],
+            "quinc_warehouse_ids": [Command.set(entrepots.ids)],
+        })
 
     def _sortir(self, produit, entrepot, qte, uom):
         """Crée et valide une sortie du stock de l'entrepôt vers les clients."""
