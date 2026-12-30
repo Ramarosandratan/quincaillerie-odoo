@@ -42,6 +42,24 @@ La commande recrée la base `quinc_test` depuis zéro, installe le module `quinc
 et lance ses tests. Code de sortie 0 : tout passe. Elle échoue aussi si le module n'a
 pas pu être installé.
 
+## Sécurité : limites connues
+
+Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
+et les marges sont réservés au propriétaire. Limites :
+
+- les règles rattachent un transfert à un magasin par son type d'opération : un transfert
+  d'un type de son magasin peut désigner un emplacement de l'autre ;
+- la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
+  la quantité en stock, elle, est juste ;
+- le prix unitaire d'un mouvement de réception (`stock.move.price_unit`) reste lisible,
+  par le personnel du magasin concerné ;
+- les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
+  sont pas utilisés) ;
+- une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
+  propriétaire (aucune n'est configurée) ;
+- l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire.
+
 ## Version d'Odoo
 
 **Version retenue : 18.0** (vérifié le 31/12/2026).
