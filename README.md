@@ -1,0 +1,67 @@
+# Quincaillerie
+
+Gestion de deux quincailleries (stock, caisse, clients, livraison, comptabilité)
+avec Odoo Community ; les vendeurs encaissent et scannent les articles depuis leur mobile.
+
+## Prérequis
+
+- Docker Desktop (conteneurs Linux), démarré
+- git
+
+## Démarrer
+
+À la première installation, créer le fichier `.env` puis y remplacer les mots de passe
+(`.env` n'est jamais versionné) :
+
+```bash
+cp .env.example .env        # PowerShell : Copy-Item .env.example .env
+docker compose -f docker/docker-compose.yml up -d
+```
+
+Odoo répond sur <http://localhost:8069>. Au premier démarrage, la base `quinc` est créée
+(sans données de démonstration), ce qui prend environ une minute.
+
+Arrêter (les données sont conservées dans les volumes `quinc-db` et `quinc-filestore`) :
+
+```bash
+docker compose -f docker/docker-compose.yml down
+```
+
+Ne pas ajouter `-v` : cette option efface la base et les fichiers.
+
+Le mot de passe de PostgreSQL est fixé à la création du volume `quinc-db` : le changer
+ensuite dans `.env` ne suffit pas.
+
+## Lancer les tests
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm odoo-test
+```
+
+La commande recrée la base `quinc_test` depuis zéro, installe le module `quincaillerie`
+et lance ses tests. Code de sortie 0 : tout passe. Elle échoue aussi si le module n'a
+pas pu être installé (c'est le cas tant qu'il n'est pas encore écrit).
+
+## Version d'Odoo
+
+**Version retenue : 18.0** (vérifié le 31/12/2026).
+
+Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur la branche `19.0`.
+
+| Dépôt OCA | Module | Étape | En 19.0 | En 18.0 |
+|---|---|---|---|---|
+| `stock-logistics-barcode` | `stock_barcodes` | 2 | **non** ([migration en cours](https://github.com/OCA/stock-logistics-barcode/pull/742)) | oui |
+| `credit-control` | `account_financial_risk` | 3 | oui | oui |
+| `credit-control` | `sale_financial_risk` | 3 | oui | oui |
+| `account-financial-reporting` | `account_financial_report` | 4 | oui | oui |
+| `mis-builder` | `mis_builder` | 4 | oui | oui |
+
+## Structure du dépôt
+
+| Chemin | Contenu |
+|---|---|
+| `addons/` | modules maison (montés sur `/mnt/extra-addons`) |
+| `oca/` | modules de l'OCA (montés sur `/mnt/oca`) |
+| `docker/` | image, services Compose et configuration d'Odoo |
+| `docs/` | conception et plans |
+| `.env.example` | modèle du fichier `.env` (version d'Odoo et mots de passe) |
