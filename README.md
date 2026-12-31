@@ -73,6 +73,12 @@ dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseur
 les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
 des tarifs du marché.
 
+À la caisse, les articles se parcourent par famille (8 catégories de caisse).
+
+Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
+[l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
+[questions pour le propriétaire](docs/questions-proprietaire.md).
+
 ## Sécurité : limites connues
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
