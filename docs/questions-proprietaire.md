@@ -66,10 +66,10 @@ un nom fictif et un logo factice.
 
 Réponse : 
 
-## 15. Un vendeur peut-il corriger le stock de son magasin ?
+## 15. Confirmez-vous que le vendeur consulte le stock sans pouvoir le corriger ?
 
-C'est-à-dire saisir un comptage d'inventaire, mettre un article au rebut ou valider une
-réception : est-ce permis au vendeur, ou réservé au magasinier et au responsable du magasin ?
+Saisir un comptage d'inventaire, mettre un article au rebut et valider une réception ou une
+livraison sont réservés au magasinier, au responsable du magasin et au propriétaire.
 C'est important, car vendre un article puis corriger le comptage permet de cacher une perte.
 
 Réponse : 

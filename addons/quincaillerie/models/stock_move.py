@@ -4,6 +4,12 @@ livrer et réceptionner sans voir ce prix. Les droits sur le transfert ont déj�
 été vérifiés à ce stade."""
 from odoo import api, models
 
+from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
+
+# Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
+# quantité sortie du stock.
+CHAMPS_DU_DEVIS = {"product_uom_qty", "date_deadline", "product_packaging_id"}
+
 
 class StockMove(models.Model):
     _inherit = "stock.move"
@@ -13,6 +19,20 @@ class StockMove(models.Model):
         emplacements = mouvements.location_id | mouvements.location_dest_id
         emplacements.with_env(self.env)._quinc_verifie_magasin()
 
+    def _quinc_sudo_devis(self):
+        """Les mouvements en superutilisateur si l'utilisateur, simple vendeur,
+        peut modifier tous les devis dont ils viennent ; sinon, inchangés."""
+        user = self.env.user
+        if (self.env.su or not self or not user.has_group(GROUPE_VENDEUR)
+                or user.has_group(GROUPE_MAGASINIER)):
+            return self
+        mouvements = self.sudo()
+        if not all(mouvement.sale_line_id for mouvement in mouvements):
+            return self
+        self.check_access("read")
+        mouvements.sale_line_id.order_id.with_env(self.env).check_access("write")
+        return mouvements
+
     @api.model_create_multi
     def create(self, vals_list):
         mouvements = super().create(vals_list)
@@ -20,6 +40,11 @@ class StockMove(models.Model):
         return mouvements
 
     def write(self, vals):
+        # Modifier un devis confirmé, ou l'encaisser, met à jour la livraison
+        # prévue. Le vendeur n'a pas d'autre écriture sur les mouvements.
+        if vals.keys() <= CHAMPS_DU_DEVIS and not (
+                "product_uom_qty" in vals and "done" in self.sudo().mapped("state")):
+            self = self._quinc_sudo_devis()
         # Avant (un mouvement de l'autre magasin ne se modifie pas) et après.
         self._quinc_verifie_emplacements()
         resultat = super().write(vals)

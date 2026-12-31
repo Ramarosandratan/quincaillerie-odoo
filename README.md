@@ -114,19 +114,15 @@ Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
 ## Sécurité : limites connues
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
-magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
-et les marges sont réservés au propriétaire.
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
+le stock sans pouvoir le corriger. Les prix d'achat et les marges sont réservés au
+propriétaire.
 
 **Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
 générique par le plan malgache (PCG 2005).
 
 Limites :
 
-- **vendeur et stock** : le rôle Vendeur inclut pour l'instant le groupe « utilisateur du
-  stock » d'Odoo. Un vendeur peut donc, **dans son magasin**, ajuster un inventaire, mettre
-  des articles au rebut et valider une réception, alors que la conception ne lui donne que
-  la caisse, les devis et la consultation du stock. Conservé tel quel à l'étape 1 ; à
-  décider avec le propriétaire, puis à régler à l'étape 2 ;
 - **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
   utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
   émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),

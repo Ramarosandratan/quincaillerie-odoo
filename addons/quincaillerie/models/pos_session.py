@@ -13,3 +13,9 @@ class PosSession(models.Model):
                 "name": "standard_price", "type": "float",
                 "compute": False, "related": False,
             })
+
+    def _create_picking_at_end_of_session(self):
+        # Même sortie de stock par le système que dans pos_order.py, quand la
+        # société la fait à la clôture.
+        self.check_access("write")
+        return super(PosSession, self.sudo())._create_picking_at_end_of_session()
