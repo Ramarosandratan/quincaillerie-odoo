@@ -7,7 +7,7 @@ from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import SQL, float_is_zero
 
-from .ecriture_directe import en_traitement, traitement_d_odoo
+from .ecriture_directe import defauts_saisis, en_traitement, traitement_d_odoo
 from .product import GROUPE_PROPRIETAIRE
 from .stock_location import GROUPE_RESPONSABLE
 
@@ -51,6 +51,14 @@ class StockQuant(models.Model):
         if set(champs) - set(autorises):
             raise AccessError(_("Le stock ne se corrige que par un comptage (« Inventaire »)."))
 
+    @api.model
+    def default_get(self, fields_list):
+        # Une quantité par défaut créerait du stock sans mouvement.
+        permis = {*self._get_inventory_fields_create()}
+        if not self.env.user.has_group(GROUPE_RESPONSABLE):
+            permis.discard("user_id")
+        return defauts_saisis(self, super().default_get(fields_list), permis)
+
     @api.model_create_multi
     def create(self, vals_list):
         if self.env.su:
@@ -58,15 +66,8 @@ class StockQuant(models.Model):
         autorises = self._get_inventory_fields_create()
         for vals in vals_list:
             self._quinc_refuse_hors_comptage(vals, autorises)
-        # Le contexte pourrait fournir une quantité par défaut.
-        contexte = {
-            cle: valeur for cle, valeur in self.env.context.items()
-            if not cle.startswith("default_") or cle.removeprefix("default_") in autorises}
         vals_list = [self._quinc_nomme_le_compteur(vals) for vals in vals_list]
-        if not self.env.user.has_group(GROUPE_RESPONSABLE):
-            contexte.pop("default_user_id", None)
-        quants = super(StockQuant, self.with_context(contexte)).create(vals_list).with_env(
-            self.env)
+        quants = super().create(vals_list)
         # En mode inventaire, Odoo écrit le comptage en superutilisateur : les
         # règles de magasin sont vérifiées ici. Un refus annule la transaction.
         if self._is_inventory_mode():

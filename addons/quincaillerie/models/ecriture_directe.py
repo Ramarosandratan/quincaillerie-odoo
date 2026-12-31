@@ -8,7 +8,7 @@ traitements marqués par `traitement_d_odoo` ou en superutilisateur.
 from functools import wraps
 
 from odoo import SUPERUSER_ID, Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.models import BaseModel
 
 from .product import GROUPE_PROPRIETAIRE
@@ -137,16 +137,17 @@ def _verifie_commandes(enregistrements, champ, commandes, creation):
     détacher reviendrait à changer `picking_id` ou `move_id`."""
     if creation and _sans_effet(champ, commandes):
         return commandes
+    # Un document neuf n'a encore rien à modifier ni à supprimer.
     modele = enregistrements.env[enregistrements._fields[champ].comodel_name]
     verifiees = []
     for commande in commandes if isinstance(commandes, (list, tuple)) else [None]:
         code = commande[0] if isinstance(commande, (list, tuple)) and commande else None
         if code == Command.CREATE:
             verifiees.append(Command.create(valeurs_saisies(modele, commande[2], creation=True)))
-        elif code == Command.UPDATE:
+        elif code == Command.UPDATE and not creation:
             verifiees.append(Command.update(
                 commande[1], valeurs_saisies(modele.browse(commande[1]), commande[2])))
-        elif code == Command.DELETE:
+        elif code == Command.DELETE and not creation:
             verifiees.append(commande)
         else:
             _refuse(enregistrements, champ)
@@ -195,6 +196,14 @@ def ecrit_directement(enregistrements, vals):
 
 
 def copie_directement(enregistrements, default):
+    if enregistrements._name in ("stock.picking", "stock.move"):
+        mouvements = (enregistrements if enregistrements._name == "stock.move"
+                      else enregistrements.move_ids)
+        if mouvements._quinc_achat_ou_transfert():
+            # Reçue de nouveau, la copie fausserait le coût moyen et la commande.
+            raise UserError(enregistrements.env._(
+                "Seul le propriétaire duplique une réception d'achat ou un transfert "
+                "entre magasins."))
     default = dict(default or {})
     valeurs_saisies(enregistrements, default, creation=True)
     if default.get("price_unit"):
@@ -210,16 +219,30 @@ def verifie_documents(enregistrements):
             enregistrements.sudo()[champ].with_env(enregistrements.env).check_access("write")
 
 
-def sans_defauts_techniques(modele):
-    """Le contexte vient du navigateur : une valeur par défaut y vaudrait une
-    écriture. Même en superutilisateur, seul le propriétaire en fournit d'autres
-    que celles des champs saisis."""
+def defauts_saisis(modele, defauts, permis=None):
+    """Ces valeurs par défaut, sans celles que l'utilisateur ne pourrait pas écrire
+    lui-même. Il les fournit par le contexte du navigateur ou par un `ir.default`
+    personnel : elles vaudraient une écriture. Odoo reprend alors celle du champ.
+
+    Vaut aussi quand Odoo crée en superutilisateur au nom de l'utilisateur ; aucun
+    `ir.default` ne s'applique dans ce cas. Les documents enfants (one2many) ne
+    viennent jamais d'une valeur par défaut."""
     env = modele.env
     if env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE):
-        return modele
-    permis = CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
-    contexte = {
-        cle: valeur for cle, valeur in env.context.items()
-        if not cle.startswith("default_") or cle.removeprefix("default_") in permis
-        or cle.removeprefix("default_") not in modele._fields}
-    return modele if len(contexte) == len(env.context) else modele.with_context(contexte)
+        return defauts
+    if permis is None:
+        permis = CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
+    personnels = env["ir.default"]._get_model_defaults(modele._name) if env.su else {}
+    filtres = {}
+    for nom, valeur in defauts.items():
+        champ = modele._fields.get(nom)
+        if champ and (
+                nom not in permis or champ.type == "one2many"
+                or nom in personnels and f"default_{nom}" not in env.context):
+            if not champ.default:
+                continue
+            valeur = champ.convert_to_write(champ.convert_to_record(
+                champ.convert_to_cache(champ.default(modele), modele, validate=False),
+                modele), modele)
+        filtres[nom] = valeur
+    return filtres

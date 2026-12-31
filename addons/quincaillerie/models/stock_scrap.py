@@ -2,8 +2,8 @@ from odoo import _, api, models
 from odoo.exceptions import UserError
 
 from .ecriture_directe import (
-    copie_directement, cree_directement, ecrit_directement, ecriture_directe,
-    sans_defauts_techniques, traitement_d_odoo)
+    copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
+    traitement_d_odoo)
 from .stock_move import CLE_REBUT, MARQUE_REBUT
 
 
@@ -12,7 +12,7 @@ class StockScrap(models.Model):
 
     @api.model
     def default_get(self, fields_list):
-        return super(StockScrap, sans_defauts_techniques(self)).default_get(fields_list)
+        return defauts_saisis(self, super().default_get(fields_list))
 
     def copy(self, default=None):
         if ecriture_directe(self):

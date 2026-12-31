@@ -1,8 +1,8 @@
 from odoo import api, models
 
 from .ecriture_directe import (
-    copie_directement, cree_directement, ecrit_directement, ecriture_directe,
-    sans_defauts_techniques, traitement_d_odoo)
+    copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
+    traitement_d_odoo)
 from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS
 from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
 
@@ -12,7 +12,7 @@ class StockPicking(models.Model):
 
     @api.model
     def default_get(self, fields_list):
-        return super(StockPicking, sans_defauts_techniques(self)).default_get(fields_list)
+        return defauts_saisis(self, super().default_get(fields_list))
 
     def copy(self, default=None):
         if ecriture_directe(self):

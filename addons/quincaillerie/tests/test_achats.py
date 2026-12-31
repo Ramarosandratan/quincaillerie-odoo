@@ -295,10 +295,14 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
             default_price_unit=9000).create(self._valeurs(picking_id=bon.id))
         self.assertEqual(mouvement.sudo().price_unit, 0)
         self.assertEqual(self._recoit_bon(bon), 1000)
+        origine = self._bon(self._valeurs())
         bon = self._bon()
-        self._comme(self.achat.picking_ids.move_ids, self.magasinier1).copy(
-            {"picking_id": bon.id, "purchase_line_id": False, "price_unit": 9000})
+        self._comme(origine.move_ids, self.magasinier1).copy(
+            {"picking_id": bon.id, "price_unit": 9000})
         self.assertEqual(self._recoit_bon(bon), 1000)
+        with self.assertRaises(UserError):
+            self._comme(self.achat.picking_ids.move_ids, self.magasinier1).copy(
+                {"picking_id": self._bon().id, "purchase_line_id": False})
 
     def test_marque_du_reliquat_non_imitable(self):
         mouvement = self._comme(self.env["stock.move"], self.magasinier1).with_context(
@@ -424,16 +428,53 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
                     self._comme(mouvement, utilisateur).write(lien)
         self._comme(self.env["stock.move"], self.patron).create(
             self._valeurs(purchase_line_id=annulee.order_line.id))
-        # Une commande verrouillée est une commande confirmée : on peut dupliquer
-        # sa réception, mais pas s'y rattacher soi-même.
+        # On ne se rattache pas soi-même à une commande, même confirmée.
         self.achat.button_done()
         self.assertEqual(self.achat.state, "done")
         for utilisateur in (self.magasinier1, self.responsable1):
             with self.assertRaises(AccessError):
                 self._comme(self.env["stock.move"], utilisateur).create(
                     self._valeurs(purchase_line_id=self.achat.order_line.id))
-            copie = self._comme(self.achat.picking_ids, utilisateur).copy()
-            self.assertEqual(copie.sudo().move_ids.purchase_line_id, self.achat.order_line)
+
+    def test_reception_non_duplicable(self):
+        """Reçue de nouveau, la copie fausserait le coût moyen et la commande."""
+        achat = self._commande(
+            self.fournisseur, self.mag1, [(self.article, 10, self.unite, 3000)])
+        self._recoit(achat.picking_ids, self.magasinier1)
+        self.assertEqual(self.article.standard_price, 2000)
+        bons = self.env["stock.picking"].search_count([])
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for cible in (self.achat.picking_ids, self.achat.picking_ids.move_ids):
+                for defaut in ({}, {"note": "X"} if cible._name == "stock.picking"
+                               else {"purchase_line_id": False}):
+                    with self.subTest(modele=cible._name, defaut=defaut,
+                                      utilisateur=utilisateur.login):
+                        with self.assertRaises(UserError) as refus:
+                            self._comme(cible, utilisateur).copy(defaut)
+                        self.assertIn("Seul le propriétaire duplique", str(refus.exception))
+        self.assertEqual(self.env["stock.picking"].search_count([]), bons)
+        self.assertEqual(self.achat.order_line.qty_received, 10)
+        self.assertEqual(self.article.standard_price, 2000)
+        copie = self._comme(self.achat.picking_ids, self.patron).copy()
+        self.assertEqual(copie.sudo().move_ids.purchase_line_id, self.achat.order_line)
+
+    def test_lien_de_prix_verifie_pendant_un_retour(self):
+        """Odoo recopie lui-même le lien vers la commande : il reste contrôlé."""
+        reception = self.achat.picking_ids
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for valeurs, erreur, message in (
+                    ({"state": "cancel"}, UserError, "n'est pas confirmée"),
+                    ({"picking_type_id": self.mag2.in_type_id.id}, AccessError,
+                     "celle d'un autre magasin")):
+                assistant = self._comme(self.env["stock.return.picking"], utilisateur)
+                assistant = assistant.with_context(
+                    active_id=reception.id, active_model="stock.picking").create({})
+                assistant.product_return_moves.quantity = 1
+                with self.subTest(message=message, utilisateur=utilisateur.login):
+                    with self.assertRaises(erreur) as refus:
+                        self.achat.sudo().write(valeurs)
+                        assistant.action_create_returns()
+                    self.assertIn(message, str(refus.exception))
 
     def test_retour_et_reliquat_toujours_possibles(self):
         achat = self._commande(

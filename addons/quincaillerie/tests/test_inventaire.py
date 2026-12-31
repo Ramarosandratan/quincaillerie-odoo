@@ -235,6 +235,47 @@ class TestInventaire(QuincInventaireCommon):
                 with self.subTest(utilisateur=utilisateur.login, mode=mode):
                     self.assertEqual(quant.quantity, 0)
 
+    def test_quantite_par_defaut_personnelle_ignoree(self):
+        """Ce défaut créerait du stock sans mouvement."""
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for champ, valeur in (("quantity", 99), ("reserved_quantity", 9)):
+                self.env["ir.default"].set(
+                    "stock.quant", champ, valeur, user_id=utilisateur.id)
+            for mode in (False, True):
+                for valeurs in ({}, {"inventory_quantity": 4}):
+                    article = self._cree_article(f"Neuf {utilisateur.login} {mode} {valeurs}")
+                    quant = self._comme(self.env["stock.quant"], utilisateur).with_context(
+                        inventory_mode=mode).create({
+                            "product_id": article.id, **valeurs,
+                            "location_id": self.mag1.lot_stock_id.id})
+                    with self.subTest(utilisateur=utilisateur.login, mode=mode, valeurs=valeurs):
+                        self.assertEqual((quant.quantity, quant.reserved_quantity), (0, 0))
+                        self.assertEqual(article.qty_available, 0)
+
+    def test_nom_par_defaut_personnel_ignore(self):
+        for mode in (False, True):
+            self.env["ir.default"].set("stock.quant", "user_id", self.responsable1.id,
+                                       user_id=self.magasinier1.id)
+            for valeurs in ({}, {"inventory_quantity": 4}):
+                article = self._cree_article(f"Neuf {mode} {valeurs}")
+                quant = self._comme(self.env["stock.quant"], self.magasinier1).with_context(
+                    inventory_mode=mode).create({
+                        "product_id": article.id, "location_id": self.mag1.lot_stock_id.id,
+                        **valeurs})
+                with self.subTest(mode=mode, valeurs=valeurs):
+                    self.assertNotEqual(quant.sudo().user_id, self.responsable1)
+
+    def test_stock_deplace_sans_bon_reserve_au_proprietaire(self):
+        """`move_quants`, appelable à distance, crée un mouvement d'inventaire."""
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": self.mag1.lot_stock_id.id})
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for destination in (rayon, self.article.property_stock_inventory):
+                with self.subTest(utilisateur=utilisateur.login, vers=destination.name), \
+                        self.assertRaises(AccessError):
+                    self._comme(self.quant1, utilisateur).move_quants(destination)
+        self.assertEqual(self.quant1.quantity, 10)
+
     def test_nom_du_compteur_non_falsifiable(self):
         """Sous le nom du responsable, un comptage du magasinier passerait inaperçu."""
         self._compte(self.quant1, 8, self.responsable1)

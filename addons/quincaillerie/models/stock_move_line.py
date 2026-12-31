@@ -2,8 +2,8 @@ from odoo import _, api, models
 from odoo.exceptions import UserError
 
 from .ecriture_directe import (
-    copie_directement, cree_directement, ecrit_directement, ecriture_directe,
-    sans_defauts_techniques, traitement_d_odoo)
+    copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
+    traitement_d_odoo)
 
 # Ce qui, sur une ligne faite, déplace du stock ou change ce qui a été compté.
 CHAMPS_D_UNE_LIGNE_FAITE = {
@@ -17,7 +17,7 @@ class StockMoveLine(models.Model):
 
     @api.model
     def default_get(self, fields_list):
-        return super(StockMoveLine, sans_defauts_techniques(self)).default_get(fields_list)
+        return defauts_saisis(self, super().default_get(fields_list))
 
     def copy(self, default=None):
         if ecriture_directe(self):

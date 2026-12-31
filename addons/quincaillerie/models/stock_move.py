@@ -9,8 +9,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import float_compare, float_is_zero
 
 from .ecriture_directe import (
-    copie_directement, cree_directement, ecrit_directement, ecriture_directe,
-    sans_defauts_techniques, traitement_d_odoo)
+    copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
+    traitement_d_odoo)
 from .product import GROUPE_PROPRIETAIRE
 
 # Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
@@ -52,7 +52,7 @@ class StockMove(models.Model):
 
     @api.model
     def default_get(self, fields_list):
-        return super(StockMove, sans_defauts_techniques(self)).default_get(fields_list)
+        return defauts_saisis(self, super().default_get(fields_list))
 
     def copy(self, default=None):
         if ecriture_directe(self):
@@ -294,8 +294,28 @@ class StockMove(models.Model):
     def _do_unreserve(self):
         return super()._do_unreserve()
 
+    def _quinc_achat_ou_transfert(self):
+        """Vrai si l'un de ces mouvements vient d'une commande fournisseur ou
+        appartient à un transfert entre magasins, retours compris."""
+        mouvements = self._quinc_chaine_complete()
+        resultat = bool(
+            mouvements.purchase_line_id
+            or mouvements._quinc_transfert_complet()._quinc_par_le_transit())
+        self._quinc_oublie_chaine()
+        return resultat
+
     @traitement_d_odoo
     def unlink(self):
+        if self._quinc_hors_proprietaire():
+            # Odoo l'interdit pour un mouvement lié, mais l'utilisateur ne voit pas
+            # le lien vers l'autre magasin.
+            lies = self._quinc_par_le_transit()._quinc_chaine_complete().filtered(
+                lambda m: m.state != "cancel" and (m.move_orig_ids or m.move_dest_ids))
+            self._quinc_oublie_chaine()
+            if lies:
+                raise UserError(_(
+                    "« %s » : un transfert entre magasins ne se supprime pas. Annulez-le, ou "
+                    "faites un « Retour ».", ", ".join(lies.product_id.mapped("display_name"))))
         return super().unlink()
 
     @traitement_d_odoo

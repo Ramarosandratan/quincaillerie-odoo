@@ -198,11 +198,46 @@ class TestEcrituresDirectes(QuincTransfertCommon):
                             self._refus("Seul le propriétaire"):
                         self._comme(cible, utilisateur).write({"state": etat})
                 self.assertEqual(cible.state, avant)
-            with self.subTest(geste="suppression", utilisateur=utilisateur.login), \
-                    self.assertRaises(UserError):
-                self._comme(self.reception.move_ids, utilisateur).write({"state": "draft"})
-                self._comme(self.reception.move_ids, utilisateur).unlink()
         self._verifie_intact()
+
+    def test_suppression_d_un_transfert(self):
+        """Odoo l'interdit si le mouvement est lié, mais l'utilisateur ne voit pas
+        le lien vers l'autre magasin."""
+        def a_l_ecran(utilisateur):
+            self.env.invalidate_all()
+            with Form(self._comme(self.reception, utilisateur)) as ecran:
+                ecran.move_ids_without_package.remove(0)
+
+        mouvement = self.reception.move_ids
+        for utilisateur in self.receveurs:
+            gestes = {
+                "mouvement": lambda: self._comme(mouvement, utilisateur).unlink(),
+                "bon": lambda: self._comme(self.reception, utilisateur).unlink(),
+                "ligne à l'écran": lambda: a_l_ecran(utilisateur),
+                **{f"commande sur {champ}": lambda c=champ: self._comme(
+                    self.reception, utilisateur).write({c: [Command.delete(mouvement.id)]})
+                   for champ in ("move_ids", "move_ids_without_package")},
+            }
+            for geste, action in gestes.items():
+                with self.subTest(geste=geste, utilisateur=utilisateur.login), \
+                        self.assertRaises(UserError):
+                    action()
+                self.assertTrue(mouvement.exists())
+                self._verifie_intact()
+
+    def test_suppression_d_une_expedition(self):
+        """Avant le départ : elle s'annule, ce qui prévient l'autre magasin."""
+        expedition, reception = self._demande(3)
+        with self._refus("transfert entre magasins"):
+            self._comme(expedition.move_ids, self.responsable2).unlink()
+        self.assertEqual(reception.move_ids.move_orig_ids, expedition.move_ids)
+        self._comme(expedition, self.responsable2).unlink()
+        self.assertEqual(reception.state, "cancel")
+
+    def test_suppression_ordinaire(self):
+        bon = self._bon(self.mag1, self.responsable1)
+        bon.write({"move_ids": [Command.delete(bon.move_ids.id)]})
+        self.assertFalse(bon.move_ids)
 
     def test_etats_a_la_creation(self):
         for utilisateur in self.receveurs:
@@ -252,6 +287,137 @@ class TestEcrituresDirectes(QuincTransfertCommon):
                     "location_id": self.mag1.lot_stock_id.id})
             self.assertEqual(rebut.state, "draft")
         self._verifie_intact()
+
+    def _achat_cher(self):
+        """5 unités à 90 000 commandées par MAG1, pas encore reçues."""
+        return self._commande(
+            self.fournisseur, self.mag1, [(self.article, 5, self.unite, 90000)])
+
+    def _defaut(self, utilisateur, modele, champ, valeur):
+        """Comme si ce défaut personnel existait déjà."""
+        self.env["ir.default"].set(modele, champ, valeur, user_id=utilisateur.id)
+
+    def test_mouvements_par_defaut_du_contexte(self):
+        ligne = self._achat_cher().order_line
+        fournisseurs, stock = self.fournisseurs, self.mag1.lot_stock_id
+        self.env["stock.quant"]._update_available_quantity(self.article, stock, 10)
+        for utilisateur in self.receveurs:
+            autre = self._bon(self.mag1, utilisateur)
+            valeurs = {
+                "picking_type_id": self.mag1.in_type_id.id,
+                "location_id": fournisseurs.id, "location_dest_id": stock.id}
+            mouvement = {
+                "name": "Faux", "product_id": self.article.id, "product_uom_qty": 5,
+                "location_id": fournisseurs.id, "location_dest_id": stock.id,
+                "purchase_line_id": ligne.id}
+            for champ in ("move_ids", "move_ids_without_package"):
+                for commande in (Command.create(mouvement),
+                                 Command.update(autre.move_ids.id, {"product_uom_qty": 9}),
+                                 Command.link(autre.move_ids.id)):
+                    with self.subTest(champ=champ, commande=commande[0],
+                                      utilisateur=utilisateur.login):
+                        bon = self._comme(self.env["stock.picking"], utilisateur).with_context(
+                            **{f"default_{champ}": [commande]}).create(valeurs)
+                        self.env.invalidate_all()
+                        self.assertFalse(bon.sudo().move_ids.purchase_line_id)
+                        self.assertEqual(autre.move_ids.picking_id, autre)
+                        self.assertEqual(autre.move_ids.product_uom_qty, 5)
+            autre.action_confirm()
+            autre.action_assign()
+            deplacee = autre.move_line_ids
+            self.assertTrue(deplacee)
+            for commande in (Command.update(deplacee.id, {"quantity": 1}),
+                             Command.link(deplacee.id)):
+                with self.subTest(champ="move_line_ids", commande=commande[0],
+                                  utilisateur=utilisateur.login):
+                    self._comme(self.env["stock.move"], utilisateur).with_context(
+                        default_move_line_ids=[commande]).create({
+                            "name": "À la main", "product_id": self.article.id,
+                            "location_id": stock.id, "location_dest_id": self.clients.id})
+                    self.env.invalidate_all()
+                    self.assertEqual(deplacee.move_id, autre.move_ids)
+                    self.assertEqual(deplacee.quantity, 5)
+            autre.action_cancel()
+        self.assertEqual(self.article.standard_price, 1000)
+
+    def test_mouvement_modifie_en_creant_un_bon(self):
+        """Créer un bon ne permet pas d'en modifier un autre."""
+        for utilisateur in self.receveurs:
+            autre = self._bon(self.mag1, utilisateur)
+            for commande in (Command.update(autre.move_ids.id, {"product_uom_qty": 9}),
+                             Command.delete(autre.move_ids.id)):
+                with self.subTest(commande=commande[0], utilisateur=utilisateur.login), \
+                        self._refus("(move_ids)"):
+                    self._comme(self.env["stock.picking"], utilisateur).create({
+                        "picking_type_id": self.mag1.in_type_id.id, "move_ids": [commande]})
+
+    def test_defauts_personnels_ignores(self):
+        """Tout utilisateur interne peut s'en créer."""
+        achat = self._achat_cher()
+        for utilisateur in self.receveurs:
+            for champ, valeur in (
+                    ("purchase_line_id", achat.order_line.id), ("is_inventory", True),
+                    ("scrapped", True), ("state", "confirmed"), ("state", "assigned"),
+                    ("state", "cancel"), ("state", "done"), ("price_unit", 90000),
+                    ("origin_returned_move_id", self.reception.move_ids.id)):
+                self._defaut(utilisateur, "stock.move", champ, valeur)
+                with self.subTest(champ=champ, valeur=valeur, utilisateur=utilisateur.login):
+                    seul = self._mouvement(self.mag1, utilisateur).sudo()
+                    bon = self._bon(self.mag1, utilisateur, source=self.fournisseurs,
+                                    destination=self.mag1.lot_stock_id).sudo()
+                    for mouvement in seul + bon.move_ids:
+                        self.assertEqual(mouvement.state, "draft")
+                        self.assertFalse(
+                            mouvement.purchase_line_id or mouvement.origin_returned_move_id
+                            or mouvement.is_inventory or mouvement.scrapped
+                            or mouvement.price_unit)
+                self.env["ir.default"].search([("user_id", "=", utilisateur.id)]).unlink()
+            self._defaut(utilisateur, "stock.scrap", "state", "done")
+            self._defaut(utilisateur, "stock.picking", "state", "done")
+            rebut = self._comme(self.env["stock.scrap"], utilisateur).create({
+                "product_id": self.article.id, "scrap_qty": 1,
+                "location_id": self.mag1.lot_stock_id.id})
+            bon = self._comme(self.env["stock.picking"], utilisateur).create(
+                {"picking_type_id": self.mag1.out_type_id.id})
+            with self.subTest(geste="rebut et bon", utilisateur=utilisateur.login):
+                self.assertEqual((rebut.state, bon.state), ("draft", "draft"))
+        self.assertEqual(self.article.standard_price, 1000)
+        self._verifie_intact()
+
+    def test_defaut_personnel_avant_une_demande(self):
+        """La demande crée les mouvements en superutilisateur, mais au nom de
+        l'utilisateur : ses défauts s'y appliqueraient."""
+        for utilisateur in self.receveurs:
+            faux = self._mouvement(self.mag1, utilisateur)
+            self._defaut(utilisateur, "stock.move", "returned_move_ids",
+                         [Command.link(self.reception.move_ids.id)])
+            self._defaut(utilisateur, "stock.move", "origin_returned_move_id", faux.id)
+            self._defaut(utilisateur, "stock.move", "move_orig_ids", [Command.link(faux.id)])
+            self._defaut(utilisateur, "stock.move", "origin", "Imposé")
+            with self.subTest(utilisateur=utilisateur.login):
+                expedition, reception = self._demande(1, utilisateur)
+                mouvements = (expedition + reception).move_ids
+                self.assertFalse(mouvements.origin_returned_move_id + mouvements.returned_move_ids)
+                self.assertEqual(reception.move_ids.move_orig_ids, expedition.move_ids)
+                self.assertNotIn("Imposé", mouvements.mapped("origin"))
+                self.assertFalse(self.reception.move_ids.origin_returned_move_id)
+
+    def test_defaut_personnel_refuse(self):
+        for utilisateur in self.receveurs:
+            for modele, champ, valeur in (
+                    ("stock.move", "is_inventory", True), ("stock.scrap", "state", "done"),
+                    ("stock.quant", "quantity", 99), ("stock.picking", "note", "X"),
+                    ("stock.move.line", "quantity", 3),
+                    ("stock.return.picking.line", "quantity", 3)):
+                with self.subTest(modele=modele, utilisateur=utilisateur.login), \
+                        self.assertRaises(AccessError):
+                    self.env["ir.default"].with_user(utilisateur).set(
+                        modele, champ, valeur, user_id=True)
+            # Ailleurs, Odoo reste libre.
+            self.env["ir.default"].with_user(utilisateur).set(
+                "quinc.transfert.demande.ligne", "quantity", 2, user_id=True)
+        self.env["ir.default"].with_user(self.patron).set(
+            "stock.picking", "note", "X", user_id=True)
 
     # --- Les autres champs techniques ---
 
@@ -411,6 +577,19 @@ class TestEcrituresDirectes(QuincTransfertCommon):
             bon = self._bon(self.mag2, utilisateur)
             copie = self._comme(bon, utilisateur).copy()
             self.assertEqual((copie.state, len(copie.move_ids)), ("draft", 1))
+
+    def test_transfert_non_duplicable(self):
+        self._recoit(self.reception, self.magasinier1)
+        retour = self._assistant_de_retour(self.reception, self.magasinier1, 1)
+        for utilisateurs, bon in ((self.receveurs, self.reception), (self.receveurs, retour),
+                                  (self.donneurs, self.expedition)):
+            for utilisateur in utilisateurs:
+                for cible in (bon, bon.move_ids):
+                    with self.subTest(modele=cible._name, bon=bon.name,
+                                      utilisateur=utilisateur.login), \
+                            self._refus("Seul le propriétaire duplique"):
+                        self._comme(cible, utilisateur).copy()
+        self.assertTrue(self._comme(self.reception, self.patron).copy())
 
     def test_rebut_valide_non_modifiable(self):
         self._recoit(self.reception, self.magasinier1)

@@ -145,9 +145,9 @@ Limites :
   (menu « Stock du magasin », « Demander un transfert ») : un magasin ne reçoit que ce que
   l'autre a expédié. Annuler l'expédition annule la réception attendue, et inversement, tant
   que rien n'est parti. Une fois la marchandise en transit, la réception ne peut être ni
-  annulée ni validée « sans reliquat » : il faut la recevoir, ou demander au magasin qui l'a
-  expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne peut la sortir
-  du transit, sauf le propriétaire. Lui seul peut aussi changer l'origine ou la destination
+  annulée, ni supprimée, ni validée « sans reliquat » : il faut la recevoir, ou demander au
+  magasin qui l'a expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne
+  peut la sortir du transit, sauf le propriétaire. Lui seul peut aussi changer l'origine ou la destination
   d'un transfert, ou mettre de la marchandise en transit sans qu'une réception l'attende (un
   magasin peut y rendre ce qu'il a reçu, par « Retour »). Changer le contact d'un transfert
   n'en change pas le trajet ;
@@ -155,17 +155,18 @@ Limites :
   propriétaire. L'état, les liens entre mouvements, la commande d'origine ou le prix sont
   remplis par Odoo ; un appel technique (RPC) qui les écrit est refusé, avec le nom du champ. La
   liste des champs permis est dans `addons/quincaillerie/models/ecriture_directe.py` : un module
-  ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. « Annuler
-  l'ajustement », dans l'historique des mouvements, est aussi réservé au propriétaire ;
+  ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
+  défaut du contexte ou de l'utilisateur sont filtrées de même ;
+- **réservés au propriétaire** : dupliquer une réception d'achat ou un transfert entre magasins,
+  « Annuler l'ajustement » dans l'historique des mouvements, et déplacer un stock sans bon
+  (« Relocaliser », méthode `move_quants` de `stock.quant`) ;
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
   supprimée). Les autres font un « Retour », ou un comptage que le responsable valide ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,
-  ni le rattacher lui-même à une commande fournisseur. Il peut encore **dupliquer** une réception
-  de son magasin : la copie reste liée à la même commande, elle est valorisée à son prix et
-  s'ajoute à sa quantité reçue. Une fois la réception validée, seul le propriétaire peut en
-  changer les quantités ;
+  ni le rattacher lui-même à une commande fournisseur. Une fois une réception validée, seul le
+  propriétaire peut en changer les quantités ;
 - un magasinier peut toujours sortir du stock sans comptage, par une mise au rebut ou un bon
   de sortie, et en entrer par une réception sans commande : ces opérations laissent un
   mouvement à son nom, mais ne passent pas par la validation du responsable ;
