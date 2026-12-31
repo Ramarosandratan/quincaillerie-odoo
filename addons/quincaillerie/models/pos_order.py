@@ -1,5 +1,6 @@
 from odoo import api, fields, models
 
+from .ecriture_directe import sans_defauts
 from .product import GROUPE_PROPRIETAIRE
 from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS
 
@@ -14,7 +15,7 @@ class PosOrder(models.Model):
         # Le vendeur n'écrit pas dans le stock : c'est le système qui sort la
         # marchandise vendue, pour une commande que le vendeur peut modifier.
         self.check_access("write")
-        super(PosOrder, self.sudo())._create_order_picking()
+        super(PosOrder, sans_defauts(self.sudo()))._create_order_picking()
         # La destination vient de la fiche du client : elle peut désigner le
         # stock de l'autre magasin. Un refus annule la vente.
         self.sudo().picking_ids.with_env(self.env)._quinc_verifie_emplacements_complets()

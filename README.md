@@ -195,8 +195,10 @@ Limites :
   remplis par Odoo ; un appel technique (RPC) qui les écrit est refusé, avec le nom du champ. La
   liste des champs permis est dans `addons/quincaillerie/models/ecriture_directe.py` : un module
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
-  défaut du contexte ou de l'utilisateur sont filtrées de même. Hors propriétaire, on ne peut
-  pas enregistrer de valeur par défaut personnelle sur les documents de stock ;
+  défaut du contexte ou de l'utilisateur sont filtrées de même. Elles sont retirées avant
+  toute validation : une quantité, en particulier, n'est jamais prise dans le contexte. Hors
+  propriétaire, on ne peut pas enregistrer de valeur par défaut personnelle sur les documents de
+  stock ;
 - **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme
   depuis le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
   automatique. Quand une sortie, faite par n'importe qui, fait ensuite passer l'article sous le

@@ -6,10 +6,10 @@ propriétaire. Le magasinier lit seulement (ir.model.access.csv).
 """
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
-from odoo.tools import clean_context, float_round
+from odoo.tools import float_round
 
 from .ecriture_directe import (
-    cree_directement, defauts_saisis, ecrit_directement, ecriture_directe)
+    cree_directement, defauts_saisis, ecrit_directement, ecriture_directe, sans_defauts)
 from .product import GROUPE_PROPRIETAIRE
 from .stock_location import GROUPES_CLOISONNES
 
@@ -127,10 +127,17 @@ class StockRule(models.Model):
     def _run_buy(self, procurements):
         # Odoo crée la commande en superutilisateur, mais avec le contexte de celui dont
         # l'action la déclenche : ses `default_*` la confirmeraient ou la rempliraient.
-        propre = self.with_context(clean_context(self.env.context))
-        return super(StockRule, propre)._run_buy([
+        return super(StockRule, sans_defauts(self))._run_buy([
             (self._quinc_unites_d_achat(besoin), regle)
             for besoin, regle in procurements])
+
+    @api.model
+    def _run_pull(self, procurements):
+        # De même pour les mouvements d'une vente, d'un devis ou d'un transfert.
+        return super(StockRule, sans_defauts(self))._run_pull(procurements)
+
+    def _run_push(self, move):
+        return super(StockRule, sans_defauts(self))._run_push(sans_defauts(move))
 
     @api.model
     def _quinc_unites_d_achat(self, besoin):

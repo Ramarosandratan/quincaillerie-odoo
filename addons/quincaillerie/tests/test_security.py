@@ -1097,6 +1097,22 @@ class TestVendeurEtStock(QuincSecurityCommon):
         self.assertEqual(session.sudo().picking_ids.mapped("state"), ["done"])
         self.assertEqual(self._stock(), 17)
 
+    def test_valeurs_par_defaut_sans_effet_sur_une_vente(self):
+        """La caisse sort le stock en superutilisateur, avec le contexte du vendeur."""
+        env = self.env
+        for mode in ("real", "closing"):
+            with self.subTest(mode=mode):
+                self.company.point_of_sale_update_stock_quantities = mode
+                avant = self._stock()
+                self.env = env(context={
+                    **env.context, "default_quantity": 9, "default_product_uom_qty": 9,
+                    "default_location_dest_id": self.mag2.lot_stock_id.id})
+                session = self._vend(3, f"quinc-defaut-{mode}")
+                self._cloture(session, 1500)
+                self.env = env
+                self.assertEqual(self._stock(), avant - 3)
+                self.assertEqual(self._stock(self.mag2), 7)
+
     def _devis_confirme(self):
         devis = self.env["sale.order"].with_user(self.vendeur1).create({
             "partner_id": self.env["res.partner"].create({"name": "Client test"}).id,

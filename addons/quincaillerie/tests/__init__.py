@@ -8,3 +8,4 @@ from . import test_ecritures_directes
 from . import test_inventaire
 from . import test_reassort
 from . import test_etiquettes
+from . import test_valeurs_par_defaut

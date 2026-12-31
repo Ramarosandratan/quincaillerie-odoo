@@ -10,6 +10,7 @@ from functools import wraps
 from odoo import SUPERUSER_ID, Command
 from odoo.exceptions import AccessError, UserError
 from odoo.models import BaseModel
+from odoo.tools import clean_context
 
 from .product import GROUPE_PROPRIETAIRE
 
@@ -87,6 +88,14 @@ CHAMPS_DU_BROUILLON = {
     "stock.move": {"product_id"},
 }
 
+# Ceux qu'aucun écran ne remplit par une valeur par défaut. Une quantité ainsi
+# fournie s'ajouterait aux mouvements qu'Odoo crée lui-même.
+CHAMPS_SANS_DEFAUT = {
+    "stock.move": {"product_uom_qty", "quantity", "picked"},
+    "stock.move.line": {"quantity", "picked"},
+    "stock.scrap": {"scrap_qty"},
+}
+
 DOCUMENTS = ("picking_id", "move_id")
 
 
@@ -99,6 +108,15 @@ def pour_odoo(enregistrements):
     return enregistrements.with_context(**{CLE_TRAITEMENT: MARQUE_TRAITEMENT})
 
 
+def sans_defauts(enregistrements):
+    """Sans les `default_*` du contexte. Ils viennent du navigateur et vaudraient une
+    écriture sur tout ce qu'Odoo crée ensuite, même en superutilisateur."""
+    contexte = enregistrements.env.context
+    propre = clean_context(contexte)
+    return enregistrements if len(propre) == len(contexte) else (
+        enregistrements.with_context(propre))
+
+
 def ecriture_directe(enregistrements):
     """Vrai si c'est l'utilisateur qui écrit, et qu'il n'est pas propriétaire."""
     env = enregistrements.env
@@ -108,12 +126,16 @@ def ecriture_directe(enregistrements):
 
 def traitement_d_odoo(methode):
     """Décore une méthode dont Odoo écrit lui-même les champs techniques. Aucune
-    valeur reçue de l'appelant ne doit y être écrite telle quelle."""
+    valeur reçue de l'appelant ne doit y être écrite telle quelle : les valeurs par
+    défaut du contexte sont retirées à l'entrée, pour tous. Celles qu'Odoo pose
+    ensuite, pendant le traitement d'un utilisateur, restent."""
     @wraps(methode)
     def enveloppe(self, *args, **kwargs):
-        if not ecriture_directe(self):
+        if en_traitement(self):
             return methode(self, *args, **kwargs)
-        resultat = methode(pour_odoo(self), *args, **kwargs)
+        propre = sans_defauts(self)
+        resultat = methode(
+            pour_odoo(propre) if ecriture_directe(self) else propre, *args, **kwargs)
         if isinstance(resultat, BaseModel):
             return resultat.with_env(self.env)
         if isinstance(resultat, dict) and CLE_TRAITEMENT in (resultat.get("context") or ()):
@@ -198,7 +220,7 @@ def cree_directement(modele, vals_list):
 
 def ecrit_directement(enregistrements, vals):
     vals = valeurs_saisies(enregistrements, vals)
-    resultat = pour_odoo(enregistrements).write(vals)
+    resultat = pour_odoo(sans_defauts(enregistrements)).write(vals)
     if vals.keys() & set(DOCUMENTS):
         verifie_documents(enregistrements)
     return resultat
@@ -217,7 +239,7 @@ def copie_directement(enregistrements, default):
     valeurs_saisies(enregistrements, default, creation=True)
     if default.get("price_unit"):
         del default["price_unit"]
-    copies = pour_odoo(enregistrements).copy(default).with_env(enregistrements.env)
+    copies = pour_odoo(sans_defauts(enregistrements)).copy(default).with_env(enregistrements.env)
     verifie_documents(copies)
     return copies
 
@@ -240,7 +262,8 @@ def defauts_saisis(modele, defauts, permis=None):
     if env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE):
         return defauts
     if permis is None:
-        permis = CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
+        permis = (CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
+                  ) - CHAMPS_SANS_DEFAUT.get(modele._name, set())
     personnels = env["ir.default"]._get_model_defaults(modele._name) if env.su else {}
     filtres = {}
     for nom, valeur in defauts.items():
