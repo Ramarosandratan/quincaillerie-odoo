@@ -74,6 +74,15 @@
             <list position="attributes">
                 <attribute name="sample">0</attribute>
             </list>
+            <field name="partner_id" position="attributes">
+                <attribute name="column_invisible">1</attribute>
+            </field>
+            <field name="quinc_autre_magasin" position="attributes">
+                <attribute name="column_invisible">1</attribute>
+            </field>
+            <field name="quinc_autre_magasin" position="after">
+                <field name="quinc_contact" optional="show"/>
+            </field>
         </field>
     </record>
     <record id="view_quinc_bons_cartes" model="ir.ui.view">

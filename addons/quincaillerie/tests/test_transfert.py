@@ -118,10 +118,35 @@ class TestTransfert(QuincTransfertCommon):
                 "location_dest_id": self.env.ref("stock.stock_location_customers").id})]})
         livraison.action_confirm()
         self.assertFalse(self._comme(livraison, self.magasinier1).quinc_autre_magasin)
-        # Un bon pas encore enregistré n'en a pas non plus.
-        brouillon = self._comme(self.env["stock.picking"], self.magasinier1).new(
-            {"group_id": livraison.group_id.id})
+        # Comme la livraison d'une commande : avec un groupe d'approvisionnement.
+        groupe = self.env["procurement.group"].create({"name": "Commande"})
+        livraison.move_ids.group_id = groupe
+        self.assertEqual(livraison.group_id, groupe)
+        self.env.invalidate_all()
+        self.assertFalse(self._comme(livraison, self.magasinier1).quinc_autre_magasin)
+
+    def test_autre_magasin_vide_sur_un_brouillon(self):
+        """Ce que l'écran envoie avant d'enregistrer ne désigne aucun transfert."""
+        _expedition, reception = self._demande()
+        brouillon = self._comme(self.env["stock.picking"], self.magasinier1).new({
+            "group_id": reception.group_id.id,
+            "picking_type_id": self.mag1.in_type_id.id,
+            "location_id": self.transit.id,
+            "location_dest_id": self.mag1.lot_stock_id.id})
+        self.assertEqual(brouillon.group_id, reception.group_id)
         self.assertFalse(brouillon.quinc_autre_magasin)
+
+    def test_contact_de_la_liste(self):
+        expedition, reception = self._demande()
+        self.assertEqual(
+            self._comme(expedition, self.magasinier2).quinc_contact, self.mag1.name)
+        self.assertEqual(
+            self._comme(reception, self.magasinier1).quinc_contact, self.mag2.name)
+        commande = self._commande(self.fournisseur, self.mag1, [
+            (self.article, 1, self.unite, 1500)])
+        self.assertEqual(
+            self._comme(commande.picking_ids, self.magasinier1).quinc_contact,
+            self.fournisseur.display_name)
 
     def test_autre_magasin_sur_les_ecrans(self):
         for xmlid, mode in (
@@ -135,6 +160,17 @@ class TestTransfert(QuincTransfertCommon):
                 self.assertTrue(arch.xpath("//field[@name='quinc_autre_magasin']"))
                 self.assertTrue(arch.xpath(
                     "//field[@name='partner_id'][@invisible='quinc_autre_magasin']"))
+
+    def test_une_seule_colonne_contact(self):
+        """Sur les listes du magasin, l'autre magasin est à la place du contact."""
+        arch = etree.fromstring(self._comme(
+            self.env["stock.picking"], self.magasinier1).get_view(
+                self.env.ref("quincaillerie.view_quinc_bons_liste").id, "list")["arch"])
+        colonnes = [c.get("name") for c in arch.xpath("/list/field")
+                    if c.get("column_invisible") not in ("True", "1")]
+        self.assertIn("quinc_contact", colonnes)
+        self.assertNotIn("partner_id", colonnes)
+        self.assertNotIn("quinc_autre_magasin", colonnes)
 
     def test_demande_cree_expedition_et_reception(self):
         expedition, reception = self._demande()

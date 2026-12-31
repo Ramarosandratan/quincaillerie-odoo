@@ -12,6 +12,14 @@ class StockPicking(models.Model):
 
     quinc_autre_magasin = fields.Char(
         string="Autre magasin", compute="_compute_quinc_autre_magasin")
+    # Une colonne de liste n'affiche qu'un champ : celui-ci tient lieu de contact.
+    quinc_contact = fields.Char(string="Contact", compute="_compute_quinc_contact")
+
+    @api.depends("quinc_autre_magasin", "partner_id.display_name")
+    def _compute_quinc_contact(self):
+        for transfert in self:
+            transfert.quinc_contact = (
+                transfert.quinc_autre_magasin or transfert.partner_id.display_name)
 
     @api.depends("group_id", "location_id", "location_dest_id", "picking_type_id")
     def _compute_quinc_autre_magasin(self):
