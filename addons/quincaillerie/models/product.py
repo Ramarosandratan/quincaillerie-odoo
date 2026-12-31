@@ -1,16 +1,26 @@
-"""Articles : secret des prix d'achat et codes-barres internes.
+"""Articles : secret des prix d'achat, décisions du propriétaire et codes-barres internes.
 
-Les prix d'achat et les coûts ne sont visibles que du propriétaire.
+Les prix d'achat et les coûts ne sont visibles que du propriétaire. Lui seul change le
+prix de vente d'un article existant et les réglages dont dépendent son stock et son coût.
 """
 from werkzeug.urls import url_encode
 
-from odoo import SUPERUSER_ID, api, fields, models
+from odoo import SUPERUSER_ID, Command, api, fields, models
 from odoo.exceptions import AccessError
+from odoo.tools import float_compare, remove_accents
 from odoo.tools.barcode import get_barcode_check_digit
 
 from .res_company import QUINC_SHOPS
 
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
+
+# Sur un article existant : son prix de vente, et ce qui change son stock, son achat
+# ou son coût dans les deux magasins.
+CHAMPS_RESERVES = {
+    "list_price", "lst_price", "uom_id", "uom_po_id", "tracking", "purchase_method",
+    "route_ids", "is_storable", "type", "categ_id"}
+
+CLE_ARTICLES_NEUFS = "quinc_articles_neufs"
 
 
 def _decide_seul(env):
@@ -29,6 +39,66 @@ def _verifie_archivage(articles, vals):
             "Seul le propriétaire archive un article : il est commun aux deux magasins."))
 
 
+class ArticlesNeufs:
+    """Posé dans le contexte pendant une création ou une copie : reconnaît les articles
+    qu'elle crée, qu'Odoo complète ensuite par des écritures. Tous les autres restent
+    protégés. Le navigateur ne peut pas envoyer un tel objet."""
+    __slots__ = ("_dernier",)
+
+    def __init__(self, env):
+        env.cr.execute("SELECT COALESCE(MAX(id), 0) FROM product_template")
+        self._dernier = env.cr.fetchone()[0]
+
+    def __contains__(self, enregistrement):
+        if enregistrement._name == "product.template":
+            return enregistrement.id > self._dernier
+        return ("product_tmpl_id" in enregistrement._fields
+                and enregistrement.product_tmpl_id.id > self._dernier)
+
+
+def _pour_creation(modele):
+    if _decide_seul(modele.env):
+        return modele
+    return modele.with_context(**{CLE_ARTICLES_NEUFS: ArticlesNeufs(modele.env)})
+
+
+def _change(enregistrement, nom, valeur):
+    """Vrai si écrire cette valeur changerait le champ."""
+    champ = enregistrement._fields[nom]
+    avant = champ.convert_to_cache(enregistrement[nom], enregistrement)
+    if champ.type == "many2many":
+        if any(isinstance(commande, (list, tuple))
+               and commande[0] in (Command.CREATE, Command.UPDATE, Command.DELETE)
+               for commande in valeur or ()):
+            return True
+        return set(avant) != set(champ.convert_to_cache(valeur, enregistrement))
+    apres = champ.convert_to_cache(valeur, enregistrement)
+    if champ.type == "float":
+        return bool(float_compare(avant, apres, precision_digits=6))
+    return avant != apres
+
+
+def _verifie_champs_reserves(enregistrements, vals, champs):
+    """Refuse, hors propriétaire, une écriture qui change un de ces champs. Renvoyer la
+    valeur déjà enregistrée reste permis : un écran ou une importation le fait."""
+    champs = champs & vals.keys()
+    if not champs or _decide_seul(enregistrements.env):
+        return
+    neufs = enregistrements.env.context.get(CLE_ARTICLES_NEUFS)
+    # Un enregistrement sans identifiant n'est qu'un brouillon d'écran ou de création.
+    for enregistrement in enregistrements.sudo().filtered("id"):
+        if isinstance(neufs, ArticlesNeufs) and enregistrement in neufs:
+            continue
+        for nom in sorted(champs):
+            if _change(enregistrement, nom, vals[nom]):
+                libelle = enregistrement._fields[nom].get_description(
+                    enregistrement.env, ["string"])["string"]
+                raise AccessError(enregistrements.env._(
+                    "Seul le propriétaire modifie « %(libelle)s » (%(champ)s) sur "
+                    "« %(fiche)s », qui est commun aux deux magasins. Demandez-lui.",
+                    libelle=libelle, champ=nom, fiche=enregistrement.display_name))
+
+
 class ProductTemplate(models.Model):
     _inherit = "product.template"
 
@@ -36,7 +106,12 @@ class ProductTemplate(models.Model):
 
     def write(self, vals):
         _verifie_archivage(self, vals)
+        _verifie_champs_reserves(self, vals, CHAMPS_RESERVES)
         return super().write(vals)
+
+    def copy(self, default=None):
+        # Odoo écrit les suppléments de prix des variantes après avoir créé la copie.
+        return super(ProductTemplate, _pour_creation(self)).copy(default).with_env(self.env)
 
     def unlink(self):
         # La base supprime les variantes avec leur fiche, sans passer par leur `unlink`.
@@ -55,8 +130,14 @@ class ProductProduct(models.Model):
     avg_cost = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
     total_value = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Odoo écrit le prix de vente saisi (`lst_price`) après avoir créé l'article.
+        return super(ProductProduct, _pour_creation(self)).create(vals_list).with_env(self.env)
+
     def write(self, vals):
         _verifie_archivage(self, vals)
+        _verifie_champs_reserves(self, vals, CHAMPS_RESERVES)
         resultat = super().write(vals)
         if "active" in vals and not vals["active"]:
             self._quinc_archive_seuils()
@@ -196,7 +277,8 @@ class ReportPlancheCodes(models.AbstractModel):
         """Les articles par famille de caisse, dans l'ordre de la caisse, en
         rangées de trois. Les articles sans famille viennent à la fin."""
         par_famille = {}
-        for article in articles.sorted(lambda a: (a.display_name or "").lower()):
+        for article in articles.sorted(
+                lambda a: remove_accents(a.display_name or "").lower()):
             # Un article rangé dans plusieurs familles n'est imprimé qu'une fois.
             famille = article.pos_categ_ids.sorted(lambda f: (f.sequence, f.id))[:1]
             par_famille.setdefault(famille, []).append(

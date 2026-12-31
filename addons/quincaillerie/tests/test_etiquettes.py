@@ -81,6 +81,17 @@ class TestEtiquettes(QuincCommon):
         self.assertNotIn(-1, positions, reperes)
         self.assertEqual(positions, sorted(positions))
 
+    def test_planche_triee_sans_les_accents(self):
+        famille = self.env.ref("quincaillerie.pos_categ_visserie")
+        articles = self.env["product.template"].create([
+            {"name": nom, "pos_categ_ids": [Command.set(famille.ids)]}
+            for nom in ("Vis Z", "Écrou Z", "boulon Z", "écrou A", "Clou Z")])
+        html = self._planche(self.magasinier, articles)
+        noms = ["boulon Z", "Clou Z", "écrou A", "Écrou Z", "Vis Z"]
+        positions = [html.find(nom) for nom in noms]
+        self.assertNotIn(-1, positions, noms)
+        self.assertEqual(positions, sorted(positions))
+
     def test_planche_sans_prix_d_achat(self):
         for utilisateur in (self.vendeur, self.magasinier, self.responsable):
             html = _chiffres(self._planche(utilisateur, self.articles))

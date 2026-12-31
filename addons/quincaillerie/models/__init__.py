@@ -1,5 +1,6 @@
 from . import ir_default
 from . import product
+from . import decisions_proprietaire
 from . import pos_config
 from . import pos_order
 from . import pos_order_line
