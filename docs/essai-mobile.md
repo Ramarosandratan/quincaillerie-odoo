@@ -8,6 +8,10 @@ l'adresse <http://localhost:8069>. **Aucun téléphone réel, aucune douchette e
 n'ont été utilisés.** La douchette est simulée par la frappe du code au clavier suivie
 d'Entrée, et la coupure réseau par le mode hors ligne du navigateur.
 
+Une vérification complémentaire a été faite le même jour avec `patron` et `vendeur2`, sur une
+base recréée, dans un navigateur **à la taille d'un ordinateur** (1280 × 900 px). Voir
+[Comptes `patron` et `vendeur2`](#comptes-patron-et-vendeur2).
+
 ## Ouvrir Odoo sur un téléphone
 
 Le téléphone et le poste doivent être sur **le même réseau Wi-Fi**, et la pile démarrée.
@@ -43,8 +47,8 @@ Comptes (mot de passe identique à l'identifiant) :
 |---|---|---|
 | `vendeur1` | vendeur, Magasin 1 | la vente |
 | `responsable1` | responsable, Magasin 1 | la clôture de caisse |
-| `vendeur2` | vendeur, Magasin 2 | qu'il ne voit que son magasin (non essayé à l'écran) |
-| `patron` | propriétaire | les deux magasins (non essayé à l'écran) |
+| `vendeur2` | vendeur, Magasin 2 | qu'il ne voit que son magasin |
+| `patron` | propriétaire | les deux magasins |
 
 Ordre proposé :
 
@@ -56,14 +60,16 @@ Ordre proposé :
 4. « Paiement », « Espèces », « Valider » : montrer le reçu, puis « Nouvelle commande ».
 5. Couper le Wi-Fi du téléphone et faire une vente. Après le reçu, le message « Connexion
    perdue » apparaît : toucher « Continuer avec des fonctionnalités réduites ». Rétablir le
-   Wi-Fi, puis montrer la vente dans « Commandes » (menu ☰ en haut à droite ; écran non
-   ouvert pendant l'essai). **Ne pas fermer ni recharger la page pendant la coupure.**
+   Wi-Fi, puis montrer la vente : menu ☰ en haut à droite, « Commandes », puis remplacer
+   « Toutes les commandes actives » par « Payé » (écran ouvert avec `vendeur2` après une
+   vente en ligne, pas après une coupure). **Ne pas fermer ni recharger la page pendant la coupure.**
 6. Déconnecter `vendeur1` avant de se connecter en `responsable1` (à l'adresse
    `…:8069/web/session/logout`), ou utiliser un autre appareil. Puis, avec `responsable1` : « Continuer la vente », menu ☰ en haut à droite, « Fermer la caisse »,
    saisir le montant compté et montrer la différence.
 
-La base contient déjà les deux ventes de l'essai et une session clôturée. D'après la base,
-la session suivante est déjà préparée avec 61 200 Ar en fonds de caisse.
+La base a été recréée après l'essai. Elle contient une seule vente (2 800 Ar en espèces, par
+`vendeur2`) et la session de « Caisse Magasin 2 » est restée ouverte, avec 50 000 Ar de fonds
+de caisse. La caisse du Magasin 1 n'a pas encore servi.
 
 ### Repartir d'une base neuve
 
@@ -125,6 +131,19 @@ seul tenant. Une quantité particulière ajoute « Panier » et les chiffres.
 espèces), compté 61 200 Ar, **différence 0**. La session est clôturée et les écritures
 comptables sont passées.
 
+### Comptes `patron` et `vendeur2`
+
+Constaté sur la base recréée, à la taille d'un écran d'ordinateur :
+
+| Point vérifié | `patron` | `vendeur2` |
+|---|---|---|
+| Inventaire, « Vue d'ensemble » | les 4 types d'opération de chacun des deux magasins | ceux du Magasin 2 seulement |
+| Noms des types d'opération | « Réceptions », « Transferts internes », « Bons de livraison », « Commandes du PdV » | les mêmes |
+| Caisses visibles | « Caisse Magasin 1 » et « Caisse Magasin 2 » | « Caisse Magasin 2 » seulement |
+
+`vendeur2` a vendu 1 m de câble (2 800 Ar) en espèces à « Caisse Magasin 2 » : le reçu porte
+« Quincaillerie Démo (fictif) » et le bon de sortie est `MAG2/POS/00001`, terminé.
+
 ## Gênes observées (comportement standard d'Odoo)
 
 - Après connexion, trois touches sont nécessaires pour atteindre le Point de Vente.
@@ -137,19 +156,23 @@ comptables sont passées.
 
 ## Défauts constatés
 
-Non corrigés à cette étape.
+Relevés pendant le premier essai, corrigés par le commit `160d0d6`, puis vérifiés sur la base
+recréée.
 
-1. **Les bons de sortie de la caisse du Magasin 1 sont numérotés `WH/POS/…`.**
-   Étapes : `vendeur1` vend à « Caisse Magasin 1 ». Constaté : bon `WH/POS/00001` ; le type
-   d'opération s'appelle « My Company Transfert PdV ». Attendu : `MAG1/POS/…`, comme le
-   Magasin 2 (`MAG2/POS/…`, d'après sa séquence : aucune vente n'y a été faite).
-2. **Le reçu porte « My Company » et un logo factice « Your logo ».**
-   Étapes : n'importe quelle vente, `vendeur1`. Attendu : le nom, l'adresse et le logo de
-   la quincaillerie (à demander au propriétaire).
+1. **Corrigé : les bons de sortie de la caisse du Magasin 1 étaient numérotés `WH/POS/…`.**
+   La séquence est maintenant `MAG1/POS/…` (vérifié dans la base et par un test automatique ;
+   aucune vente n'a été refaite au Magasin 1). Au Magasin 2, une vente a bien donné
+   `MAG2/POS/00001`. Les types d'opération du Magasin 2, qui étaient en anglais, sont en
+   français.
+2. **Corrigé dans la démonstration : le reçu portait « My Company ».** Il porte maintenant
+   « Quincaillerie Démo (fictif) », vu sur le reçu de `vendeur2`. **Le logo factice « Your
+   logo » reste** : le nom exact, l'adresse, le NIF/STAT et le logo sont à demander au
+   propriétaire ([question 14](questions-proprietaire.md)).
 
 ## Limites connues et points non essayés
 
-- Pas de HTTPS avant le serveur d'essai : pas de scan par la caméra sur les téléphones.
+- Pas de HTTPS avant le serveur d'essai : le bouton de scan par la caméra ne devrait pas
+  apparaître sur les téléphones (déduit, voir « Scan par la caméra »).
 - Non essayés : téléphone réel, douchette Bluetooth, imprimante de tickets, paiements
   MVola, Orange Money, Airtel Money et chèque, choix d'un client, recherche par nom,
-  comptes `vendeur2` et `patron` à l'écran.
+  comptes `vendeur2` et `patron` à la taille d'un téléphone.
