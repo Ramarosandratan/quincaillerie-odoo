@@ -1,4 +1,4 @@
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import ValidationError
 
 from .product import GROUPE_PROPRIETAIRE
@@ -47,6 +47,16 @@ class ResUsers(models.Model):
         """Son magasin par défaut dans cette société."""
         magasins = self.quinc_warehouse_ids.filtered(lambda m: m.company_id == societe)
         return self.quinc_magasin_defaut_id & magasins or magasins[:1]
+
+    def _quinc_remise_permise(self, societe):
+        """Ce qu'il peut accorder seul par rapport au tarif, en pourcentage : `None` pour le
+        propriétaire, qui n'a pas de limite, et 0 pour qui n'est pas responsable."""
+        self.ensure_one()
+        if self.id == SUPERUSER_ID or self.has_group(GROUPE_PROPRIETAIRE):
+            return None
+        if self.has_group("quincaillerie.group_quinc_responsable"):
+            return societe.sudo().quinc_remise_max_responsable
+        return 0
 
     def _get_default_warehouse_id(self):
         return (self._quinc_magasin_pour(self.env.company)

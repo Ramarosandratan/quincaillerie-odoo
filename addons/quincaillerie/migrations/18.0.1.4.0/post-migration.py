@@ -2,14 +2,18 @@ import logging
 
 from odoo import SUPERUSER_ID, api
 
+from odoo.addons.quincaillerie.models.res_company import QUINC_SHOPS
+
 _logger = logging.getLogger(__name__)
 
 
 def migrate(cr, version):
-    """Cloisonne les ventes par magasin. Le magasin par défaut des utilisateurs, champ
-    calculé et enregistré, est déjà rempli par Odoo quand il crée la colonne."""
+    """Cloisonne les ventes par magasin et installe les tarifs des clients. Le
+    magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par Odoo
+    quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
     _rattache_les_devis(env)
+    _installe_les_tarifs(env)
 
 
 def _rattache_les_devis(env):
@@ -31,3 +35,15 @@ def _rattache_les_devis(env):
             continue
         _logger.info("Le devis %s passe au magasin « %s ».", devis.name, magasin.name)
         devis.warehouse_id = magasin
+
+
+def _installe_les_tarifs(env):
+    """Crée les tarifs des sociétés déjà en place, et signale les règles sur le coût, qu'on
+    ne peut plus enregistrer mais qu'Odoo appliquerait encore."""
+    for societe in env["res.company"].search([]):
+        if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
+            societe._quinc_setup_tarifs()
+    for regle in env["product.pricelist.item"].search([("base", "=", "standard_price")]):
+        _logger.warning(
+            "Le tarif « %s » a une règle calculée sur le coût (%s) : à remplacer.",
+            regle.pricelist_id.name, regle.id)

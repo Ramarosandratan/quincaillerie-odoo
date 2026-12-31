@@ -285,8 +285,29 @@ Limites :
   propriétaire reste au coût standard tant qu'il n'y choisit pas « Coût moyen » ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
   sont pas utilisés) ;
-- une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
-  propriétaire (aucune n'est configurée) ;
+- **les prix de vente suivent le tarif du client**, « Public » ou « Professionnel » (5 % de moins
+  que le prix de la fiche, réglable par le propriétaire). Le responsable choisit le tarif d'un
+  client, sur sa fiche. Le vendeur ne change ni le prix, ni la remise, ni le tarif d'un devis ; le
+  responsable accorde jusqu'à 10 % sous le tarif (menu « Ventes du magasin », « Remise maximum du
+  responsable », réservé au propriétaire) ; au-delà, c'est le propriétaire. La limite porte sur le
+  prix payé, qu'on baisse le prix ou qu'on saisisse une remise. Un vendeur garde une remise déjà
+  accordée en changeant la quantité ; une copie, ou un changement de client, reprend le tarif ;
+- **un tarif ne se calcule jamais sur le coût**, même par le propriétaire : le prix annoncé au
+  client laisserait deviner le coût. Un nouveau tarif doit être ajouté aux tarifs proposés dans les
+  réglages de chaque caisse ; sinon la caisse vend au prix public à ses clients ;
+- **à la caisse, le serveur contrôle chaque vente** selon l'utilisateur connecté. Un prix convenu
+  sur un devis ou payé à l'achat (retour) est admis. Une vente faite hors connexion n'est contrôlée
+  qu'au retour du réseau : si elle est refusée, elle **reste sur l'appareil**, un message le dit, et
+  la caisse ne se clôture pas depuis cet appareil. Le responsable ou le propriétaire se connecte sur
+  ce même appareil et ouvre la caisse : la vente part alors à son nom. Ne pas vider les données du
+  navigateur avant, et ne pas clôturer depuis un autre appareil ;
+- **un prix changé pendant qu'une caisse est ouverte** ne bloque pas les ventes faites à l'ancien
+  prix : elles sont acceptées et signalées dans l'historique de la commande de caisse. Quand c'est
+  une règle de tarif qui a changé, Odoo ne garde pas son ancien prix : jusqu'à la clôture, tout prix
+  sans remise est admis, et signalé, pour les clients de ce tarif. Changer les tarifs caisses
+  fermées ;
+- les taxes d'une ligne de devis restent modifiables par le vendeur (sans effet tant qu'aucune TVA
+  n'est en place, à revoir à l'étape 4) ;
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
 - l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
   à fermer avant tout serveur accessible depuis internet.

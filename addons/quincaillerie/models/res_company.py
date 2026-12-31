@@ -3,7 +3,8 @@
 Chaque étape recherche l'existant avant de créer : la relancer ne crée rien en
 double. Rien n'est supprimé.
 """
-from odoo import Command, models
+from odoo import Command, api, fields, models
+from odoo.exceptions import AccessError, ValidationError
 
 QUINC_SHOPS = [("Magasin 1", "MAG1"), ("Magasin 2", "MAG2")]
 QUINC_CASH_METHOD = "Espèces"
@@ -12,8 +13,55 @@ QUINC_CASH_METHOD = "Espèces"
 QUINC_BANK_METHODS = ["MVola", "Orange Money", "Airtel Money", "Chèque"]
 
 
+QUINC_TARIF_PUBLIC = "Public"
+QUINC_TARIF_PRO = "Professionnel"
+QUINC_REMISE_PRO = 5
+QUINC_REMISE_MAX = 10
+
+
 class ResCompany(models.Model):
     _inherit = "res.company"
+
+    quinc_remise_max_responsable = fields.Float(
+        "Remise maximum du responsable (%)", default=QUINC_REMISE_MAX, required=True,
+        help="Ce qu'un responsable de magasin peut accorder seul, sur un devis ou à la "
+             "caisse, par rapport au tarif du client. Au-delà, il faut le propriétaire.")
+
+    # Retrouvés par ces liens et non par leur nom, que le propriétaire peut changer.
+    quinc_tarif_public_id = fields.Many2one("product.pricelist", string="Tarif public")
+    quinc_tarif_pro_id = fields.Many2one("product.pricelist", string="Tarif professionnel")
+
+    @api.constrains("quinc_remise_max_responsable")
+    def _check_quinc_remise_max(self):
+        if any(not 0 <= societe.quinc_remise_max_responsable <= 100 for societe in self):
+            raise ValidationError(self.env._(
+                "La remise maximum est un pourcentage, entre 0 et 100."))
+
+    def _quinc_verifie_plafond(self, avant):
+        """Seul le propriétaire change le plafond, qui borne le responsable. `avant` : le
+        plafond de chaque société avant l'écriture."""
+        # Importé ici : product.py a besoin de ce fichier-ci.
+        from .product import _decide_seul
+        if _decide_seul(self.env):
+            return
+        if any(societe.quinc_remise_max_responsable != avant.get(societe.id, QUINC_REMISE_MAX)
+               for societe in self.sudo()):
+            raise AccessError(self.env._(
+                "Seul le propriétaire fixe la remise maximum du responsable."))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        societes = super().create(vals_list)
+        societes._quinc_verifie_plafond({})
+        return societes
+
+    def write(self, vals):
+        if "quinc_remise_max_responsable" not in vals:
+            return super().write(vals)
+        avant = {societe.id: societe.quinc_remise_max_responsable for societe in self.sudo()}
+        resultat = super().write(vals)
+        self._quinc_verifie_plafond(avant)
+        return resultat
 
     def _quinc_setup_shops(self):
         self.ensure_one()
@@ -28,6 +76,7 @@ class ResCompany(models.Model):
         company._quinc_setup_pos(warehouses, journals)
         company._quinc_setup_valorisation()
         company._quinc_setup_reassort()
+        company._quinc_setup_tarifs()
 
     def _quinc_setup_chart(self):
         """Charge le plan générique d'Odoo si la société n'en a aucun.
@@ -197,3 +246,55 @@ class ResCompany(models.Model):
             envois.propagate_cancel = True
         if langue == "fr_FR":
             magasins._quinc_nomme_routes()
+
+    def _quinc_setup_tarifs(self):
+        """Les tarifs « Public », prix de la fiche, et « Professionnel », remise sur le prix
+        de vente et jamais marge sur le coût, proposés aux clients et aux caisses."""
+        self.ensure_one()
+        self.env.ref("base.group_user")._apply_group(
+            self.env.ref("product.group_product_pricelist"))
+        societe = self.with_company(self).with_context(lang="en_US")
+        # Un client sans tarif a le premier de la liste : ce doit être « Public ».
+        premiere = societe.env["product.pricelist"].with_context(active_test=False).search(
+            [], order="sequence", limit=1).sequence
+        public = societe._quinc_tarif(
+            "quinc_tarif_public_id", QUINC_TARIF_PUBLIC, {"sequence": min(premiere, 1) - 1})
+        pro = societe._quinc_tarif("quinc_tarif_pro_id", QUINC_TARIF_PRO, {
+            "sequence": 5,
+            "item_ids": [Command.create({
+                "applied_on": "3_global",
+                "compute_price": "formula",
+                "base": "list_price",
+                "price_discount": QUINC_REMISE_PRO,
+                # Au prix entier : l'ariary n'a pas de centimes.
+                "price_round": 1,
+            })],
+        })
+        tarifs = (public | pro).filtered("active")
+        for nom, _code in QUINC_SHOPS:
+            caisse = societe.env["pos.config"].with_context(active_test=False).search(
+                [("name", "=", f"Caisse {nom}"), ("company_id", "=", self.id)], limit=1)
+            if not caisse:
+                continue
+            valeurs = {}
+            if manquants := tarifs - caisse.available_pricelist_ids:
+                valeurs["available_pricelist_ids"] = [Command.link(t.id) for t in manquants]
+            if not caisse.use_pricelist:
+                valeurs["use_pricelist"] = True
+            if not caisse.pricelist_id and public.active:
+                valeurs["pricelist_id"] = public.id
+            if not caisse.restrict_price_control:
+                valeurs["restrict_price_control"] = True
+            if valeurs:
+                caisse.write(valeurs)
+
+    def _quinc_tarif(self, lien, nom, valeurs):
+        """Le tarif déjà en place, même renommé ou archivé par le propriétaire, ou un
+        nouveau."""
+        if not self[lien]:
+            Tarif = self.env["product.pricelist"]
+            self[lien] = Tarif.with_context(active_test=False).search(
+                [("name", "=", nom), ("company_id", "=", self.id)], limit=1) or Tarif.create({
+                    "name": nom, "company_id": self.id, "currency_id": self.currency_id.id,
+                    **valeurs})
+        return self[lien]

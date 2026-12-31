@@ -5,7 +5,7 @@ mesure, les familles, les attributs, les listes de prix et les menus composés. 
 une unité déjà utilisée change le stock qu'elle fait entrer et le coût moyen, dans les deux
 magasins ; une liste de prix ou un supplément change ce que paie le client."""
 from odoo import api, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import clean_context
 
 from .product import _decide_seul, _verifie_champs_reserves
@@ -149,6 +149,14 @@ class ProductPricelist(models.Model):
 
 class ProductPricelistItem(models.Model):
     _inherit = "product.pricelist.item"
+
+    @api.constrains("base")
+    def _check_quinc_base(self):
+        # Même pour le propriétaire : le prix d'un devis laisserait calculer le coût.
+        if any(regle.base == "standard_price" for regle in self):
+            raise UserError(self.env._(
+                "Un tarif ne se calcule pas sur le coût : le prix annoncé au client le "
+                "laisserait deviner. Partez du prix de vente ou d'un autre tarif."))
 
     @api.model_create_multi
     def create(self, vals_list):

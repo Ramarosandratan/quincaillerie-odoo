@@ -20,6 +20,111 @@ from .ecriture_directe import Marque
 CLE_FLUX_DEVIS = "quinc_flux_devis"
 MARQUE_FLUX_DEVIS = Marque("flux-devis")
 
+# Pendant qu'Odoo remet lui-même les prix au tarif, ou reprend un prix déjà accordé.
+CLE_PRIX = "quinc_prix_du_tarif"
+MARQUE_PRIX = Marque("prix-du-tarif")
+# Pendant que la caisse enregistre une vente : elle écrit les acomptes sur le devis.
+CLE_CAISSE = "quinc_caisse"
+MARQUE_CAISSE = Marque("caisse")
+
+# Ce dont dépend le prix d'une ligne de devis ou d'un article optionnel. Les écrire
+# déclenche le contrôle ; les autres champs ne changent pas ce que paie le client.
+CHAMPS_DU_PRIX = {
+    "price_unit", "discount", "product_id", "order_id", "product_uom", "product_uom_qty",
+    "product_packaging_id", "product_packaging_qty", "product_no_variant_attribute_value_ids",
+    "combo_item_id", "linked_line_id", "is_downpayment", "quantity", "uom_id"}
+
+
+def _marge_d_arrondi(prix):
+    """Le prix est enregistré au centième, et la remise au centième de pour cent."""
+    return max(0.01, abs(prix) / 10000)
+
+
+def _prix_controles(env):
+    return not env.su and env.context.get(CLE_PRIX) is not MARQUE_PRIX
+
+
+def _prix_net(ligne):
+    return ligne.price_unit * (1 - ligne.discount / 100)
+
+
+def _net_permis(net, tarif, plafond):
+    """Vrai si l'utilisateur peut accorder lui-même ce prix : celui du tarif, ou, pour le
+    responsable, un prix plus haut ou plus bas dans la limite de son plafond."""
+    marge = _marge_d_arrondi(tarif)
+    if plafond is None:
+        return True
+    if plafond:
+        return net >= tarif * (1 - plafond / 100) - marge
+    return abs(net - tarif) <= marge
+
+
+def _releve_les_prix(lignes, vals):
+    """L'état des lignes avant l'écriture ; `None` si elle ne touche pas aux prix."""
+    if not _prix_controles(lignes.env) or not CHAMPS_DU_PRIX & vals.keys():
+        return None
+    releve = {}
+    for ligne in lignes.sudo():
+        if ligne._quinc_a_un_prix():
+            tarif = ligne._quinc_prix_du_tarif()[0]
+            releve[ligne.id] = {
+                "article": ligne.product_id, "unite": ligne[ligne._quinc_unite],
+                "prix": ligne.price_unit, "remise": ligne.discount, "tarif": tarif,
+                "net": _prix_net(ligne)}
+    return releve
+
+
+def _prix_deja_accorde(ligne, avant, tarif, affiche):
+    """Vrai si la ligne garde la remise qu'un autre lui avait accordée : le vendeur change
+    la quantité d'une ligne remisée sans perdre ni étendre la remise."""
+    if (not avant or avant["article"] != ligne.product_id
+            or avant["unite"] != ligne[ligne._quinc_unite]
+            or avant["remise"] != ligne.discount):
+        return False
+    marge = _marge_d_arrondi(tarif)
+    # Le prix est le même, ou Odoo vient de le reprendre du tarif.
+    if ligne.price_unit != avant["prix"] and abs(ligne.price_unit - affiche) > marge:
+        return False
+    # Et l'écart avec le tarif n'a pas grandi.
+    return _prix_net(ligne) * avant["tarif"] >= (avant["net"] - marge) * tarif
+
+
+def _verifie_les_prix(lignes, avant=None):
+    """Refuse, après l'écriture, un prix que l'utilisateur ne peut pas accorder."""
+    env = lignes.env
+    if not _prix_controles(env):
+        return
+    for ligne in lignes.sudo():
+        plafond = env.user._quinc_remise_permise(ligne.order_id.company_id)
+        if (plafond is None or not ligne._quinc_a_un_prix()
+                or not avant and ligne._quinc_acompte_neuf()):
+            continue
+        tarif, affiche = ligne._quinc_prix_du_tarif()
+        if (_net_permis(_prix_net(ligne), tarif, plafond)
+                or _prix_deja_accorde(ligne, (avant or {}).get(ligne.id), tarif, affiche)):
+            continue
+        article = ligne.product_id.display_name
+        if plafond:
+            raise AccessError(env._(
+                "« %(article)s » : un responsable accorde au plus %(plafond)g %% de remise sur "
+                "le tarif du client (%(tarif)s). Au-delà, demandez au propriétaire.",
+                article=article, plafond=plafond, tarif=ligne.order_id.currency_id.format(tarif)))
+        raise AccessError(env._(
+            "« %(article)s » : le prix est celui du tarif du client (%(tarif)s). Seul un "
+            "responsable le change ou accorde une remise.",
+            article=article, tarif=ligne.order_id.currency_id.format(tarif)))
+
+
+def _sans_les_prix(lignes, vals_list, default):
+    """Une copie prend le tarif du jour : la remise valait pour l'original."""
+    env = lignes.env
+    if not _prix_controles(env) or env.user._quinc_remise_permise(env.company) is None:
+        return vals_list
+    for vals in vals_list:
+        for champ in {"price_unit", "technical_price_unit", "discount"} - (default or {}).keys():
+            vals.pop(champ, None)
+    return vals_list
+
 
 def _verifie_devis_accessibles(enregistrements, devis):
     """Refuse de rattacher ces enregistrements à un devis d'un autre magasin."""
@@ -40,6 +145,18 @@ class SaleOrder(models.Model):
     _inherit = "sale.order"
 
     warehouse_id = fields.Many2one(domain=_magasins_proposes)
+
+    quinc_prix_reserves = fields.Boolean(
+        compute="_compute_quinc_prix_reserves",
+        help="L'utilisateur ne change ni les prix, ni les remises, ni le tarif : ses écrans "
+             "les grisent.")
+
+    @api.depends("company_id")
+    @api.depends_context("uid")
+    def _compute_quinc_prix_reserves(self):
+        for devis in self:
+            devis.quinc_prix_reserves = self.env.user._quinc_remise_permise(
+                devis.company_id or self.env.company) == 0
 
     def _compute_warehouse_id(self):
         """Odoo prend le magasin du vendeur du devis, qui est souvent celui du client :
@@ -95,8 +212,73 @@ class SaleOrder(models.Model):
     def write(self, values):
         if "warehouse_id" in values:
             self._quinc_verifie_magasin_fige(values["warehouse_id"])
-        return super(SaleOrder, self.with_context(
+        avant = {}
+        if _prix_controles(self.env) and {"partner_id", "pricelist_id"} & values.keys():
+            avant = {devis.id: (devis.partner_id, devis.pricelist_id) for devis in self.sudo()}
+        resultat = super(SaleOrder, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).write(values)
+        for devis in self.browse(avant):
+            client, tarif = avant[devis.id]
+            if (devis.partner_id, devis.pricelist_id) != (client, tarif):
+                devis._quinc_suit_le_tarif(
+                    choisi="pricelist_id" in values and devis.pricelist_id != tarif)
+        return resultat
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        commandes = super().create(vals_list)
+        if _prix_controles(self.env):
+            for devis in commandes:
+                devis._quinc_verifie_le_tarif()
+        return commandes
+
+    def copy_data(self, default=None):
+        vals_list = super().copy_data(default=default)
+        if (_prix_controles(self.env) and "pricelist_id" not in (default or {})
+                and self.env.user._quinc_remise_permise(self.env.company) is not None):
+            for vals in vals_list:
+                vals.pop("pricelist_id", None)
+        return vals_list
+
+    def _quinc_tarif_du_client(self):
+        self.ensure_one()
+        return self.sudo().partner_id.with_company(self.company_id).property_product_pricelist
+
+    def _quinc_verifie_le_tarif(self):
+        """Le vendeur ne choisit pas le tarif : c'est celui du client."""
+        self.ensure_one()
+        if (self.env.user._quinc_remise_permise(self.company_id) == 0
+                and self.sudo().pricelist_id != self._quinc_tarif_du_client()):
+            raise AccessError(self.env._(
+                "Le tarif du devis est celui du client. Seul un responsable en choisit un "
+                "autre."))
+
+    def _quinc_suit_le_tarif(self, choisi):
+        """Après un changement de client ou de tarif : remet au tarif les prix que
+        l'utilisateur n'aurait pas pu accorder. `choisi` : il a demandé ce tarif-là."""
+        self.ensure_one()
+        plafond = self.env.user._quinc_remise_permise(self.company_id)
+        if plafond is None:
+            return
+        # L'utilisateur vient de modifier ce devis : ses droits sont déjà vérifiés.
+        devis = self.sudo()
+        if choisi or devis.state == "sale":
+            self._quinc_verifie_le_tarif()
+        elif plafond == 0:
+            devis.pricelist_id = self._quinc_tarif_du_client()
+        for lignes in (devis.order_line, devis.sale_order_option_ids):
+            for ligne in lignes:
+                if ligne._quinc_a_un_prix() and not ligne._quinc_acompte_neuf() and not (
+                        _net_permis(_prix_net(ligne), ligne._quinc_prix_du_tarif()[0], plafond)):
+                    if devis.state == "sale":
+                        raise AccessError(self.env._(
+                            "Les prix de cette commande confirmée ont été accordés à son "
+                            "client : seul un responsable la passe à un autre."))
+                    ligne._quinc_remet_au_tarif()
+
+    def _recompute_prices(self):
+        return super(SaleOrder, self.with_context(
+            **{CLE_PRIX: MARQUE_PRIX}))._recompute_prices()
 
     def _action_cancel(self):
         return super(SaleOrder, self.with_context(
@@ -105,6 +287,50 @@ class SaleOrder(models.Model):
 
 class SaleOrderLine(models.Model):
     _inherit = "sale.order.line"
+
+    _quinc_unite = "product_uom"
+
+    def _quinc_a_un_prix(self):
+        return bool(self.product_id) and not self.display_type
+
+    def _quinc_acompte_neuf(self):
+        """Un acompte n'a pas de tarif. Sa ligne ne compte pas dans le total du devis, et ne
+        se déduit qu'une fois encaissée : son montant ne se change plus ensuite."""
+        return self.is_downpayment and not self.product_uom_qty and self.price_unit >= 0
+
+    def _quinc_prix_du_tarif(self):
+        """Le prix net que donne le tarif du devis, et celui qu'Odoo met sur la ligne, dont
+        une remise de la liste de prix peut rester à déduire."""
+        self.ensure_one()
+        ligne = self.with_company(self.company_id)
+        # Champ non enregistré, qu'Odoo ne recalcule pas quand le devis change de tarif.
+        ligne.invalidate_recordset(["pricelist_item_id"], flush=False)
+        affiche = ligne._get_display_price()
+        en_lot = ligne.product_type == "combo" or ligne.combo_item_id
+        net = affiche if en_lot else ligne._get_pricelist_price()
+        taxes = ligne.product_id.taxes_id._filter_taxes_by_company(ligne.company_id)
+        return tuple(
+            ligne.product_id._get_tax_included_unit_price_from_price(
+                prix, product_taxes=taxes,
+                fiscal_position=ligne.order_id.fiscal_position_id)
+            for prix in (net, affiche))
+
+    def _quinc_remet_au_tarif(self):
+        ligne = self.with_context(
+            force_price_recomputation=True, **{CLE_PRIX: MARQUE_PRIX})
+        ligne.invalidate_recordset(["pricelist_item_id"], flush=False)
+        ligne._compute_price_unit()
+        ligne.discount = 0
+        ligne._compute_discount()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        lignes = super().create(vals_list)
+        _verifie_les_prix(lignes)
+        return lignes
+
+    def copy_data(self, default=None):
+        return _sans_les_prix(self, super().copy_data(default=default), default)
 
     @api.constrains("order_id", "route_id")
     def _check_quinc_magasin(self):
@@ -137,12 +363,62 @@ class SaleOrderLine(models.Model):
             previous_product_uom_qty=previous_product_uom_qty)
 
     def write(self, values):
-        return super(SaleOrderLine, self.with_context(
+        avant = _releve_les_prix(self, values)
+        resultat = super(SaleOrderLine, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).write(values)
+        if avant is not None and self.env.context.get(CLE_CAISSE) is not MARQUE_CAISSE:
+            _verifie_les_prix(self, avant)
+        return resultat
 
 
 class SaleOrderOption(models.Model):
     _inherit = "sale.order.option"
+
+    _quinc_unite = "uom_id"
+
+    def _quinc_a_un_prix(self):
+        return bool(self.product_id and self.order_id)
+
+    def _quinc_acompte_neuf(self):
+        return False
+
+    def _quinc_prix_du_tarif(self):
+        """Voir la ligne de devis : c'est ce que l'article optionnel deviendrait."""
+        self.ensure_one()
+        ligne = self.env["sale.order.line"].new(self._get_values_to_add_to_order())
+        prix = ligne._quinc_prix_du_tarif()
+        # Elle ne doit pas rester dans le devis en mémoire.
+        ligne.order_id = False
+        return prix
+
+    def _quinc_remet_au_tarif(self):
+        option = self.with_context(
+            force_price_recomputation=True, **{CLE_PRIX: MARQUE_PRIX})
+        option.discount = 0
+        option._compute_price_unit()
+        option._compute_discount()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        options = super().create(vals_list)
+        _verifie_les_prix(options)
+        return options
+
+    def write(self, vals):
+        avant = _releve_les_prix(self, vals)
+        resultat = super().write(vals)
+        if avant is not None:
+            _verifie_les_prix(self, avant)
+        return resultat
+
+    def copy_data(self, default=None):
+        return _sans_les_prix(self, super().copy_data(default=default), default)
+
+    def add_option_to_order(self):
+        # Son prix a été contrôlé quand on l'a mis au devis.
+        ligne = super(SaleOrderOption, self.with_context(
+            **{CLE_PRIX: MARQUE_PRIX})).add_option_to_order()
+        return ligne.with_env(self.env)
 
     @api.constrains("order_id")
     def _check_quinc_magasin(self):

@@ -81,6 +81,67 @@
                             'view_id': ref('view_quinc_ventes_cartes')})]"/>
     </record>
 
+    <!-- Le vendeur voit le prix, la remise et le tarif, sans pouvoir les changer. -->
+    <record id="view_quinc_devis_fiche" model="ir.ui.view">
+        <field name="name">sale.order.form.quinc</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale_management.sale_order_form_quote"/>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="before">
+                <field name="quinc_prix_reserves" invisible="1"/>
+            </field>
+            <xpath expr="//field[@name='pricelist_id'][not(@invisible)]" position="attributes">
+                <attribute name="readonly">quinc_prix_reserves or state in ['cancel', 'sale']</attribute>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_prix_reserves)" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/list//field[@name='discount']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_prix_reserves)" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_prix_reserves)" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='discount']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_prix_reserves)" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='action_open_discount_wizard']" position="attributes">
+                <attribute name="invisible" add="(quinc_prix_reserves)" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='sale_order_option_ids']/form//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly">parent.quinc_prix_reserves</attribute>
+            </xpath>
+            <xpath expr="//field[@name='sale_order_option_ids']/form//field[@name='discount']" position="attributes">
+                <attribute name="readonly">parent.quinc_prix_reserves</attribute>
+            </xpath>
+            <xpath expr="//field[@name='sale_order_option_ids']/list//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly">parent.quinc_prix_reserves</attribute>
+            </xpath>
+            <xpath expr="//field[@name='sale_order_option_ids']/list//field[@name='discount']" position="attributes">
+                <attribute name="readonly">parent.quinc_prix_reserves</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_quinc_remise_maximum" model="ir.ui.view">
+        <field name="name">res.company.list.quinc.remise</field>
+        <field name="model">res.company</field>
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0">
+                <field name="name" string="Société" readonly="1"/>
+                <field name="quinc_remise_max_responsable" string="Remise maximum (%)"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_quinc_remise_maximum" model="ir.actions.act_window">
+        <field name="name">Remise maximum du responsable</field>
+        <field name="res_model">res.company</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_quinc_remise_maximum"/>
+    </record>
+
     <menuitem id="menu_quinc_ventes_racine" name="Ventes du magasin" sequence="14"
               web_icon="sale_management,static/description/icon.png"
               groups="group_quinc_vendeur"/>
@@ -90,4 +151,7 @@
     <menuitem id="menu_quinc_ventes_a_livrer" name="Commandes à livrer" sequence="20"
               parent="menu_quinc_ventes_racine" action="action_quinc_commandes_a_livrer"
               groups="group_quinc_vendeur"/>
+    <menuitem id="menu_quinc_ventes_remise" name="Remise maximum du responsable" sequence="90"
+              parent="menu_quinc_ventes_racine" action="action_quinc_remise_maximum"
+              groups="group_quinc_proprietaire"/>
 </odoo>

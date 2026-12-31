@@ -1,9 +1,20 @@
+import logging
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from .ecriture_directe import sans_defauts
+from .ecriture_directe import Marque, sans_defauts
 from .product import GROUPE_PROPRIETAIRE
-from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS
+from .sale_order import CLE_CAISSE, CLE_FLUX_DEVIS, MARQUE_CAISSE, MARQUE_FLUX_DEVIS
+
+_logger = logging.getLogger(__name__)
+
+# Posée quand la vente vient d'être contrôlée : Odoo change ensuite son état.
+CLE_VERIFIEE = "quinc_vente_verifiee"
+MARQUE_VERIFIEE = Marque("vente-verifiee")
+
+# Une commande dans l'un de ces états n'est pas une vente.
+EN_COURS = ("draft", "cancel")
 
 
 class PosOrder(models.Model):
@@ -35,4 +46,79 @@ class PosOrder(models.Model):
     def sync_from_ui(self, orders):
         # Encaisser un devis réduit ou annule sa livraison (voir sale_order.py).
         return super(PosOrder, self.with_context(
-            **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).sync_from_ui(orders)
+            **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS,
+               CLE_CAISSE: MARQUE_CAISSE})).sync_from_ui(orders)
+
+    # --- Les prix et les remises ---
+
+    def _process_saved_order(self, draft):
+        """Avant Odoo, qui ne ferait que noter le refus dans son journal. Un refus annule
+        l'enregistrement de cette vente : la caisse la garde, et la renverra."""
+        if draft or self.state == "cancel":
+            return super()._process_saved_order(draft)
+        self._quinc_verifie_vente()
+        return super(PosOrder, self.with_context(
+            **{CLE_VERIFIEE: MARQUE_VERIFIEE}))._process_saved_order(draft)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        ventes = super().create(vals_list)
+        ventes.filtered(lambda vente: vente.state not in EN_COURS)._quinc_verifie_vente()
+        return ventes
+
+    def write(self, vals):
+        en_cours = (self.filtered(lambda vente: vente.state in EN_COURS)
+                    if vals.get("state") else self.browse())
+        resultat = super().write(vals)
+        en_cours.filtered(lambda vente: vente.state not in EN_COURS)._quinc_verifie_vente()
+        return resultat
+
+    def _quinc_verifie_vente(self):
+        """Refuse une vente dont un prix ou une remise dépasse ce que peut accorder
+        l'utilisateur connecté à la caisse. Le nom de vendeur que porte la commande vient
+        du navigateur : il ne compte pas."""
+        if self.env.su or self.env.context.get(CLE_VERIFIEE) is MARQUE_VERIFIEE:
+            return
+        self.check_access("write")
+        for vente in self.sudo():
+            plafond = self.env.user._quinc_remise_permise(vente.company_id)
+            if plafond is None:
+                continue
+            perimees = vente.lines.browse()
+            for ligne in vente.lines:
+                if ligne._quinc_verifie_prix(plafond):
+                    perimees |= ligne
+            vente._quinc_verifie_total()
+            if perimees:
+                vente._quinc_signale_ancien_prix(perimees)
+
+    def _quinc_verifie_total(self):
+        # Le serveur n'a pas recalculé ces montants : ils viennent de la caisse.
+        self.ensure_one()
+        ecart = abs(self.amount_total - sum(self.lines.mapped("price_subtotal_incl")))
+        marge = self.currency_id.rounding * (len(self.lines) + 1)
+        if self.config_id.cash_rounding:
+            marge += self.config_id.rounding_method.rounding
+        if ecart > marge:
+            raise AccessError(self.env._(
+                "Le total de la vente ne correspond pas à ses articles."))
+
+    def _quinc_signale_ancien_prix(self, lignes):
+        self.ensure_one()
+        articles = ", ".join(lignes.product_id.mapped("display_name"))
+        _logger.warning("Vente %s encaissée à un ancien prix : %s.",
+                        self.pos_reference or self.name, articles)
+        # Une note, et non un message : Odoo refuserait celui d'un vendeur sans adresse
+        # e-mail, et la vente avec.
+        self._message_log(body=self.env._(
+            "Vente encaissée à un ancien prix (%s) : le prix ou le tarif a changé pendant que "
+            "la caisse était ouverte. Rechargez la page de la caisse pour qu'elle prenne le "
+            "nouveau.", articles))
+
+    def _quinc_dates_des_prix(self):
+        """La caisse a chargé ses prix à l'ouverture. La date de la vente vient d'elle : on ne
+        la croit qu'entre l'ouverture et maintenant."""
+        self.ensure_one()
+        ouverture = self.session_id.start_at or self.session_id.create_date
+        maintenant = fields.Datetime.now()
+        return ouverture, max(ouverture, min(self.date_order or maintenant, maintenant))

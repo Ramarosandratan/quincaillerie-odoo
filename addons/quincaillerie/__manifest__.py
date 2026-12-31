@@ -24,7 +24,8 @@
         "report/quinc_planche_codes.xml",
     ],
     "assets": {
-        "web.assets_backend": ["quincaillerie/static/src/**/*"],
+        "web.assets_backend": ["quincaillerie/static/src/*"],
+        "point_of_sale._assets_pos": ["quincaillerie/static/src/pos/**/*"],
     },
     "post_init_hook": "post_init_hook",
 }

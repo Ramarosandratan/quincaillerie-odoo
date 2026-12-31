@@ -616,7 +616,7 @@ class TestEcrituresDirectes(QuincTransfertCommon):
         devis = self._comme(self.env["sale.order"], self.vendeur1).create({
             "partner_id": client.id, "warehouse_id": self.mag1.id,
             "order_line": [Command.create({
-                "product_id": self.article.id, "product_uom_qty": 10, "price_unit": 1500})]})
+                "product_id": self.article.id, "product_uom_qty": 10})]})
         devis.action_confirm()
         livraison = devis.sudo().picking_ids
         for validee in (False, True):
