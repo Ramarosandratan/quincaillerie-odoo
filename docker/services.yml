@@ -71,8 +71,8 @@ services:
       - |
         set -eo pipefail
         dropdb --if-exists --force -h db -U odoo quinc_test
-        /entrypoint.sh odoo -d quinc_test -i quincaillerie,quincaillerie_demo \
-          --test-tags /quincaillerie,/quincaillerie_demo \
+        /entrypoint.sh odoo -d quinc_test -i quincaillerie,quincaillerie_demo,quincaillerie_scan \
+          --test-tags /quincaillerie,/quincaillerie_demo,/quincaillerie_scan \
           --stop-after-init --load-language=fr_FR --without-demo=all \
           2>&1 | tee /tmp/odoo-test.log
         # Odoo sort avec le code 0 même si aucun test n'a tourné : on le vérifie.
@@ -81,7 +81,7 @@ services:
           exit 1
         fi
         # Odoo sort avec le code 0 même si un module est introuvable : on le vérifie.
-        for module in quincaillerie quincaillerie_demo; do
+        for module in quincaillerie quincaillerie_demo quincaillerie_scan; do
           state=$$(psql -h db -U odoo -d quinc_test -tAc "SELECT state FROM ir_module_module WHERE name = '$$module'")
           if [ "$$state" != "installed" ]; then
             echo "ERREUR : le module $$module n'est pas installé." >&2

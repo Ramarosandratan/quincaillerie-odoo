@@ -66,10 +66,59 @@ un nom fictif et un logo factice.
 
 Réponse : 
 
-## 15. Un vendeur peut-il corriger le stock de son magasin ?
+## 15. Confirmez-vous que le vendeur consulte le stock sans pouvoir le corriger ?
 
-C'est-à-dire saisir un comptage d'inventaire, mettre un article au rebut ou valider une
-réception : est-ce permis au vendeur, ou réservé au magasinier et au responsable du magasin ?
+Saisir un comptage d'inventaire, mettre un article au rebut et valider une réception ou une
+livraison sont réservés au magasinier, au responsable du magasin et au propriétaire.
 C'est important, car vendre un article puis corriger le comptage permet de cacher une perte.
+
+Réponse : 
+
+## 16. Qui commande aux fournisseurs aujourd'hui ?
+
+Dans l'application, seul le propriétaire crée et confirme les commandes. Est-ce bien lui qui commande, ou un responsable le fait-il aussi ?
+
+Réponse : 
+
+## 17. Les magasins s'échangent-ils déjà de la marchandise, et qui le décide ?
+
+Dans l'application, un magasinier demande à l'autre magasin ; l'autre expédie.
+
+Réponse : 
+
+## 18. À quelle fréquence compte-t-on le stock ?
+
+Tout d'un coup, ou une famille à la fois ? Qui valide les écarts ?
+
+Réponse : 
+
+## 19. Les magasiniers peuvent-ils voir le stock théorique pendant un comptage ?
+
+Aujourd'hui ils le voient, à côté de la case « Compté ». Compter à l'aveugle évite de recopier le chiffre.
+
+Réponse : 
+
+## 20. Quelle imprimante pour les étiquettes ?
+
+L'application produit une planche A4 de codes-barres. Faut-il plutôt des étiquettes autocollantes (imprimante à étiquettes) ?
+
+Réponse : 
+
+## 21. Un vendeur doit-il pouvoir encaisser le devis préparé par un autre vendeur ?
+
+Aujourd'hui la caisse le refuse.
+
+Réponse : 
+
+## 22. Un responsable peut-il fixer le prix d'un nouvel article ?
+
+Aujourd'hui oui, à la création. Ensuite, seul le propriétaire change ce prix.
+
+Réponse : 
+
+## 23. Un responsable peut-il modifier le reste du catalogue commun ?
+
+Renommer une famille d'articles, modifier les conditionnements, retirer un article de la vente ou
+de la caisse : aujourd'hui il le peut, et cela vaut pour les deux magasins.
 
 Réponse : 

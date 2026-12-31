@@ -2,3 +2,11 @@ from . import test_setup
 from . import test_uom
 from . import test_security
 from . import test_barcode
+from . import test_achats
+from . import test_transfert
+from . import test_ecritures_directes
+from . import test_inventaire
+from . import test_reassort
+from . import test_etiquettes
+from . import test_valeurs_par_defaut
+from . import test_decisions_proprietaire

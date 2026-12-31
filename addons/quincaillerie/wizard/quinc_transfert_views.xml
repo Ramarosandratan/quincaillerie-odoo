@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_quinc_transfert_demande_form" model="ir.ui.view">
+        <field name="name">quinc.transfert.demande.form</field>
+        <field name="model">quinc.transfert.demande</field>
+        <field name="arch" type="xml">
+            <form string="Demander un transfert">
+                <sheet>
+                    <group>
+                        <field name="magasins_autorises_ids" invisible="1"/>
+                        <field name="magasins_fournisseurs_ids" invisible="1"/>
+                        <field name="warehouse_dest_id"
+                               domain="[('id', 'in', magasins_autorises_ids)]"
+                               options="{'no_create': True, 'no_open': True}"/>
+                        <field name="warehouse_src_id"
+                               domain="[('id', 'in', magasins_fournisseurs_ids)]"
+                               options="{'no_create': True, 'no_open': True}"/>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="product_uom_category_id" column_invisible="1"/>
+                            <field name="product_id" options="{'no_create': True}"/>
+                            <field name="quantity"/>
+                            <field name="uom_id" options="{'no_create': True, 'no_open': True}"/>
+                        </list>
+                    </field>
+                </sheet>
+                <footer>
+                    <button name="action_demander" type="object" string="Demander"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button special="cancel" string="Annuler" class="btn-secondary"
+                            data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_quinc_transfert_demande" model="ir.actions.act_window">
+        <field name="name">Demander un transfert</field>
+        <field name="res_model">quinc.transfert.demande</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

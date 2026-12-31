@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Odoo 18 laisse tout utilisateur qui a accès à un assistant lire et modifier ceux
+         des autres. Un écran de scan ne sert qu'à qui l'a ouvert. -->
+    <record id="rule_scan_read_picking" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_read_picking"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_read_todo" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_read_todo"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_read_inventory" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_read_inventory"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_product_info" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_product_info"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_product_info_location" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_product_info_location"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_new_lot" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_new_lot"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+    <record id="rule_scan_new_packaging" model="ir.rule">
+        <field name="name">Scan : ses propres écrans</field>
+        <field name="model_id" ref="stock_barcodes.model_wiz_stock_barcodes_new_packaging"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+</odoo>

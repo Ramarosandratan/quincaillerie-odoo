@@ -35,8 +35,47 @@ docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.c
 docker compose -f docker/docker-compose.yml restart odoo
 ```
 
+### Avec ou sans le scan dans le stock
+
+La commande ci-dessus installe le module **sans** les écrans de scan. Pour les ajouter
+(réceptions, expéditions et inventaire à la douchette) :
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_scan --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+`quincaillerie_scan` installe aussi `quincaillerie` s'il manque, et peut s'ajouter après la
+démonstration. Ses modules viennent de l'OCA et sont [versionnés dans `oca/`](oca/README.md) :
+rien à télécharger. Sans lui, tout le reste fonctionne ; la réception se fait dans l'écran
+standard. Voir [Scanner dans le stock](#scanner-dans-le-stock).
+
 **À installer sur une base vide**, sans comptabilité déjà en place : les taxes par défaut du
 plan comptable générique ne sont retirées que si c'est ce module qui charge le plan.
+
+### Mettre à jour une base existante
+
+Après avoir récupéré une nouvelle version du code. Sauvegarder d'abord la base,
+hors du dépôt :
+
+```bash
+docker compose -f docker/docker-compose.yml exec db pg_dump -U odoo -Fc -f /tmp/quinc.dump quinc
+docker compose -f docker/docker-compose.yml cp db:/tmp/quinc.dump ../quinc.dump
+```
+
+Puis mettre à jour les modules installés, et ajouter le scan s'il manque :
+
+```bash
+docker compose -f docker/docker-compose.yml stop odoo
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -u quincaillerie,quincaillerie_demo --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_scan --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml up -d odoo
+```
+
+Sans la démonstration, écrire `-u quincaillerie`. Si le scan est déjà installé, l'ajouter à la liste
+de `-u` et sauter la troisième commande. Une mise à jour **n'ajoute pas** les fournisseurs, les
+seuils ni la commande de la démonstration : ils ne sont créés que sur une
+[base neuve](docs/essai-mobile.md#repartir-dune-base-neuve).
 
 ### Compte administrateur
 
@@ -66,8 +105,8 @@ ensuite dans `.env` ne suffit pas.
 docker compose -f docker/docker-compose.yml run --rm odoo-test
 ```
 
-La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`
-et `quincaillerie_demo` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
+La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`,
+`quincaillerie_demo` et `quincaillerie_scan` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
 aussi si l'un des modules n'a pas pu être installé ou si aucun test n'a tourné.
 
 GitHub Actions lance la même commande à chaque envoi et à chaque demande de fusion
@@ -80,7 +119,9 @@ GitHub Actions lance la même commande à chaque envoi et à chaque demande de f
 > se connecter. Avant de montrer la démonstration sur un serveur accessible depuis Internet,
 > changer les mots de passe de tous ses comptes (à prévoir dans le plan du serveur d'essai).
 
-Sur le poste d'essai, pile démarrée :
+Sur le poste d'essai, pile démarrée, sur une base **neuve** (les fournisseurs, les seuils et la
+commande à recevoir ne sont créés qu'à l'installation : une démonstration plus ancienne est à
+[recréer](docs/essai-mobile.md#repartir-dune-base-neuve)) :
 
 ```bash
 docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_demo --stop-after-init --load-language=fr_FR
@@ -96,10 +137,15 @@ ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
 | `vendeur1` | Vendeur | Magasin 1 |
 | `vendeur2` | Vendeur | Magasin 2 |
 | `responsable1` | Responsable de magasin | Magasin 1 |
+| `magasinier1` | Magasinier | Magasin 1 |
+| `magasinier2` | Magasinier | Magasin 2 |
 | `patron` | Propriétaire | tous |
 
 Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
-dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs.
+dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs. Chaque article
+a un fournisseur et un prix d'achat ; trente articles ont un seuil minimum dans chaque magasin
+(quatre sont sous leur seuil au Magasin 1, huit au Magasin 2) ; une commande fournisseur
+confirmée attend d'être reçue au Magasin 1.
 
 **Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
 les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
@@ -107,26 +153,50 @@ des tarifs du marché.
 
 À la caisse, les articles se parcourent par famille (8 catégories de caisse).
 
-Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
-[l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
+Le stock et les achats sont expliqués, rôle par rôle, dans
+[le mode d'emploi](docs/guide-stock-achats.md) ; ce qui a été essayé est dans
+[l'essai du stock](docs/essai-stock.md). Pour présenter la caisse, ou ouvrir Odoo sur un
+téléphone, voir [l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
 [questions pour le propriétaire](docs/questions-proprietaire.md).
+
+## Scanner dans le stock
+
+Menu « Stock du magasin », « Scanner » (magasinier, responsable, propriétaire). Une douchette
+Bluetooth ou USB se comporte comme un clavier : il n'y a pas de champ à toucher avant de lire.
+
+- **Recevoir ou expédier** : choisir « Réceptions » ou « Expéditions », toucher le code-barres du
+  bon, lire les articles, puis « ✓ » en bas et « Ok ». Une lecture compte **une unité de stock** :
+  pour un rouleau de 100 m, utiliser le bouton « + » de la ligne, qui remplit ce qui reste. Le crayon
+  permet de taper la quantité, la corbeille d'annuler ce qui a été lu. Un article qui n'est pas
+  sur le bon est refusé ; s'il en manque, Odoo propose un reliquat.
+- **Compter** : choisir « Inventaire », lire les articles ou taper la quantité au crayon. Le
+  comptage n'est appliqué qu'après l'accord du responsable (menu « Inventaire »).
+
+La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Quelques messages de l'OCA restent en anglais
+(« Product not demanded », « Quantities scanned are higher than necessary »).
+
+Avec ce module, Odoo valide la **quantité lue** d'une ligne (« Quantité lue » dans les opérations
+détaillées). Corriger la quantité d'une ligne déjà cochée corrige aussi la quantité lue. Une seule
+exception : si le propriétaire **augmente** la quantité directement sur une ligne détaillée déjà
+cochée, il doit aussi augmenter la quantité lue.
 
 ## Sécurité : limites connues
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
-magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
-et les marges sont réservés au propriétaire.
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
+le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
+le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
+par le responsable du magasin ou le propriétaire. Le menu « À recommander » montre les articles
+passés sous leur seuil minimum ; le responsable tient les seuils de son magasin (fiche article,
+« Règles de réapprovisionnement ») et peut faire venir la marchandise de l'autre magasin. Les
+prix d'achat et les marges sont réservés au propriétaire : le magasinier reçoit les commandes
+sans voir leurs prix.
 
 **Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
 générique par le plan malgache (PCG 2005).
 
 Limites :
 
-- **vendeur et stock** : le rôle Vendeur inclut pour l'instant le groupe « utilisateur du
-  stock » d'Odoo. Un vendeur peut donc, **dans son magasin**, ajuster un inventaire, mettre
-  des articles au rebut et valider une réception, alors que la conception ne lui donne que
-  la caisse, les devis et la consultation du stock. Conservé tel quel à l'étape 1 ; à
-  décider avec le propriétaire, puis à régler à l'étape 2 ;
 - **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
   utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
   émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),
@@ -136,16 +206,73 @@ Limites :
   l'isolation des devis ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
-  couverts : changer la catégorie ou la méthode de coût d'un article en tant que
-  Responsable, un réapprovisionnement (achat ou à la commande) déclenché par un utilisateur,
-  la validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des
-  parcours par rôle après l'ajout de chaque module communautaire ;
-- hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
-  transit (flux construit à l'étape 2) ;
+  couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
+  validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par
+  rôle après l'ajout de chaque module communautaire ;
+- un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
+  changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
+  le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
+- d'un magasin à l'autre, la marchandise passe par l'emplacement de transit de la société
+  (menu « Stock du magasin », « Demander un transfert ») : un magasin ne reçoit que ce que
+  l'autre a expédié. Annuler l'expédition annule la réception attendue, et inversement, tant
+  que rien n'est parti. Une fois la marchandise en transit, la réception ne peut être ni
+  annulée, ni supprimée, ni validée « sans reliquat » : il faut la recevoir, ou demander au
+  magasin qui l'a expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne
+  peut la sortir du transit, sauf le propriétaire. Lui seul peut aussi changer l'origine ou la destination
+  d'un transfert, ou mettre de la marchandise en transit sans qu'une réception l'attende (un
+  magasin peut y rendre ce qu'il a reçu, par « Retour »). Changer le contact d'un transfert
+  n'en change pas le trajet ;
+- **sur les documents de stock, seuls les champs des écrans s'écrivent directement** hors
+  propriétaire. L'état, les liens entre mouvements, la commande d'origine ou le prix sont
+  remplis par Odoo ; un appel technique (RPC) qui les écrit est refusé, avec le nom du champ. La
+  liste des champs permis est dans `addons/quincaillerie/models/ecriture_directe.py` : un module
+  ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
+  défaut du contexte ou de l'utilisateur sont filtrées de même. Elles sont retirées avant
+  toute validation : une quantité, en particulier, n'est jamais prise dans le contexte. Hors
+  propriétaire, on ne peut pas enregistrer de valeur par défaut personnelle sur les documents de
+  stock ;
+- **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme
+  depuis le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
+  automatique. Quand une sortie, faite par n'importe qui, fait ensuite passer l'article sous le
+  minimum, Odoo prépare un brouillon de commande au prix du fournisseur (ou complète celui qui
+  existe) ; l'auteur de la sortie ne peut ni le confirmer, ni en changer le contenu. Pour les
+  ventes de la caisse, cela se fait à la clôture de la session. Les autres ne modifient plus ce
+  seuil ;
+- **archiver ou désarchiver un article est réservé au propriétaire** : l'article est commun aux
+  deux magasins. L'archiver archive aussi ses seuils, dans les deux magasins. Pour la même
+  raison, un responsable ne peut ni retirer une valeur d'attribut dont la variante a déjà servi,
+  ni remettre une valeur dont la variante est archivée, ni ajouter un attribut à plusieurs valeurs
+  à un article simple qui a déjà servi : le propriétaire s'en charge ;
+- **prix de vente, unités et réglages des articles sont réservés au propriétaire** : sur un article
+  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les unités
+  de vente et d'achat, la famille, le type, le suivi, les routes et la règle de facturation des
+  achats. Lui seul crée ou modifie une unité de mesure, et règle la méthode de coût, la valorisation
+  et les comptes de stock d'une famille. Un responsable crée un article avec son prix de vente, et
+  modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+- **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
+  une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
+  propriétaire le fait ;
+- un seuil créé par Odoo lui-même (écran « Réassort » du propriétaire, ou données chargées par un
+  module) est supprimé une fois servi ; un seuil saisi par un utilisateur reste ;
+- **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un
+  transfert entre magasins, « Annuler l'ajustement » dans l'historique des mouvements, et
+  déplacer un stock sans bon (« Relocaliser », méthode `move_quants` de `stock.quant`) ;
+- **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée).
+  Odoo ne laisse personne supprimer une ligne d'un document validé : le propriétaire met sa
+  quantité à zéro. Les autres font un « Retour », ou un comptage que le responsable valide ;
+- **les comptages en cours de l'autre magasin sont lisibles** : la quantité comptée, l'écart et le nom
+  du compteur (`stock.quant`), à l'écran ou par un appel technique (RPC). Ils ne sont pas
+  modifiables. Ils seront masqués à l'étape 3 ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
-- le prix unitaire d'un mouvement de réception (`stock.move.price_unit`) reste lisible,
-  par le personnel du magasin concerné ;
+- un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,
+  ni le rattacher lui-même à une commande fournisseur. Une fois une réception validée, seul le
+  propriétaire peut en changer les quantités ;
+- un magasinier peut toujours sortir du stock sans comptage, par une mise au rebut ou un bon
+  de sortie, et en entrer par une réception sans commande : ces opérations laissent un
+  mouvement à son nom, mais ne passent pas par la validation du responsable ;
+- les familles d'articles du module sont au coût moyen ; une famille créée ensuite par le
+  propriétaire reste au coût standard tant qu'il n'y choisit pas « Coût moyen » ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
   sont pas utilisés) ;
 - une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
@@ -153,6 +280,15 @@ Limites :
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
 - l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
   à fermer avant tout serveur accessible depuis internet.
+
+Avec le scan dans le stock (`quincaillerie_scan`) :
+
+- les écrans de scan agissent avec les droits de l'utilisateur : les limites ci-dessus
+  s'appliquent. Deux champs s'ajoutent à la liste des champs permis sur une ligne de bon, la
+  quantité lue (`qty_picked`) et l'état de lecture (`barcode_scan_state`) ; sur une ligne validée,
+  la quantité lue est réservée au propriétaire ;
+- les options de scan ne se modifient qu'avec le compte administrateur technique : l'une d'elles
+  est du code Python exécuté avec les droits de l'utilisateur qui scanne.
 
 ## Version d'Odoo
 
@@ -173,9 +309,12 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | Chemin | Contenu |
 |---|---|
 | `addons/` | modules maison (montés sur `/mnt/extra-addons`) |
-| `oca/` | modules de l'OCA (montés sur `/mnt/oca`) |
+| `oca/` | modules de l'OCA (montés sur `/mnt/oca`), [origine et mise à jour](oca/README.md) |
+| `scripts/` | copie des modules de l'OCA aux versions retenues |
 | `docker/` | image, services Compose et configuration d'Odoo |
 | `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
+| `docs/guide-stock-achats.md` | mode d'emploi du stock et des achats, par rôle |
+| `docs/essai-stock.md` | résultats de l'essai du stock et des achats |
 | `docs/questions-proprietaire.md` | questions à poser au propriétaire |
 | `docs/superpowers/specs/` | document de conception |
 | `docs/superpowers/plans/` | plans de réalisation, par étape |

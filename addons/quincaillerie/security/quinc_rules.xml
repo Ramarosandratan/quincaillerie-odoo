@@ -54,14 +54,32 @@
         <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
     </record>
 
+    <!-- Stock : seuls le magasinier, le responsable (qui a aussi ce rôle) et le
+         propriétaire agissent. Les rôles Caisse et Ventes d'Odoo ouvrent
+         l'écriture sur les transferts et les mouvements : une règle la ferme au
+         vendeur, qui les lit seulement. `Command.set` retire aussi le vendeur
+         des règles d'une base déjà installée. -->
     <record id="rule_quinc_stock_picking_magasin" model="ir.rule">
         <field name="name">Transferts : magasins autorisés</field>
         <field name="model_id" ref="stock.model_stock_picking"/>
         <field name="domain_force">[("picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
-        <field name="groups" eval="[
-            Command.link(ref('group_quinc_vendeur')),
-            Command.link(ref('group_quinc_magasinier')),
-            Command.link(ref('group_quinc_responsable'))]"/>
+        <field name="groups" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+    </record>
+    <record id="rule_quinc_stock_picking_vendeur" model="ir.rule">
+        <field name="name">Transferts : magasins autorisés (lecture du vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="domain_force">[("picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
+    </record>
+    <record id="rule_quinc_stock_picking_vendeur_ecriture" model="ir.rule">
+        <field name="name">Transferts : aucune écriture (vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="domain_force">[(0, "=", 1)]</field>
+        <field name="perm_read" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
     </record>
     <record id="rule_quinc_stock_picking_proprietaire" model="ir.rule">
         <field name="name">Transferts : tous les magasins (propriétaire)</field>
@@ -140,10 +158,26 @@
             "&amp;", ("picking_type_id", "=", False),
             "|", ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
                  ("location_dest_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
-        <field name="groups" eval="[
-            Command.link(ref('group_quinc_vendeur')),
-            Command.link(ref('group_quinc_magasinier')),
-            Command.link(ref('group_quinc_responsable'))]"/>
+        <field name="groups" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+    </record>
+    <record id="rule_quinc_stock_move_vendeur" model="ir.rule">
+        <field name="name">Mouvements de stock : magasins autorisés (lecture du vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_move"/>
+        <field name="domain_force">["|", ("picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+            "&amp;", ("picking_type_id", "=", False),
+            "|", ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+                 ("location_dest_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
+    </record>
+    <record id="rule_quinc_stock_move_vendeur_ecriture" model="ir.rule">
+        <field name="name">Mouvements de stock : aucune écriture (vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_move"/>
+        <field name="domain_force">[(0, "=", 1)]</field>
+        <field name="perm_read" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
     </record>
     <record id="rule_quinc_stock_move_proprietaire" model="ir.rule">
         <field name="name">Mouvements de stock : tout (propriétaire)</field>
@@ -164,10 +198,29 @@
             "&amp;", ("move_id.picking_type_id", "=", False),
             "|", ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
                  ("location_dest_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
-        <field name="groups" eval="[
-            Command.link(ref('group_quinc_vendeur')),
-            Command.link(ref('group_quinc_magasinier')),
-            Command.link(ref('group_quinc_responsable'))]"/>
+        <field name="groups" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+    </record>
+    <record id="rule_quinc_stock_move_line_vendeur" model="ir.rule">
+        <field name="name">Détails des mouvements : magasins autorisés (lecture du vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_move_line"/>
+        <field name="domain_force">["|", ("move_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+            "|",
+            "&amp;", ("move_id", "=", False),
+                 ("picking_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+            "&amp;", ("move_id.picking_type_id", "=", False),
+            "|", ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+                 ("location_dest_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
+    </record>
+    <record id="rule_quinc_stock_move_line_vendeur_ecriture" model="ir.rule">
+        <field name="name">Détails des mouvements : aucune écriture (vendeur)</field>
+        <field name="model_id" ref="stock.model_stock_move_line"/>
+        <field name="domain_force">[(0, "=", 1)]</field>
+        <field name="perm_read" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
     </record>
     <record id="rule_quinc_stock_move_line_proprietaire" model="ir.rule">
         <field name="name">Détails des mouvements : tout (propriétaire)</field>
@@ -180,10 +233,7 @@
         <field name="name">Mises au rebut : magasins autorisés</field>
         <field name="model_id" ref="stock.model_stock_scrap"/>
         <field name="domain_force">[("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
-        <field name="groups" eval="[
-            Command.link(ref('group_quinc_vendeur')),
-            Command.link(ref('group_quinc_magasinier')),
-            Command.link(ref('group_quinc_responsable'))]"/>
+        <field name="groups" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
     </record>
     <record id="rule_quinc_stock_scrap_proprietaire" model="ir.rule">
         <field name="name">Mises au rebut : tout (propriétaire)</field>
@@ -195,18 +245,32 @@
     <record id="rule_quinc_stock_quant_magasin" model="ir.rule">
         <field name="name">Stock (modification) : magasins autorisés</field>
         <field name="model_id" ref="stock.model_stock_quant"/>
-        <field name="domain_force">[("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="domain_force">[("location_id.usage", "=", "internal"),
+            ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
         <field name="perm_read" eval="False"/>
-        <field name="groups" eval="[
-            Command.link(ref('group_quinc_vendeur')),
-            Command.link(ref('group_quinc_magasinier')),
-            Command.link(ref('group_quinc_responsable'))]"/>
+        <field name="groups" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
     </record>
     <record id="rule_quinc_stock_quant_proprietaire" model="ir.rule">
         <field name="name">Stock (modification) : tout (propriétaire)</field>
         <field name="model_id" ref="stock.model_stock_quant"/>
         <field name="domain_force">[(1, "=", 1)]</field>
         <field name="perm_read" eval="False"/>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <!-- Qui écrit est dans ir.model.access.csv : le responsable et le propriétaire. -->
+    <record id="rule_quinc_orderpoint_magasin" model="ir.rule">
+        <field name="name">Seuils minimum : magasins autorisés</field>
+        <field name="model_id" ref="stock.model_stock_warehouse_orderpoint"/>
+        <field name="domain_force">[("warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[
+            Command.link(ref('group_quinc_vendeur')),
+            Command.link(ref('group_quinc_magasinier'))]"/>
+    </record>
+    <record id="rule_quinc_orderpoint_proprietaire" model="ir.rule">
+        <field name="name">Seuils minimum : tout (propriétaire)</field>
+        <field name="model_id" ref="stock.model_stock_warehouse_orderpoint"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
         <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
     </record>
 
@@ -226,6 +290,9 @@
         <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
     </record>
 
+    <!-- Les fiches article comptent les quantités achetées : le vendeur a le droit
+         de lecture sur les deux modèles d'achat (ir.model.access.csv), mais ces règles ne
+         lui montrent rien. -->
     <record id="rule_quinc_purchase_order_line_magasin" model="ir.rule">
         <field name="name">Lignes d'achat : réservé au propriétaire</field>
         <field name="model_id" ref="purchase.model_purchase_order_line"/>
@@ -238,6 +305,32 @@
     <record id="rule_quinc_purchase_order_line_proprietaire" model="ir.rule">
         <field name="name">Lignes d'achat : tout (propriétaire)</field>
         <field name="model_id" ref="purchase.model_purchase_order_line"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_transfert_demande_magasin" model="ir.rule">
+        <field name="name">Demandes de transfert : magasins autorisés</field>
+        <field name="model_id" ref="model_quinc_transfert_demande"/>
+        <field name="domain_force">[("warehouse_dest_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_magasinier'))]"/>
+    </record>
+    <record id="rule_quinc_transfert_demande_proprietaire" model="ir.rule">
+        <field name="name">Demandes de transfert : tout (propriétaire)</field>
+        <field name="model_id" ref="model_quinc_transfert_demande"/>
+        <field name="domain_force">[(1, "=", 1)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
+    </record>
+
+    <record id="rule_quinc_transfert_demande_ligne_magasin" model="ir.rule">
+        <field name="name">Articles demandés à l'autre magasin : magasins autorisés</field>
+        <field name="model_id" ref="model_quinc_transfert_demande_ligne"/>
+        <field name="domain_force">[("demande_id.warehouse_dest_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_magasinier'))]"/>
+    </record>
+    <record id="rule_quinc_transfert_demande_ligne_proprietaire" model="ir.rule">
+        <field name="name">Articles demandés à l'autre magasin : tout (propriétaire)</field>
+        <field name="model_id" ref="model_quinc_transfert_demande_ligne"/>
         <field name="domain_force">[(1, "=", 1)]</field>
         <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
     </record>

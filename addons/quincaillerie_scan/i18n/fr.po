@@ -1,0 +1,248 @@
+# Libellés visibles des écrans de scan que la traduction française de l'OCA ne
+# couvre pas encore.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 18.0\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<i class=\"fa fa-cubes\" aria-hidden=\"true\" title=\"On hand quantity\"/>"
+msgstr "<i class=\"fa fa-cubes\" aria-hidden=\"true\" title=\"Quantité en stock\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<i class=\"fa fa-hourglass-half\" aria-hidden=\"true\" title=\"Counted quantity\"/>"
+msgstr "<i class=\"fa fa-hourglass-half\" aria-hidden=\"true\" title=\"Quantité comptée\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<i class=\"fa fa-minus\" aria-hidden=\"true\" title=\"Difference quantity\"/>"
+msgstr "<i class=\"fa fa-minus\" aria-hidden=\"true\" title=\"Écart\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_pending_moves_kanban
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<i class=\"fa fa-pencil\" title=\"Edit inventory quantity\"/>"
+msgstr "<i class=\"fa fa-pencil\" title=\"Modifier la quantité\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_pending_moves_kanban
+msgid "<i class=\"fa fa-trash\" title=\"Clean scanned quantity\"/>"
+msgstr "<i class=\"fa fa-trash\" title=\"Annuler les quantités lues\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "<i class=\"fa fa-trash\" title=\"Remove\"/>"
+msgstr "<i class=\"fa fa-trash\" title=\"Retirer\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<i class=\"fa fa-trash\" title=\"Reset inventory quantity\"/>"
+msgstr "<i class=\"fa fa-trash\" title=\"Annuler le comptage\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "<span class=\"d-none d-lg-block\">Apply</span>\n                    (<span class=\"count_apply_inventory\"/>)"
+msgstr "<span class=\"d-none d-lg-block\">Appliquer</span>\n                    (<span class=\"count_apply_inventory\"/>)"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span class=\"d-none d-lg-block\">Clean Values</span>"
+msgstr "<span class=\"d-none d-lg-block\">Effacer</span>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span class=\"d-none d-lg-block\">Confirm</span>"
+msgstr "<span class=\"d-none d-lg-block\">Confirmer</span>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "<span class=\"d-none d-lg-block\">Validate</span>"
+msgstr "<span class=\"d-none d-lg-block\">Valider</span>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span class=\"f-weight-900 d-none d-sm-block my-2\" invisible=\"not show_stock\">Stock Quantity</span>"
+msgstr "<span class=\"f-weight-900 d-none d-sm-block my-2\" invisible=\"not show_stock\">Quantité en stock</span>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_packaging_form
+msgid "<span class=\"fa fa-archive d-sm-none oe_span_small_icon\" title=\"Source Location\" invisible=\"product_packaging_ids == False\"/>"
+msgstr "<span class=\"fa fa-archive d-sm-none oe_span_small_icon\" title=\"Emplacement d'origine\" invisible=\"product_packaging_ids == False\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span class=\"fa fa-map-marker d-sm-none oe_span_small_icon o_stock_barcodes_location_icon\" title=\"Source Location\" invisible=\"product_id\"/>"
+msgstr "<span class=\"fa fa-map-marker d-sm-none oe_span_small_icon o_stock_barcodes_location_icon\" title=\"Emplacement d'origine\" invisible=\"product_id\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_pending_moves_kanban
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "<span class=\"fa fa-map-marker me-1\" title=\"Location\"/>"
+msgstr "<span class=\"fa fa-map-marker me-1\" title=\"Emplacement\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span class=\"fa fa-th-list d-sm-none oe_span_small_icon o_stock_barcodes_product_icon\" title=\"Product\" invisible=\"product_id\"/>"
+msgstr "<span class=\"fa fa-th-list d-sm-none oe_span_small_icon o_stock_barcodes_product_icon\" title=\"Article\" invisible=\"product_id\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<span title=\"Barcode\" class=\"fa fa-barcode mt-2 mx-3\"/>"
+msgstr "<span title=\"Code-barres\" class=\"fa fa-barcode mt-2 mx-3\"/>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "<strong class=\" d-none d-sm-block\">Dest. Location</strong>"
+msgstr "<strong class=\" d-none d-sm-block\">Emplacement de destination</strong>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<strong class=\" d-none d-sm-block\">Source Location\n                                    </strong>"
+msgstr "<strong class=\" d-none d-sm-block\">Emplacement d'origine\n                                    </strong>"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "<strong class=\"d-none d-sm-block\">Product</strong>"
+msgstr "<strong class=\"d-none d-sm-block\">Article</strong>"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/actions/stock_barcode_main_menu.xml:0
+msgid "Barcode Scanner"
+msgstr "Scanner"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/form/form_controller.esm.js:0
+msgid "Barcode scan error."
+msgstr "Erreur de lecture du code-barres."
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_pending_moves_kanban
+msgid "Clean scanned quantity"
+msgstr "Annuler les quantités lues"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "Close"
+msgstr "Fermer"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "Forecasted"
+msgstr "Prévu"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "Incoming"
+msgstr "À recevoir"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "Location:"
+msgstr "Emplacement :"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/actions/stock_barcode_main_menu.esm.js:0
+msgid "No action found with barcode: %s"
+msgstr "Aucune opération pour le code-barres %s"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/form/form_controller.esm.js:0
+msgid "No barcode service available. Install/enable stock_barcode or use a hardware wedge scanner."
+msgstr "Lecture impossible : utilisez une douchette."
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "No stock in any location"
+msgstr "Aucun stock"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "On Hand"
+msgstr "En stock"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "Open actions"
+msgstr "Ouvrir les actions"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "Outgoing"
+msgstr "À livrer"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+msgid "Product information"
+msgstr "Fiche de l'article"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_move_line_form_qty_picked
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_picking_form_qty_picked
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_move_line_detailed_operation_tree
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_move_line_operation_tree
+msgid "Quantity Picked"
+msgstr "Quantité lue"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_move_line_form_qty_picked
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_picking_form_qty_picked
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_move_line_detailed_operation_tree
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_move_line_operation_tree
+msgid "Quantity actually prepared. If no line is picked, validation uses the usual quantities. Once picking has started, change this quantity in the detailed operations to adjust what will be transferred."
+msgstr "Quantité réellement préparée. Si aucune ligne n'est cochée, la validation utilise les quantités habituelles. Dès qu'une ligne est cochée, corrigez cette quantité dans les opérations détaillées pour ajuster ce qui sera transféré."
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_move_line_operation_tree
+msgid "Quantity picked"
+msgstr "Quantité lue"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_inventory_form
+msgid "Read items"
+msgstr "Articles comptés"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/actions/stock_barcode_main_menu.xml:0
+msgid "Scan a barcode actions"
+msgstr "Choisissez une opération"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/form/form_controller.esm.js:0
+msgid "Scanned: %s"
+msgstr "Lu : %s"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_form
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_read_picking_form
+msgid "Select a location with stock"
+msgstr "Choisir un emplacement qui a du stock"
+
+#. module: stock_barcodes
+#: model_terms:ir.ui.view,arch_db:stock_barcodes.view_stock_barcodes_product_info_form
+msgid "Tap a location to set it as"
+msgstr "Touchez un emplacement pour le choisir comme"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/views.esm.js:0
+msgid "The inventory adjustment has been validated"
+msgstr "L'inventaire est validé"
+
+#. module: stock_barcodes
+#. odoo-javascript
+#: code:addons/stock_barcodes/static/src/views/views.esm.js:0
+msgid "The transfer has been validated"
+msgstr "Le transfert est validé"

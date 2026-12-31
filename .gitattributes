@@ -1,0 +1,4 @@
+# Le script tourne sous bash, même après un clonage sous Windows.
+*.sh text eol=lf
+# Modules de l'OCA : copiés à l'octet près.
+oca/** -text

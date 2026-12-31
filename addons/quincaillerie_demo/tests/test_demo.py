@@ -8,6 +8,8 @@ LOGINS = {
     "demo_user_vendeur2": ("vendeur2", "quincaillerie.group_quinc_vendeur", ["MAG2"]),
     "demo_user_responsable1": ("responsable1", "quincaillerie.group_quinc_responsable", ["MAG1"]),
     "demo_user_proprietaire": ("patron", "quincaillerie.group_quinc_proprietaire", []),
+    "demo_user_magasinier1": ("magasinier1", "quincaillerie.group_quinc_magasinier", ["MAG1"]),
+    "demo_user_magasinier2": ("magasinier2", "quincaillerie.group_quinc_magasinier", ["MAG2"]),
 }
 
 
@@ -125,3 +127,62 @@ class TestDemo(QuincCommon):
         self.assertEqual(session.state, "opened")
         donnees = session.load_data([])
         self.assertGreaterEqual(len(donnees["product.product"]["data"]), 150)
+
+    def test_fournisseur_et_prix_d_achat_de_chaque_article(self):
+        for article in self.articles:
+            offres = article.seller_ids
+            self.assertEqual(len(offres), 1, article.name)
+            self.assertIn("(fict", offres.partner_id.name, article.name)
+            self.assertEqual(offres.product_uom, article.uom_po_id, article.name)
+            self.assertEqual(offres.price, round(offres.price), article.name)
+            prix_unite_de_stock = article.uom_po_id._compute_price(offres.price, article.uom_id)
+            self.assertLess(0, prix_unite_de_stock, article.name)
+            self.assertLess(prix_unite_de_stock, article.list_price, article.name)
+        self.assertEqual(len(self.articles.seller_ids.partner_id), 4)
+
+    def test_seuils_poses_par_le_proprietaire(self):
+        patron = self.env.ref("quincaillerie_demo.demo_user_proprietaire")
+        for code in ("MAG1", "MAG2"):
+            seuils = self.env["stock.warehouse.orderpoint"].search(
+                [("warehouse_id", "=", self._magasin(code).id),
+                 ("product_id", "in", self.articles.product_variant_id.ids)])
+            self.assertGreaterEqual(len(seuils), 30, code)
+            # Un seuil manuel créé par le superutilisateur est supprimé une fois servi.
+            self.assertEqual(seuils.create_uid, patron, code)
+            self.assertEqual(set(seuils.mapped("trigger")), {"manual"}, code)
+
+    def test_sous_le_seuil_dans_un_magasin_et_pas_dans_l_autre(self):
+        sous_le_seuil = {}
+        for code in ("MAG1", "MAG2"):
+            seuils = self.env["stock.warehouse.orderpoint"].search(
+                [("warehouse_id", "=", self._magasin(code).id)])
+            sous_le_seuil[code] = seuils.filtered(lambda s: s.qty_to_order > 0).product_id
+            self.assertTrue(sous_le_seuil[code], code)
+        self.assertTrue(sous_le_seuil["MAG1"] - sous_le_seuil["MAG2"])
+        self.assertTrue(sous_le_seuil["MAG2"] - sous_le_seuil["MAG1"])
+
+    def test_commande_creee_dans_la_langue_du_proprietaire(self):
+        if not self.env["res.lang"].search_count([("code", "=", "fr_FR")]):
+            self.skipTest("Français non installé.")
+        commande = self.env["purchase.order"].search(
+            [("state", "=", "purchase"), ("company_id", "=", self.company.id),
+             ("picking_type_id", "=", self._magasin("MAG1").in_type_id.id)])
+        messages = " ".join(str(m) for m in commande.picking_ids.message_ids.mapped("body"))
+        self.assertIn(commande.name, messages)
+        self.assertNotIn("This transfer", messages)
+
+    def test_commande_a_recevoir_au_magasin_1(self):
+        commande = self.env["purchase.order"].search(
+            [("state", "=", "purchase"),
+             ("picking_type_id", "=", self._magasin("MAG1").in_type_id.id),
+             ("company_id", "=", self.company.id)])
+        self.assertEqual(len(commande), 1)
+        self.assertEqual(commande.user_id,
+                         self.env.ref("quincaillerie_demo.demo_user_proprietaire"))
+        self.assertEqual(commande.picking_ids.mapped("state"), ["assigned"])
+        self.assertIn(10, commande.order_line.mapped("product_qty"))
+        # La réception fera bouger le coût moyen d'au moins un article.
+        self.assertTrue(any(
+            ligne.product_uom._compute_price(ligne.price_unit, ligne.product_id.uom_id)
+            > ligne.product_id.standard_price
+            for ligne in commande.order_line))

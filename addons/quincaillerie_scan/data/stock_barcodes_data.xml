@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Un seul réglage pour tous les bons : chaque lecture compte une unité, les
+         articles à recevoir restent affichés, un article non attendu est refusé.
+         Le type d'opération peut toujours en désigner un autre. -->
+    <record id="option_group_scan" model="stock.barcodes.option.group">
+        <field name="name">Quincaillerie : réceptions et expéditions</field>
+        <field name="code">QUINC</field>
+        <field name="source_pending_moves">move_line_ids</field>
+        <field name="show_pending_moves">pending</field>
+        <field name="show_detailed_operations" eval="True"/>
+        <!-- Le crayon d'une ligne ouvre directement la saisie de la quantité. -->
+        <field name="manual_entry_on_edit" eval="True"/>
+        <field name="manual_entry_field_focus">product_qty</field>
+        <field name="display_notification" eval="True"/>
+    </record>
+    <record id="option_scan_origine" model="stock.barcodes.option">
+        <field name="option_group_id" ref="option_group_scan"/>
+        <field name="name">Emplacement</field>
+        <field name="field_name">location_id</field>
+        <field name="step">1</field>
+        <field name="filled_default" eval="True"/>
+        <field name="required" eval="True"/>
+    </record>
+    <record id="option_scan_article" model="stock.barcodes.option">
+        <field name="option_group_id" ref="option_group_scan"/>
+        <field name="name">Article</field>
+        <field name="field_name">product_id</field>
+        <field name="step">2</field>
+        <field name="to_scan" eval="True"/>
+        <field name="required" eval="True"/>
+        <field name="clean_after_done" eval="True"/>
+    </record>
+    <record id="option_scan_quantite" model="stock.barcodes.option">
+        <field name="option_group_id" ref="option_group_scan"/>
+        <field name="name">Quantité</field>
+        <field name="field_name">product_qty</field>
+        <field name="step">3</field>
+        <field name="required" eval="True"/>
+        <field name="clean_after_done" eval="True"/>
+    </record>
+
+    <!-- L'inventaire s'ouvre sur les articles que l'utilisateur a comptés. -->
+    <record id="stock_barcodes.stock_barcodes_option_group_inventory" model="stock.barcodes.option.group">
+        <field name="display_read_quant" eval="True"/>
+        <field name="manual_entry_field_focus">product_qty</field>
+        <field name="display_notification" eval="True"/>
+    </record>
+    <!-- Ni lots ni conditionnements dans ces magasins : seul l'article se lit. -->
+    <record id="stock_barcodes.stock_barcodes_option_packaging_id_inventory" model="stock.barcodes.option">
+        <field name="to_scan" eval="False"/>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_lot_id_inventory" model="stock.barcodes.option">
+        <field name="to_scan" eval="False"/>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_option_product_id_inventory" model="stock.barcodes.option">
+        <field name="name">Article</field>
+    </record>
+
+    <!-- Le menu de scan : les listes du module, et l'inventaire de l'OCA. -->
+    <record id="action_scan_receptions" model="stock.barcodes.action">
+        <field name="name">Réceptions</field>
+        <field name="sequence">10</field>
+        <field name="action_window_id" ref="quincaillerie.action_quinc_receptions"/>
+        <field name="icon_class">fa fa-sign-in</field>
+    </record>
+    <record id="action_scan_expeditions" model="stock.barcodes.action">
+        <field name="name">Expéditions</field>
+        <field name="sequence">20</field>
+        <field name="action_window_id" ref="quincaillerie.action_quinc_expeditions"/>
+        <field name="icon_class">fa fa-sign-out</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_action_inventory" model="stock.barcodes.action">
+        <field name="icon_class">fa fa-list-ol</field>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_action_picking_in" model="stock.barcodes.action">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_action_picking_int" model="stock.barcodes.action">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_action_picking_out" model="stock.barcodes.action">
+        <field name="active" eval="False"/>
+    </record>
+    <record id="stock_barcodes.stock_barcodes_action_barcode_operations" model="stock.barcodes.action">
+        <field name="active" eval="False"/>
+    </record>
+</odoo>
