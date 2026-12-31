@@ -656,3 +656,165 @@ class TestCloisonnementOperations(QuincSecurityCommon):
     def test_mise_a_jour_du_cout_fermee_au_rpc(self):
         with self.assertRaises(AccessError):
             get_public_method(self.env["stock.move"], "product_price_update_before_done")
+
+
+@tagged("post_install", "-at_install")
+class TestEmplacements(QuincSecurityCommon):
+    """Hors propriétaire, un mouvement ne touche que les emplacements internes
+    de ses magasins : d'un magasin à l'autre, on passe par le transit."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.mag1 = cls._magasin("MAG1")
+        cls.stock1 = cls.mag1.lot_stock_id
+        cls.stock2 = cls._magasin("MAG2").lot_stock_id
+        cls.transit = cls.env["stock.location"].create(
+            {"name": "Transit test", "usage": "transit", "company_id": cls.company.id})
+        cls.article = cls.env["product.product"].create(
+            {"name": "Rivet test", "is_storable": True})
+        for emplacement in (cls.stock1, cls.stock2):
+            cls.env["stock.quant"]._update_available_quantity(cls.article, emplacement, 20)
+
+    def _quantite(self, emplacement):
+        return self.env["stock.quant"].sudo()._get_available_quantity(
+            self.article, emplacement)
+
+    def _valeurs_move(self, source, destination):
+        return {
+            "name": "Envoi", "product_id": self.article.id, "product_uom_qty": 1,
+            "location_id": source.id, "location_dest_id": destination.id}
+
+    def _valeurs_transfert(self, source, destination):
+        return {
+            "picking_type_id": self.mag1.int_type_id.id,
+            "location_id": source.id,
+            "location_dest_id": destination.id,
+            "move_ids": [Command.create(self._valeurs_move(source, destination))],
+        }
+
+    def _transfert(self, source, destination, utilisateur):
+        return self._comme(self.env["stock.picking"], utilisateur).create(
+            self._valeurs_transfert(source, destination))
+
+    def _valide(self, transfert, utilisateur):
+        self._comme(transfert, utilisateur).action_confirm()
+        self._comme(transfert, utilisateur).action_assign()
+        for move in transfert.sudo().move_ids:
+            move.quantity = 1
+            move.picked = True
+        self._comme(transfert, utilisateur).button_validate()
+        self.assertEqual(transfert.sudo().state, "done")
+
+    def test_transfert_touchant_lautre_magasin_refuse(self):
+        for source, destination in ((self.stock2, self.stock1), (self.stock1, self.stock2)):
+            with self.subTest(source=source.complete_name):
+                with self.assertRaises(AccessError):
+                    self._transfert(source, destination, self.magasinier1)
+                # En-tête seul, puis mouvement seul.
+                valeurs = self._valeurs_transfert(source, destination)
+                del valeurs["move_ids"]
+                with self.assertRaises(AccessError):
+                    self._comme(self.env["stock.picking"], self.magasinier1).create(valeurs)
+                with self.assertRaises(AccessError):
+                    self._comme(self.env["stock.move"], self.magasinier1).create(dict(
+                        self._valeurs_move(source, destination),
+                        picking_type_id=self.mag1.int_type_id.id))
+
+    def test_emplacement_de_lautre_magasin_non_attribuable_apres_coup(self):
+        transfert = self._transfert(self.stock1, self.transit, self.magasinier1)
+        self._comme(transfert, self.magasinier1).action_confirm()
+        self._comme(transfert, self.magasinier1).action_assign()
+        for enregistrement in (transfert, transfert.sudo().move_ids,
+                               transfert.sudo().move_line_ids):
+            for champ in ("location_id", "location_dest_id"):
+                with self.subTest(modele=enregistrement._name, champ=champ):
+                    with self.assertRaises(AccessError):
+                        self._comme(enregistrement, self.magasinier1).write(
+                            {champ: self.stock2.id})
+
+    def test_transfert_prepare_par_autrui_non_validable(self):
+        transfert = self.env["stock.picking"].create(
+            self._valeurs_transfert(self.stock2, self.stock1))
+        with self.assertRaises(AccessError):
+            self._valide(transfert, self.magasinier1)
+        self.assertEqual((self._quantite(self.stock1), self._quantite(self.stock2)), (20, 20))
+
+    def test_mouvement_de_lautre_magasin_non_rapatriable(self):
+        """Le corriger vers son propre magasin reviendrait à y toucher."""
+        transfert = self.env["stock.picking"].create(
+            self._valeurs_transfert(self.stock2, self.transit))
+        transfert.action_confirm()
+        transfert.action_assign()
+        for enregistrement in (transfert.move_ids, transfert.move_line_ids):
+            with self.subTest(modele=enregistrement._name), self.assertRaises(AccessError):
+                self._comme(enregistrement, self.magasinier1).write(
+                    {"location_id": self.stock1.id})
+
+    def test_deplacement_direct_du_stock_de_lautre_magasin_refuse(self):
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.article.id), ("location_id", "=", self.stock2.id)])
+        with self.assertRaises(AccessError):
+            self._comme(quant, self.magasinier1).move_quants(location_dest_id=self.stock1)
+        self.assertEqual((self._quantite(self.stock1), self._quantite(self.stock2)), (20, 20))
+
+    def test_transit_et_interne_permis(self):
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon test", "usage": "internal", "location_id": self.stock1.id})
+        for destination in (self.transit, rayon):
+            with self.subTest(destination=destination.name):
+                self._valide(
+                    self._transfert(self.stock1, destination, self.magasinier1),
+                    self.magasinier1)
+        self.assertEqual(self._quantite(self.transit), 1)
+
+    def test_proprietaire_sans_restriction(self):
+        for source, destination in ((self.stock2, self.stock1), (self.stock1, self.stock2)):
+            self._valide(self._transfert(source, destination, self.patron), self.patron)
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.article.id), ("location_id", "=", self.stock2.id)])
+        self._comme(quant, self.patron).move_quants(location_dest_id=self.stock1)
+        self.assertEqual(self._quantite(self.stock2), 0)
+
+    def test_reception_malgre_un_envoi_direct_en_attente(self):
+        """La réservation automatique qui suit une réception ne doit pas buter
+        sur un envoi direct que le propriétaire a préparé."""
+        article = self.env["product.product"].create(
+            {"name": "Écrou test", "is_storable": True})
+        envoi, reception = [
+            self.env["stock.picking"].create({
+                "picking_type_id": self.mag1.int_type_id.id,
+                "location_id": source.id,
+                "location_dest_id": destination.id,
+                "move_ids": [Command.create(dict(
+                    self._valeurs_move(source, destination), product_id=article.id))],
+            })
+            for source, destination in (
+                (self.stock1, self.stock2), (self.transit, self.stock1))
+        ]
+        envoi.action_confirm()
+        self.assertEqual(envoi.state, "confirmed")
+        self._valide(reception, self.magasinier1)
+        self.assertEqual(envoi.state, "assigned")
+
+    def test_ligne_ajoutee_depuis_les_operations_detaillees(self):
+        """L'écran crée la ligne avec le transfert, sans mouvement."""
+        for code, permis in (("MAG1", True), ("MAG2", False)):
+            magasin = self._magasin(code)
+            transfert = self.env["stock.picking"].create({
+                "picking_type_id": magasin.int_type_id.id,
+                "location_id": magasin.lot_stock_id.id,
+                "location_dest_id": self.transit.id})
+            contexte = self._comme(transfert.sudo(), self.patron).action_detailed_operations()
+            for utilisateur in (self.vendeur1, self.magasinier1, self.responsable1):
+                with self.subTest(magasin=code, utilisateur=utilisateur.login):
+                    Ligne = self._comme(
+                        self.env["stock.move.line"], utilisateur
+                    ).with_context(contexte["context"])
+                    valeurs = {"product_id": self.article.id, "quantity": 1}
+                    if permis:
+                        ligne = Ligne.create(valeurs)
+                        self.assertEqual(ligne.sudo().move_id.picking_id, transfert)
+                    else:
+                        with self.assertRaises(AccessError):
+                            Ligne.create(valeurs)

@@ -48,8 +48,8 @@ Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérati
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
 et les marges sont réservés au propriétaire. Limites :
 
-- les règles rattachent un transfert à un magasin par son type d'opération : un transfert
-  d'un type de son magasin peut désigner un emplacement de l'autre ;
+- hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
+  transit (flux construit à l'étape 2) ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - le prix unitaire d'un mouvement de réception (`stock.move.price_unit`) reste lisible,

@@ -152,7 +152,12 @@
     <record id="rule_quinc_stock_move_line_magasin" model="ir.rule">
         <field name="name">Détails des mouvements : magasins autorisés</field>
         <field name="model_id" ref="stock.model_stock_move_line"/>
+        <!-- La deuxième branche vise la ligne ajoutée depuis un transfert : les
+             droits sont vérifiés avant qu'Odoo ne la rattache à un mouvement. -->
         <field name="domain_force">["|", ("move_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
+            "|",
+            "&amp;", ("move_id", "=", False),
+                 ("picking_id.picking_type_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
             "&amp;", ("move_id.picking_type_id", "=", False),
             "|", ("location_id.warehouse_id", "in", user.quinc_warehouse_ids.ids),
                  ("location_dest_id.warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
