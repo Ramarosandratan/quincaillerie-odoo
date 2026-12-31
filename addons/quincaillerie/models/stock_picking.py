@@ -1,11 +1,59 @@
 from odoo import api, models
 
+from .ecriture_directe import (
+    copie_directement, cree_directement, ecrit_directement, ecriture_directe,
+    sans_defauts_techniques, traitement_d_odoo)
 from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS
 from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
 
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
+
+    @api.model
+    def default_get(self, fields_list):
+        return super(StockPicking, sans_defauts_techniques(self)).default_get(fields_list)
+
+    def copy(self, default=None):
+        if ecriture_directe(self):
+            return copie_directement(self, default)
+        return super().copy(default)
+
+    @api.depends("picking_type_id", "partner_id")
+    def _compute_location_id(self):
+        # Changer le contact d'un transfert entre magasins l'enverrait au client.
+        transferts = self.filtered(
+            lambda t: t._origin and t._origin.state != "draft"
+            and "transit" in (t._origin.location_id.usage, t._origin.location_dest_id.usage))
+        for transfert in transferts:
+            transfert.location_id = transfert._origin.location_id
+            transfert.location_dest_id = transfert._origin.location_dest_id
+        super(StockPicking, self - transferts)._compute_location_id()
+
+    # Les boutons d'un bon.
+    @traitement_d_odoo
+    def action_confirm(self):
+        return super().action_confirm()
+
+    @traitement_d_odoo
+    def do_unreserve(self):
+        return super().do_unreserve()
+
+    @traitement_d_odoo
+    def button_validate(self):
+        return super().button_validate()
+
+    @traitement_d_odoo
+    def action_split_transfer(self):
+        return super().action_split_transfer()
+
+    @traitement_d_odoo
+    def action_toggle_is_locked(self):
+        return super().action_toggle_is_locked()
+
+    @traitement_d_odoo
+    def do_print_picking(self):
+        return super().do_print_picking()
 
     def _quinc_flux_devis_du_vendeur(self):
         """Vrai si un simple vendeur est en train de modifier un devis, et non
@@ -29,6 +77,7 @@ class StockPicking(models.Model):
                 for m in t.move_ids if m.state != "cancel"))
         return livraisons, (en_cours - livraisons).with_env(self.env)
 
+    @traitement_d_odoo
     def action_cancel(self):
         if not self._quinc_flux_devis_du_vendeur():
             return super().action_cancel()
@@ -37,6 +86,7 @@ class StockPicking(models.Model):
         autres.check_access("write")
         return super(StockPicking, livraisons).action_cancel()
 
+    @traitement_d_odoo
     def action_assign(self):
         if not self._quinc_flux_devis_du_vendeur():
             return super().action_assign()
@@ -65,11 +115,15 @@ class StockPicking(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        if ecriture_directe(self):
+            return cree_directement(self, vals_list)
         transferts = super().create(vals_list)
         transferts._quinc_verifie_emplacements()
         return transferts
 
     def write(self, vals):
+        if ecriture_directe(self):
+            return ecrit_directement(self, vals)
         if vals.keys() == {"partner_id"} and self._quinc_flux_devis_du_vendeur():
             self = self._quinc_livraisons_du_devis()[0]
         if not {"location_id", "location_dest_id", "picking_type_id", "move_ids",

@@ -319,12 +319,19 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
             achat = self._commande(
                 self.fournisseur, self.mag1, [(self.article, 10, self.unite, 2000)])
             reception = achat.picking_ids
-            self._comme(reception, self.magasinier1).write({"move_ids": [Command.create(
-                self._valeurs(price_unit=devine, purchase_line_id=achat.order_line.id,
-                              description_picking=reception.move_ids.description_picking,
-                              location_final_id=reception.move_ids.location_final_id.id,
-                              date_deadline=reception.move_ids.date_deadline,
-                              propagate_cancel=reception.move_ids.propagate_cancel))]})
+            valeurs = self._valeurs(
+                price_unit=devine, description_picking=reception.move_ids.description_picking,
+                date_deadline=reception.move_ids.date_deadline)
+            technique = {
+                "purchase_line_id": achat.order_line.id,
+                "location_final_id": reception.move_ids.location_final_id.id,
+                "propagate_cancel": reception.move_ids.propagate_cancel}
+            with self.assertRaises(AccessError):
+                self._comme(reception, self.magasinier1).write(
+                    {"move_ids": [Command.create({**valeurs, **technique})]})
+            self._comme(reception, self.magasinier1).write({"move_ids": [Command.create(valeurs)]})
+            # Même identique en tout point au mouvement de la commande.
+            (reception.sudo().move_ids - achat.order_line.move_ids).write(technique)
             self._comme(reception, self.magasinier1).action_confirm()
             resultats.append(len(reception.move_ids))
         self.assertEqual(resultats, [2, 2])
@@ -351,20 +358,28 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
         self._recoit(achat.picking_ids, self.magasinier1)
         ligne, recu = achat.order_line, achat.picking_ids.move_ids
         for lien in ({"purchase_line_id": ligne.id}, {"origin_returned_move_id": recu.id}):
-            with self.subTest(lien=lien, geste="création"), self.assertRaises(ValidationError):
+            with self.subTest(lien=lien, geste="création"), self.assertRaises(AccessError):
                 self._bon(self._valeurs(**lien))
-            with self.subTest(lien=lien, geste="contexte"), self.assertRaises(ValidationError):
-                self._comme(self.env["stock.move"], self.magasinier1).with_context(
+            with self.subTest(lien=lien, geste="contexte"):
+                mouvement = self._comme(self.env["stock.move"], self.magasinier1).with_context(
                     **{f"default_{c}": v for c, v in lien.items()}).create(self._valeurs())
+                self.assertFalse(mouvement.sudo()[next(iter(lien))])
             bon = self._bon(self._valeurs())
-            with self.subTest(lien=lien, geste="écriture"), self.assertRaises(ValidationError):
+            with self.subTest(lien=lien, geste="écriture"), self.assertRaises(AccessError):
                 self._comme(bon.move_ids, self.magasinier1).write(lien)
+            # Même pour le propriétaire, un lien ne change pas d'article.
+            with self.subTest(lien=lien, geste="propriétaire"), \
+                    self.assertRaises(ValidationError):
+                self._comme(bon.move_ids, self.patron).write(lien)
         bon = self._bon(self._valeurs())
-        with self.assertRaises(ValidationError):
-            self._comme(recu, self.magasinier1).write(
-                {"returned_move_ids": [Command.link(bon.move_ids.id)]})
+        for utilisateur, erreur in (
+                (self.magasinier1, AccessError), (self.patron, ValidationError)):
+            with self.assertRaises(erreur):
+                self._comme(recu, utilisateur).write(
+                    {"returned_move_ids": [Command.link(bon.move_ids.id)]})
         # Lier d'abord au bon article, puis changer d'article.
-        bon = self._bon(self._valeurs(product_id=self.cher.id, purchase_line_id=ligne.id))
+        bon = self._bon(self._valeurs(product_id=self.cher.id))
+        bon.sudo().move_ids.purchase_line_id = ligne
         with self.assertRaises(ValidationError):
             self._comme(bon.move_ids, self.magasinier1).write({"product_id": self.article.id})
         self.assertEqual(self.article.standard_price, 1000)
@@ -400,20 +415,25 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
                 infos = {"etat": commande.state, "utilisateur": utilisateur.login}
                 with self.subTest(geste="création", **infos), self.assertRaises(UserError):
                     Mouvement.create(self._valeurs(**lien))
-                with self.subTest(geste="contexte", **infos), self.assertRaises(UserError):
-                    Mouvement.with_context(default_purchase_line_id=commande.order_line.id).create(
-                        self._valeurs())
+                with self.subTest(geste="contexte", **infos):
+                    self.assertFalse(Mouvement.with_context(
+                        default_purchase_line_id=commande.order_line.id).create(
+                            self._valeurs()).sudo().purchase_line_id)
                 mouvement = Mouvement.create(self._valeurs())
                 with self.subTest(geste="écriture", **infos), self.assertRaises(UserError):
                     self._comme(mouvement, utilisateur).write(lien)
         self._comme(self.env["stock.move"], self.patron).create(
             self._valeurs(purchase_line_id=annulee.order_line.id))
-        # Une commande verrouillée est une commande confirmée.
+        # Une commande verrouillée est une commande confirmée : on peut dupliquer
+        # sa réception, mais pas s'y rattacher soi-même.
         self.achat.button_done()
         self.assertEqual(self.achat.state, "done")
         for utilisateur in (self.magasinier1, self.responsable1):
-            self._comme(self.env["stock.move"], utilisateur).create(
-                self._valeurs(purchase_line_id=self.achat.order_line.id))
+            with self.assertRaises(AccessError):
+                self._comme(self.env["stock.move"], utilisateur).create(
+                    self._valeurs(purchase_line_id=self.achat.order_line.id))
+            copie = self._comme(self.achat.picking_ids, utilisateur).copy()
+            self.assertEqual(copie.sudo().move_ids.purchase_line_id, self.achat.order_line)
 
     def test_retour_et_reliquat_toujours_possibles(self):
         achat = self._commande(

@@ -148,18 +148,23 @@ Limites :
   annulée ni validée « sans reliquat » : il faut la recevoir, ou demander au magasin qui l'a
   expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne peut la sortir
   du transit, sauf le propriétaire. Lui seul peut aussi changer l'origine ou la destination
-  d'un transfert, ou mettre de la marchandise en transit sans demande de transfert ;
+  d'un transfert, ou mettre de la marchandise en transit sans qu'une réception l'attende (un
+  magasin peut y rendre ce qu'il a reçu, par « Retour »). Changer le contact d'un transfert
+  n'en change pas le trajet ;
+- **sur les documents de stock, seuls les champs des écrans s'écrivent directement** hors
+  propriétaire. L'état, les liens entre mouvements, la commande d'origine ou le prix sont
+  remplis par Odoo ; un appel technique (RPC) qui les écrit est refusé, avec le nom du champ. La
+  liste des champs permis est dans `addons/quincaillerie/models/ecriture_directe.py` : un module
+  ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. « Annuler
+  l'ajustement », dans l'historique des mouvements, est aussi réservé au propriétaire ;
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
   supprimée). Les autres font un « Retour », ou un comptage que le responsable valide ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,
-  ni le rattacher à une commande fournisseur non confirmée, à un autre article ou à un autre
-  magasin. Il peut encore, par un appel technique (RPC) et avant de valider une réception, la
-  rattacher à une autre commande **confirmée**, ou à un ancien mouvement, de **son magasin**
-  pour le **même article** : elle est alors valorisée au prix de cette commande ou au coût de ce
-  mouvement, qui peut différer du prix réellement payé, et fausse d'autant le coût moyen et la
-  quantité reçue de cette commande. Une fois la réception validée, seul le propriétaire peut en
+  ni le rattacher lui-même à une commande fournisseur. Il peut encore **dupliquer** une réception
+  de son magasin : la copie reste liée à la même commande, elle est valorisée à son prix et
+  s'ajoute à sa quantité reçue. Une fois la réception validée, seul le propriétaire peut en
   changer les quantités ;
 - un magasinier peut toujours sortir du stock sans comptage, par une mise au rebut ou un bon
   de sortie, et en entrer par une réception sans commande : ces opérations laissent un

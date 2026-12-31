@@ -185,8 +185,8 @@ class TestTransfert(QuincTransfertCommon):
                 "location_id": fournisseurs.id,
                 "location_dest_id": self.mag1.lot_stock_id.id})]})
         bon.action_confirm()
-        bon.move_line_ids.location_id = self.transit
         with self.assertRaises(UserError):
+            bon.move_line_ids.location_id = self.transit
             self._saisit(bon, 5, self.magasinier1)
         self.assertEqual(self._stocks(), (20, 5, 0))
         self._recoit(attendu, self.magasinier2)
@@ -437,9 +437,10 @@ class TestTransfert(QuincTransfertCommon):
             with self.subTest(lien=lien, magasin=magasin.code):
                 with self.assertRaises(AccessError):
                     Mouvement.create({**valeurs, lien: [Command.link(cible.id)]})
-                with self.assertRaises(AccessError):
-                    Mouvement.with_context(
-                        **{f"default_{lien}": [Command.link(cible.id)]}).create(valeurs)
+                # Une valeur par défaut du contexte est ignorée.
+                faux = Mouvement.with_context(
+                    **{f"default_{lien}": [Command.link(cible.id)]}).create(valeurs)
+                self.assertFalse(faux.sudo()[lien])
                 faux = Mouvement.create(valeurs)
                 with self.assertRaises(AccessError):
                     self._comme(faux, utilisateur).write({lien: [Command.link(cible.id)]})
@@ -614,13 +615,17 @@ class TestTransitProtege(QuincTransfertCommon):
                 self._comme(bon.move_line_ids, utilisateur).write(
                     {"location_dest_id": self.transit.id})
                 self._saisit(bon, 5, utilisateur)
+            # Rattaché à un autre mouvement de son propre magasin : l'utilisateur ne
+            # peut pas écrire ce lien, et il ne suffirait pas.
             with self.subTest(geste="chaîne", utilisateur=utilisateur.login), \
                     self._refus("transit"):
-                # Rattaché à un autre mouvement de son propre magasin.
                 suite = self._bon(self.mag2, self.mag2.lot_stock_id, clients, utilisateur)
-                self._saisit(self._bon(
-                    self.mag2, self.mag2.lot_stock_id, self.transit, utilisateur,
-                    move_dest_ids=[Command.link(suite.move_ids.id)]), 5, utilisateur)
+                lien = {"move_dest_ids": [Command.link(suite.move_ids.id)]}
+                bon = self._bon(self.mag2, self.mag2.lot_stock_id, self.transit, utilisateur)
+                with self.assertRaises(AccessError):
+                    bon.move_ids.write(lien)
+                bon.sudo().move_ids.write(lien)
+                self._saisit(bon, 5, utilisateur)
             # Du stock, puis depuis un bon déjà validé.
             for bon in (self.env["stock.picking"], self.expedition):
                 with self.subTest(geste="rebut", bon=bon.name, utilisateur=utilisateur.login), \
@@ -665,8 +670,10 @@ class TestEmplacementsDuTransfert(QuincTransfertCommon):
                  bon.move_ids.move_orig_ids, bon.move_ids.move_dest_ids)
         for utilisateur in utilisateurs:
             for geste, action in self._gestes(bon, champ, emplacement).items():
+                # Un mouvement ne change jamais de bon, transfert ou non.
+                message = "(picking_id)" if geste == "autre bon" else "transfert entre magasins"
                 with self.subTest(geste=geste, champ=champ, utilisateur=utilisateur.login), \
-                        self._refus("transfert entre magasins"):
+                        self._refus(message):
                     action(utilisateur)
         self.env.invalidate_all()
         self.assertEqual(avant, (bon.move_ids.location_id, bon.move_ids.location_dest_id,
@@ -701,13 +708,13 @@ class TestEmplacementsDuTransfert(QuincTransfertCommon):
             "m12", "quincaillerie.group_quinc_magasinier", ["MAG1", "MAG2"])
         expedition, reception = self._demande()
         self._recoit(expedition, self.magasinier2)
-        # Odoo ne touche pas aux liens que l'utilisateur ne voit pas.
         for commande in (Command.clear(), Command.unlink(expedition.move_ids.id)):
-            self._comme(reception.move_ids, self.magasinier1).write({"move_orig_ids": [commande]})
-            self.env.invalidate_all()
-            self.assertEqual(reception.move_ids.move_orig_ids, expedition.move_ids)
-            with self._refus("transfert entre magasins"):
-                self._comme(reception.move_ids, polyvalent).write({"move_orig_ids": [commande]})
+            for utilisateur in (self.magasinier1, self.responsable1, polyvalent):
+                with self._refus("(move_orig_ids)"):
+                    self._comme(reception.move_ids, utilisateur).write(
+                        {"move_orig_ids": [commande]})
+        self.env.invalidate_all()
+        self.assertEqual(reception.move_ids.move_orig_ids, expedition.move_ids)
         with self._refus("transit"):
             self._comme(reception, self.magasinier1).action_cancel()
 

@@ -37,6 +37,12 @@
                 <attribute name="string">Compteur</attribute>
                 <attribute name="readonly">1</attribute>
             </field>
+            <button name="action_apply_inventory" position="before">
+                <field name="quinc_ecart_a_valider" column_invisible="True"/>
+            </button>
+            <button name="action_apply_inventory" position="attributes">
+                <attribute name="invisible">not inventory_quantity_set or quinc_ecart_a_valider</attribute>
+            </button>
         </field>
     </record>
 

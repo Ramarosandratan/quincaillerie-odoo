@@ -1,0 +1,225 @@
+"""Ce qu'un utilisateur peut écrire lui-même sur les documents de stock.
+
+Hors propriétaire, seuls les champs de `CHAMPS_SAISIS` s'écrivent directement,
+depuis un écran ou par un appel technique (RPC). Tout le reste (état, liens entre
+mouvements, commande d'origine, prix...) n'est écrit que par Odoo, pendant les
+traitements marqués par `traitement_d_odoo` ou en superutilisateur.
+"""
+from functools import wraps
+
+from odoo import SUPERUSER_ID, Command
+from odoo.exceptions import AccessError
+from odoo.models import BaseModel
+
+from .product import GROUPE_PROPRIETAIRE
+
+
+class Marque(str):
+    """Un texte qui n'est égal qu'à lui-même : rien de ce qui vient du navigateur
+    n'est cet objet. Odoo réutilise l'environnement d'un contexte égal ; avec un
+    texte ordinaire, une imitation prendrait la place de la marque, ou l'inverse."""
+    __slots__ = ()
+
+    def __eq__(self, autre):
+        return self is autre
+
+    def __ne__(self, autre):
+        return self is not autre
+
+    __hash__ = object.__hash__
+
+
+CLE_TRAITEMENT = "quinc_traitement"
+MARQUE_TRAITEMENT = Marque("traitement-odoo")
+
+# Les champs que les écrans standard laissent remplir.
+CHAMPS_SAISIS = {
+    "stock.picking": {
+        # L'en-tête du bon.
+        "partner_id", "scheduled_date", "priority", "user_id", "note", "origin",
+        "move_type", "picking_properties",
+        # Son trajet, vérifié par `_quinc_garde_transfert` et les règles de magasin.
+        "location_id", "location_dest_id", "picking_type_id",
+        # Ses articles : chaque mouvement est contrôlé à son tour.
+        "move_ids", "move_ids_without_package",
+    },
+    "stock.move": {
+        # Ce qui est demandé, et sa description.
+        "product_id", "product_uom_qty", "product_uom", "product_packaging_id", "name",
+        "description_picking", "origin", "partner_id", "date", "date_deadline", "sequence",
+        # Ce qui est fait : chaque ligne est contrôlée à son tour.
+        "quantity", "picked", "move_line_ids",
+        # Son trajet, comme pour le bon.
+        "location_id", "location_dest_id",
+    },
+    "stock.move.line": {
+        "quantity", "picked", "product_uom_id", "date",
+        # L'emplacement où prendre ou ranger, directement ou par le stock choisi.
+        "location_id", "location_dest_id", "quant_id",
+    },
+    "stock.scrap": {
+        "product_id", "scrap_qty", "product_uom_id", "location_id", "scrap_location_id",
+        "picking_id", "origin", "scrap_reason_tag_ids", "should_replenish",
+    },
+}
+
+# Ceux qui ne se choisissent qu'à la création : le document auquel on se rattache
+# (il doit être modifiable par l'utilisateur) et ce qui en découle.
+CHAMPS_A_LA_CREATION = {
+    "stock.picking": set(),
+    "stock.move": {"picking_id", "picking_type_id", "company_id", "additional"},
+    "stock.move.line": {"move_id", "picking_id", "product_id", "company_id"},
+    "stock.scrap": {"company_id"},
+}
+
+# Ceux qui ne changent plus une fois le document confirmé.
+CHAMPS_DU_BROUILLON = {
+    "stock.picking": {"picking_type_id"},
+    "stock.move": {"product_id"},
+}
+
+DOCUMENTS = ("picking_id", "move_id")
+
+
+def en_traitement(enregistrements):
+    """Vrai pendant un traitement d'Odoo."""
+    return enregistrements.env.context.get(CLE_TRAITEMENT) is MARQUE_TRAITEMENT
+
+
+def pour_odoo(enregistrements):
+    return enregistrements.with_context(**{CLE_TRAITEMENT: MARQUE_TRAITEMENT})
+
+
+def ecriture_directe(enregistrements):
+    """Vrai si c'est l'utilisateur qui écrit, et qu'il n'est pas propriétaire."""
+    env = enregistrements.env
+    return not (env.su or en_traitement(enregistrements)
+                or env.user.has_group(GROUPE_PROPRIETAIRE))
+
+
+def traitement_d_odoo(methode):
+    """Décore une méthode dont Odoo écrit lui-même les champs techniques. Aucune
+    valeur reçue de l'appelant ne doit y être écrite telle quelle."""
+    @wraps(methode)
+    def enveloppe(self, *args, **kwargs):
+        if not ecriture_directe(self):
+            return methode(self, *args, **kwargs)
+        resultat = methode(pour_odoo(self), *args, **kwargs)
+        if isinstance(resultat, BaseModel):
+            return resultat.with_env(self.env)
+        if isinstance(resultat, dict) and CLE_TRAITEMENT in (resultat.get("context") or ()):
+            # Une action pour le navigateur reprend souvent le contexte courant.
+            resultat["context"] = {
+                cle: v for cle, v in resultat["context"].items() if cle != CLE_TRAITEMENT}
+        return resultat
+    return enveloppe
+
+
+def _refuse(modele, champ):
+    raise AccessError(modele.env._(
+        "Seul le propriétaire peut écrire directement « %(libelle)s » (%(champ)s) : Odoo "
+        "remplit ce champ lui-même. Utilisez les boutons du document.",
+        libelle=modele._fields[champ].get_description(modele.env, ["string"])["string"],
+        champ=champ))
+
+
+def _sans_effet(champ, valeur):
+    """Ce que le navigateur envoie d'office pour un document neuf."""
+    return (not valeur or (champ == "state" and valeur == "draft")
+            or isinstance(valeur, (list, tuple)) and all(
+                isinstance(c, (list, tuple)) and (
+                    c[0] == Command.CLEAR or c[0] == Command.SET and not c[2])
+                for c in valeur))
+
+
+def _verifie_commandes(enregistrements, champ, commandes, creation):
+    """Les documents créés ou modifiés à travers celui-ci. En rattacher ou en
+    détacher reviendrait à changer `picking_id` ou `move_id`."""
+    if creation and _sans_effet(champ, commandes):
+        return commandes
+    modele = enregistrements.env[enregistrements._fields[champ].comodel_name]
+    verifiees = []
+    for commande in commandes if isinstance(commandes, (list, tuple)) else [None]:
+        code = commande[0] if isinstance(commande, (list, tuple)) and commande else None
+        if code == Command.CREATE:
+            verifiees.append(Command.create(valeurs_saisies(modele, commande[2], creation=True)))
+        elif code == Command.UPDATE:
+            verifiees.append(Command.update(
+                commande[1], valeurs_saisies(modele.browse(commande[1]), commande[2])))
+        elif code == Command.DELETE:
+            verifiees.append(commande)
+        else:
+            _refuse(enregistrements, champ)
+    return verifiees
+
+
+def valeurs_saisies(enregistrements, vals, creation=False):
+    """Les valeurs, si l'utilisateur a le droit de les écrire lui-même ; à la
+    création, sans celles qui n'auraient pas d'effet. Sinon, un refus."""
+    nom = enregistrements._name
+    permis = CHAMPS_SAISIS[nom] | (CHAMPS_A_LA_CREATION[nom] if creation else set())
+    brouillon = CHAMPS_DU_BROUILLON.get(nom, set())
+    verifiees = {}
+    for champ, valeur in vals.items():
+        # Un champ inconnu est l'affaire d'Odoo.
+        if champ in enregistrements._fields and champ not in permis:
+            # Le prix a son propre contrôle : à la création, il est mis à zéro.
+            if creation and (_sans_effet(champ, valeur) or champ == "price_unit"):
+                continue
+            _refuse(enregistrements, champ)
+        if not creation and champ in brouillon and enregistrements.sudo().filtered(
+                lambda e: e.state != "draft" and e[champ].id != valeur):
+            _refuse(enregistrements, champ)
+        definition = enregistrements._fields.get(champ)
+        if definition and definition.type == "one2many":
+            valeur = _verifie_commandes(enregistrements, champ, valeur, creation)
+        verifiees[champ] = valeur
+    return verifiees
+
+
+def cree_directement(modele, vals_list):
+    """La création demandée par l'utilisateur, puis le contrôle du document auquel
+    il s'est rattaché, y compris par une valeur par défaut du contexte."""
+    vals_list = [valeurs_saisies(modele, vals, creation=True) for vals in vals_list]
+    crees = pour_odoo(modele).create(vals_list).with_env(modele.env)
+    verifie_documents(crees)
+    return crees
+
+
+def ecrit_directement(enregistrements, vals):
+    vals = valeurs_saisies(enregistrements, vals)
+    resultat = pour_odoo(enregistrements).write(vals)
+    if vals.keys() & set(DOCUMENTS):
+        verifie_documents(enregistrements)
+    return resultat
+
+
+def copie_directement(enregistrements, default):
+    default = dict(default or {})
+    valeurs_saisies(enregistrements, default, creation=True)
+    if default.get("price_unit"):
+        del default["price_unit"]
+    copies = pour_odoo(enregistrements).copy(default).with_env(enregistrements.env)
+    verifie_documents(copies)
+    return copies
+
+
+def verifie_documents(enregistrements):
+    for champ in DOCUMENTS:
+        if champ in enregistrements._fields:
+            enregistrements.sudo()[champ].with_env(enregistrements.env).check_access("write")
+
+
+def sans_defauts_techniques(modele):
+    """Le contexte vient du navigateur : une valeur par défaut y vaudrait une
+    écriture. Même en superutilisateur, seul le propriétaire en fournit d'autres
+    que celles des champs saisis."""
+    env = modele.env
+    if env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE):
+        return modele
+    permis = CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
+    contexte = {
+        cle: valeur for cle, valeur in env.context.items()
+        if not cle.startswith("default_") or cle.removeprefix("default_") in permis
+        or cle.removeprefix("default_") not in modele._fields}
+    return modele if len(contexte) == len(env.context) else modele.with_context(contexte)

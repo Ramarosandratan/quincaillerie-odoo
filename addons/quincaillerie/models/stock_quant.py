@@ -3,16 +3,47 @@
 Hors propriétaire, un quant ne s'écrit que par un comptage : écrire directement
 sa quantité, son article ou un emplacement non interne changerait le stock sans
 mouvement ni trace."""
-from odoo import SUPERUSER_ID, _, api, models
+from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import SQL, float_is_zero
 
+from .ecriture_directe import en_traitement, traitement_d_odoo
 from .product import GROUPE_PROPRIETAIRE
 from .stock_location import GROUPE_RESPONSABLE
 
 
 class StockQuant(models.Model):
     _inherit = "stock.quant"
+
+    quinc_ecart_a_valider = fields.Boolean(
+        compute="_compute_quinc_ecart_a_valider",
+        help="Écart que l'utilisateur ne peut pas appliquer lui-même.")
+
+    @api.depends_context("uid")
+    @api.depends("inventory_diff_quantity", "inventory_quantity_set")
+    def _compute_quinc_ecart_a_valider(self):
+        responsable = self.env.user.has_group(GROUPE_RESPONSABLE)
+        for quant in self:
+            quant.quinc_ecart_a_valider = (
+                not responsable and quant.inventory_quantity_set and quant._quinc_a_un_ecart())
+
+    def _quinc_a_un_ecart(self):
+        self.ensure_one()
+        return not float_is_zero(
+            self.inventory_diff_quantity, precision_rounding=self.product_uom_id.rounding)
+
+    def _quinc_nomme_le_compteur(self, vals):
+        """Un comptage porte le nom de qui l'a saisi, qui reste sur le mouvement
+        d'inventaire. Sous le Responsable, ce nom ne se choisit pas."""
+        if en_traitement(self):
+            return vals
+        compte = {"inventory_quantity", "inventory_quantity_set"} & vals.keys()
+        impose = not self.env.user.has_group(GROUPE_RESPONSABLE)
+        if compte and (impose or "user_id" not in vals):
+            return {**vals, "user_id": self.env.uid}
+        if impose and "user_id" in vals:
+            raise AccessError(_("Le nom du compteur est celui de qui saisit le comptage."))
+        return vals
 
     def _quinc_refuse_hors_comptage(self, champs, autorises):
         if self.env.su or self.env.user.has_group(GROUPE_PROPRIETAIRE):
@@ -31,6 +62,9 @@ class StockQuant(models.Model):
         contexte = {
             cle: valeur for cle, valeur in self.env.context.items()
             if not cle.startswith("default_") or cle.removeprefix("default_") in autorises}
+        vals_list = [self._quinc_nomme_le_compteur(vals) for vals in vals_list]
+        if not self.env.user.has_group(GROUPE_RESPONSABLE):
+            contexte.pop("default_user_id", None)
         quants = super(StockQuant, self.with_context(contexte)).create(vals_list).with_env(
             self.env)
         # En mode inventaire, Odoo écrit le comptage en superutilisateur : les
@@ -44,9 +78,8 @@ class StockQuant(models.Model):
         interdits = {*self._get_forbidden_fields_write()} - {"location_id"}
         self._quinc_refuse_hors_comptage(
             vals, {*self._get_inventory_fields_write()} - interdits)
-        if "inventory_quantity" in vals and "user_id" not in vals and self._is_inventory_mode():
-            # Le nom de qui a compté reste sur le mouvement d'inventaire.
-            vals = {**vals, "user_id": self.env.uid}
+        if not self.env.su:
+            vals = self._quinc_nomme_le_compteur(vals)
         resultat = super().write(vals)
         # Hors mode inventaire, Odoo laisse changer l'emplacement d'un quant :
         # la règle d'accès n'a vu que l'ancien.
@@ -73,8 +106,7 @@ class StockQuant(models.Model):
         quants.check_access("write")
         if self.env.user.has_group(GROUPE_RESPONSABLE):
             return
-        ecarts = quants.filtered(lambda q: not float_is_zero(
-            q.inventory_diff_quantity, precision_rounding=q.product_uom_id.rounding))
+        ecarts = quants.filtered(lambda q: q._quinc_a_un_ecart())
         if ecarts:
             raise UserError(_(
                 "Écart à faire valider par le responsable : %s.",
@@ -85,6 +117,20 @@ class StockQuant(models.Model):
         self._quinc_verifie_ecarts()
         return super().action_apply_inventory()
 
+    # Odoo y écrit ou y efface lui-même le nom du compteur.
+    @traitement_d_odoo
+    def action_set_inventory_quantity(self):
+        return super().action_set_inventory_quantity()
+
+    @traitement_d_odoo
+    def action_set_inventory_quantity_zero(self):
+        return super().action_set_inventory_quantity_zero()
+
+    @traitement_d_odoo
+    def action_clear_inventory_quantity(self):
+        return super().action_clear_inventory_quantity()
+
+    @traitement_d_odoo
     def _apply_inventory(self):
         # Certains assistants d'Odoo passent directement par ici.
         self._quinc_verifie_ecarts()

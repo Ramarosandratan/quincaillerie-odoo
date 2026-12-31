@@ -211,9 +211,6 @@ class TestInventaire(QuincInventaireCommon):
                     "réservation": lambda: vu(self.quant1).write({"reserved_quantity": 9}),
                     "article": lambda: vu(self.quant1).write({"product_id": neuf.id}),
                     "création": lambda: vu(Quant).create({**base, "quantity": 99}),
-                    "création, par le contexte": lambda: self.assertFalse(
-                        vu(Quant).with_context(default_quantity=99).create(
-                            dict(base)).quantity) or self._refuse(),
                 }
                 for nom, emplacement in ailleurs.items():
                     gestes[f"déplacé vers {nom}"] = lambda e=emplacement: vu(
@@ -228,9 +225,64 @@ class TestInventaire(QuincInventaireCommon):
         self.assertEqual(self.quant1.location_id, self.mag1.lot_stock_id)
         self.assertFalse(neuf.qty_available)
 
-    def _refuse(self):
-        """Une création sans quantité est permise : elle vaut un refus."""
-        raise UserError("sans quantité")
+    def test_quantite_par_defaut_du_contexte_ignoree(self):
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for mode in (False, True):
+                article = self._cree_article(f"Article neuf {utilisateur.login} {mode}")
+                quant = self._comme(self.env["stock.quant"], utilisateur).with_context(
+                    inventory_mode=mode, default_quantity=99).create({
+                        "product_id": article.id, "location_id": self.mag1.lot_stock_id.id})
+                with self.subTest(utilisateur=utilisateur.login, mode=mode):
+                    self.assertEqual(quant.quantity, 0)
+
+    def test_nom_du_compteur_non_falsifiable(self):
+        """Sous le nom du responsable, un comptage du magasinier passerait inaperçu."""
+        self._compte(self.quant1, 8, self.responsable1)
+        self.assertEqual(self.quant1.user_id, self.responsable1)
+        for mode in (False, True):
+            quant = self._comme(self.quant1, self.magasinier1).with_context(inventory_mode=mode)
+            for faux in (self.responsable1.id, False):
+                with self.subTest(mode=mode, faux=faux):
+                    self.quant1.user_id = self.responsable1
+                    quant.write({"inventory_quantity": 3, "user_id": faux})
+                    self.assertEqual(self.quant1.user_id, self.magasinier1)
+                    with self.assertRaises(AccessError):
+                        quant.write({"user_id": faux})
+            with self.subTest(mode=mode, geste="sans nom"):
+                self.quant1.user_id = self.responsable1
+                quant.write({"inventory_quantity": 4})
+                self.assertEqual(self.quant1.user_id, self.magasinier1)
+            for geste, valeurs, contexte in (
+                    ("création", {"user_id": self.responsable1.id}, {}),
+                    ("contexte", {}, {"default_user_id": self.responsable1.id})):
+                article = self._cree_article(f"Article neuf {geste} {mode}")
+                with self.subTest(mode=mode, geste=geste):
+                    neuf = self._comme(self.env["stock.quant"], self.magasinier1).with_context(
+                        inventory_mode=mode, **contexte).create({
+                            "product_id": article.id, "inventory_quantity": 4,
+                            "location_id": self.mag1.lot_stock_id.id, **valeurs})
+                    self.assertEqual(neuf.sudo().user_id, self.magasinier1)
+
+    def test_boutons_du_comptage(self):
+        """« Définir » et « Effacer » écrivent eux-mêmes le nom."""
+        for utilisateur in (self.magasinier1, self.responsable1):
+            quant = self._inventorie(self.quant1, utilisateur)
+            quant.action_set_inventory_quantity()
+            self.assertEqual((quant.inventory_quantity, quant.user_id), (10, utilisateur))
+            quant.action_clear_inventory_quantity()
+            self.assertFalse(quant.inventory_quantity_set or quant.user_id)
+
+    def test_annuler_un_ajustement_reserve_au_proprietaire(self):
+        """Ce bouton d'Odoo changerait le stock sans comptage ni validation."""
+        self._compte(self.quant1, 8, self.magasinier1)
+        self._applique(self.quant1, self.responsable1)
+        lignes = self._mouvements().move_line_ids
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login), self.assertRaises(AccessError):
+                self._comme(lignes, utilisateur).action_revert_inventory()
+        self.assertEqual(self.quant1.quantity, 8)
+        self._comme(lignes, self.patron).action_revert_inventory()
+        self.assertEqual(self.quant1.quantity, 10)
 
     def test_proprietaire_ecrit_la_quantite(self):
         self._comme(self.quant1, self.patron).write({"quantity": 12})
@@ -330,6 +382,25 @@ class TestEcranInventaire(QuincInventaireCommon):
             "quinc_ecarts_a_valider", self.responsable1)
         self.assertEqual(
             self._comme(self.env["stock.quant"], self.responsable1).search(domaine), self.quant1)
+
+    def test_appliquer_reserve_au_responsable(self):
+        """Le bouton est caché au magasinier quand il lui serait refusé."""
+        juste = self._stocke(self.mag1, 3, self._cree_article("Article juste"))
+        self._compte(self.quant1, 8, self.magasinier1)
+        self._compte(juste, 3, self.magasinier1)
+        for utilisateur, caches in ((self.magasinier1, self.quant1),
+                                    (self.responsable1, self.env["stock.quant"]),
+                                    (self.patron, self.env["stock.quant"])):
+            vue = self._action(utilisateur)["views"][0][0]
+            arch = etree.fromstring(self._comme(
+                self.env["stock.quant"], utilisateur).get_view(vue, "list")["arch"])
+            bouton, = arch.xpath("//button[@name='action_apply_inventory']")
+            visibles = self.env["stock.quant"].union(*(
+                q for q in self.quant1 + juste if not safe_eval(bouton.get("invisible"), {
+                    c: self._comme(q, utilisateur)[c]
+                    for c in ("inventory_quantity_set", "quinc_ecart_a_valider")})))
+            with self.subTest(utilisateur=utilisateur.login):
+                self.assertEqual(visibles, self.quant1 + juste - caches)
 
     def test_colonnes(self):
         for utilisateur in (self.magasinier1, self.responsable1):

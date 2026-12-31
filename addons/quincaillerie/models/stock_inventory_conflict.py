@@ -1,5 +1,7 @@
 from odoo import models
 
+from .ecriture_directe import pour_odoo
+
 
 class StockInventoryConflict(models.TransientModel):
     _inherit = "stock.inventory.conflict"
@@ -7,5 +9,4 @@ class StockInventoryConflict(models.TransientModel):
     def action_keep_difference(self):
         # Odoo recalcule la quantité comptée : ce n'est pas un nouveau comptage,
         # le nom de qui a compté ne change pas.
-        return super(StockInventoryConflict, self.with_context(
-            inventory_mode=False)).action_keep_difference()
+        return super(StockInventoryConflict, pour_odoo(self)).action_keep_difference()
