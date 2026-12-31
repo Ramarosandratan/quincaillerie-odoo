@@ -172,8 +172,8 @@ Bluetooth ou USB se comporte comme un clavier : il n'y a pas de champ à toucher
 - **Compter** : choisir « Inventaire », lire les articles ou taper la quantité au crayon. Le
   comptage n'est appliqué qu'après l'accord du responsable (menu « Inventaire »).
 
-La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Quelques messages de l'OCA restent en anglais
-(« Product not demanded », « Quantities scanned are higher than necessary »).
+La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Des messages rares
+de l'OCA peuvent encore s'afficher en anglais.
 
 Avec ce module, Odoo valide la **quantité lue** d'une ligne (« Quantité lue » dans les opérations
 détaillées). Corriger la quantité d'une ligne déjà cochée corrige aussi la quantité lue. Une seule

@@ -65,11 +65,81 @@
                                domain="[('usage', '=', 'internal')]"
                                options="{'no_create': True}"/>
                         <field name="quantity" string="Théorique"/>
-                        <field name="inventory_quantity" string="Compté"/>
+                        <field name="inventory_quantity" string="Compté" widget="quinc_compte"/>
+                        <field name="inventory_quantity_set" invisible="1"/>
                         <field name="product_uom_id" string="Unité" groups="uom.group_uom"/>
                     </group>
                 </sheet>
             </form>
+        </field>
+    </record>
+
+    <!-- La saisie ouverte depuis une carte. -->
+    <record id="view_quinc_inventaire_saisie" model="ir.ui.view">
+        <field name="name">stock.quant.form.quinc.saisie</field>
+        <field name="model">stock.quant</field>
+        <field name="mode">primary</field>
+        <field name="inherit_id" ref="view_quinc_inventaire_fiche"/>
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <!-- Le curseur sur « Compté » : sinon Odoo le met sur le nom de
+                 l'article, et ce qui est tapé se perd. -->
+            <field name="inventory_quantity" position="attributes">
+                <attribute name="default_focus">1</attribute>
+            </field>
+            <field name="product_id" position="attributes">
+                <attribute name="options">{'no_open': True}</attribute>
+            </field>
+            <field name="location_id" position="attributes">
+                <attribute name="options">{'no_open': True}</attribute>
+            </field>
+            <sheet position="after">
+                <footer>
+                    <button string="Enregistrer" special="save" class="btn-primary"/>
+                    <button string="Annuler" special="cancel" class="btn-secondary"/>
+                </footer>
+            </sheet>
+        </field>
+    </record>
+
+    <!-- Sur un petit écran, la liste est plus large que lui : une carte par article. -->
+    <record id="view_quinc_inventaire_cartes" model="ir.ui.view">
+        <field name="name">stock.quant.kanban.quinc.inventaire</field>
+        <field name="model">stock.quant</field>
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <!-- Un article ne change pas de famille en glissant sa carte. -->
+            <kanban class="o_quinc_inventaire" sample="0" can_open="0"
+                    records_draggable="0" groups_draggable="0" group_create="0"
+                    group_delete="0" group_edit="0" quick_create="0"
+                    default_order="location_id, inventory_date, product_id">
+                <field name="inventory_quantity_set"/>
+                <field name="quinc_ecart_a_valider"/>
+                <templates>
+                    <t t-name="card">
+                        <field name="product_id" class="fw-bold fs-5 text-wrap text-break"/>
+                        <field name="location_id" class="text-muted"/>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span>Théorique :</span>
+                            <field name="quantity"/>
+                            <field name="product_uom_id" groups="uom.group_uom"/>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span>Compté :</span>
+                            <field name="inventory_quantity" widget="quinc_compte" class="fw-bold"/>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1" t-if="record.inventory_quantity_set.raw_value">
+                            <span>Écart :</span>
+                            <field name="inventory_diff_quantity"/>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button type="object" name="action_quinc_compter" class="btn btn-primary">Compter</button>
+                            <button type="object" name="action_apply_inventory" class="btn btn-secondary"
+                                    invisible="not inventory_quantity_set or quinc_ecart_a_valider">Appliquer</button>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
         </field>
     </record>
 

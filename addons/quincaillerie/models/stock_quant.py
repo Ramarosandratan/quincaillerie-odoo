@@ -42,6 +42,21 @@ class StockQuant(models.Model):
             quant.quinc_ecart_a_valider = (
                 not responsable and quant.inventory_quantity_set and quant._quinc_a_un_ecart())
 
+    def action_quinc_compter(self):
+        """Depuis une carte de l'inventaire : la saisie du « Compté » dans une
+        fenêtre, les champs d'une carte n'étant pas modifiables."""
+        self.ensure_one()
+        self.check_access("write")
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Comptage"),
+            "res_model": self._name,
+            "res_id": self.id,
+            "views": [(self.env.ref("quincaillerie.view_quinc_inventaire_saisie").id, "form")],
+            "target": "new",
+            "context": dict(self.env.context, inventory_mode=True),
+        }
+
     def _quinc_a_un_ecart(self):
         self.ensure_one()
         return not float_is_zero(

@@ -482,6 +482,46 @@ class TestEcranInventaire(QuincInventaireCommon):
             self.assertEqual(colonnes["quantity"].get("optional"), "show")
             self.assertFalse(action["context"].get("hide_location"))
 
+    def test_inventaire_en_cartes(self):
+        for utilisateur in (self.magasinier1, self.responsable1):
+            action = self._action(utilisateur)
+            self.assertIn("kanban", action["view_mode"].split(","))
+            self.assertEqual(action["mobile_view_mode"], "kanban")
+            vue, = [v for v, mode in action["views"] if mode == "kanban"]
+            arch = etree.fromstring(self._comme(
+                self.env["stock.quant"], utilisateur).get_view(vue, "kanban")["arch"])
+            self.assertEqual(arch.get("sample"), "0")
+            carte, = arch.xpath("//t[@t-name='card']")
+            champs = {c.get("name"): c for c in carte.xpath(".//field")}
+            for nom in ("product_id", "quantity", "inventory_quantity"):
+                self.assertIn(nom, champs)
+            # Vide tant que rien n'est compté, et non 0.
+            self.assertEqual(champs["inventory_quantity"].get("widget"), "quinc_compte")
+            self.assertTrue(carte.xpath(".//button[@name='action_quinc_compter']"))
+
+    def test_saisie_depuis_une_carte(self):
+        action = self._comme(self.quant1, self.magasinier1).with_context(
+            self._action(self.magasinier1)["context"]).action_quinc_compter()
+        self.assertEqual((action["res_model"], action["res_id"], action["target"]),
+                         ("stock.quant", self.quant1.id, "new"))
+        vue, mode = action["views"][0]
+        self.assertEqual(mode, "form")
+        self.env.invalidate_all()
+        fiche = Form(self.quant1.with_user(self.magasinier1).with_context(action["context"]), vue)
+        fiche.inventory_quantity = 8
+        fiche.save()
+        self.env.flush_all()
+        self.assertEqual(
+            (self.quant1.inventory_quantity, self.quant1.inventory_diff_quantity,
+             self.quant1.quantity, self.quant1.user_id),
+            (8, -2, 10, self.magasinier1))
+
+    def test_saisie_depuis_une_carte_de_l_autre_magasin(self):
+        self._compte(self.quant2, 8, self.magasinier2)
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login), self.assertRaises(AccessError):
+                self._comme(self.quant2, utilisateur).action_quinc_compter()
+
     def test_nouvelle_ligne_dans_son_magasin(self):
         """Odoo proposerait toujours le stock du premier magasin."""
         for utilisateur, magasin in ((self.magasinier1, self.mag1), (self.magasinier2, self.mag2),

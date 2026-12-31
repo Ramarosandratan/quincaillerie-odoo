@@ -207,6 +207,16 @@ class TestScan(QuincInventaireCommon):
         self.assertEqual(ecran.message_type, "not_found")
         self.assertNotIn(autre, reception.move_line_ids.product_id)
 
+    def test_messages_du_scan_en_francais(self):
+        self.magasinier1.lang = "fr_FR"
+        autre = self._cree_article("Autre test", barcode="SCAN-AUTRE")
+        for code, fois, message in (
+                (autre.barcode, 1, "Article non prévu sur ce bon"),
+                (self.vis.barcode, 3, "Quantité lue supérieure à la quantité attendue")):
+            with self.subTest(code=code):
+                ecran = self._lit(self._scanner(self._reception(), self.magasinier1), code, fois)
+                self.assertIn(message, ecran.message)
+
     def test_expedition_par_scan(self):
         bon = self._sortie(self.mag1, self.magasinier1)
         ecran = self._scanner(bon, self.magasinier1)

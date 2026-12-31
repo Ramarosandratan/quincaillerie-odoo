@@ -1,4 +1,4 @@
-from odoo import api, models
+from odoo import api, fields, models
 
 from .ecriture_directe import (
     copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
@@ -9,6 +9,33 @@ from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
+
+    quinc_autre_magasin = fields.Char(
+        string="Autre magasin", compute="_compute_quinc_autre_magasin")
+
+    @api.depends("group_id", "location_id", "location_dest_id", "picking_type_id")
+    def _compute_quinc_autre_magasin(self):
+        for transfert in self:
+            # Le bon enregistré : un brouillon envoyé par l'écran ne désigne rien.
+            transfert.quinc_autre_magasin = transfert._origin._quinc_nom_autre_magasin()
+
+    def _quinc_nom_autre_magasin(self):
+        """Entre magasins, le nom de l'autre. Son bon reste fermé à qui n'en est
+        pas : lu en superutilisateur après le droit de lire celui-ci, il n'en
+        sort que le nom du magasin."""
+        if not self:
+            return False
+        self.check_access("read")
+        bon = self.sudo()
+        if not bon.group_id or "transit" not in (
+                bon.location_id.usage, bon.location_dest_id.usage):
+            return False
+        autre = bon.search([
+            ("group_id", "=", bon.group_id.id),
+            ("picking_type_id.warehouse_id", "!=", bon.picking_type_id.warehouse_id.id),
+            "|", ("location_id.usage", "=", "transit"),
+            ("location_dest_id.usage", "=", "transit")], limit=1)
+        return autre.picking_type_id.warehouse_id.name or False
 
     @api.model
     def default_get(self, fields_list):

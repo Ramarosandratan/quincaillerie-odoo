@@ -22,5 +22,8 @@
         "views/stock_menus.xml",
         "report/quinc_planche_codes.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["quincaillerie/static/src/**/*"],
+    },
     "post_init_hook": "post_init_hook",
 }

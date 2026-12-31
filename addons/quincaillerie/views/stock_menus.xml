@@ -17,6 +17,50 @@
         <field name="context">{"contact_display": "partner_address", "restricted_picking_type_code": "outgoing"}</field>
     </record>
 
+    <!-- Entre magasins, le contact d'Odoo ne dit pas avec lequel : on le nomme. -->
+    <record id="view_quinc_bons_liste_magasin" model="ir.ui.view">
+        <field name="name">stock.picking.list.quinc.magasin</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.vpicktree"/>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="attributes">
+                <attribute name="invisible">quinc_autre_magasin</attribute>
+            </field>
+            <field name="partner_id" position="after">
+                <field name="quinc_autre_magasin" optional="show"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_quinc_bons_cartes_magasin" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.quinc.magasin</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.stock_picking_kanban"/>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="attributes">
+                <attribute name="invisible">quinc_autre_magasin</attribute>
+            </field>
+            <field name="partner_id" position="after">
+                <field name="quinc_autre_magasin"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_quinc_bons_fiche_magasin" model="ir.ui.view">
+        <field name="name">stock.picking.form.quinc.magasin</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[hasclass('o_td_label')][label[@for='partner_id']]" position="before">
+                <field name="quinc_autre_magasin" invisible="not quinc_autre_magasin"/>
+            </xpath>
+            <xpath expr="//div[hasclass('o_td_label')][label[@for='partner_id']]" position="attributes">
+                <attribute name="invisible">quinc_autre_magasin</attribute>
+            </xpath>
+            <xpath expr="//group/field[@name='partner_id']" position="attributes">
+                <attribute name="invisible">quinc_autre_magasin</attribute>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Les vues d'Odoo, sans les lignes d'exemple : une liste vide y montrerait des
          bons et des personnes inventés, pris pour de vrais. -->
     <record id="view_quinc_bons_liste" model="ir.ui.view">
@@ -78,10 +122,13 @@
         <field name="code">
 action = model.action_view_inventory()
 action["name"] = "Inventaire"
-action["view_mode"] = "list,form"
+action["view_mode"] = "list,form,kanban"
+# Les cartes passent devant la liste sur un petit écran.
+action["mobile_view_mode"] = "kanban"
 action["views"] = [
     (env.ref("quincaillerie.view_quinc_inventaire").id, "list"),
-    (env.ref("quincaillerie.view_quinc_inventaire_fiche").id, "form")]
+    (env.ref("quincaillerie.view_quinc_inventaire_fiche").id, "form"),
+    (env.ref("quincaillerie.view_quinc_inventaire_cartes").id, "kanban")]
 action["domain"] = action["domain"] + env.user._quinc_domaine_magasins("location_id.warehouse_id")
 contexte = dict(action["context"], hide_location=False, search_default_productcategorygroup=1)
 # Odoo ne montre au magasinier que ce qui lui est attribué...

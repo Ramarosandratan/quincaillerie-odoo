@@ -109,7 +109,7 @@ toucher avant de lire).
    reliquat ? » comme ci-dessus.
 
 En cas d'erreur, la corbeille annule ce qui a été lu. Un article qui n'est pas sur le bon est
-refusé. Quelques messages restent en anglais (« Product not demanded » : article pas prévu).
+refusé. L'écran dit alors « Article non prévu sur ce bon ».
 
 **Compter :** « Scanner », puis « Inventaire » ; lisez les articles ou tapez la quantité au
 crayon. Le stock ne change qu'après l'accord du responsable.

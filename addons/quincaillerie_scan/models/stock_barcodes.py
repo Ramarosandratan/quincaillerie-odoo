@@ -4,9 +4,23 @@ Un assistant s'écrit librement par un appel technique (RPC). Les documents qu'i
 modifie gardent leurs contrôles, car il agit avec les droits de l'utilisateur. Ce
 qu'il recopie d'un bon, en revanche, Odoo le lirait en superutilisateur : ces champs
 sont donc lus ici avec les droits de l'utilisateur."""
-from odoo import fields, models
+from odoo import _, fields, models
 
 from odoo.addons.quincaillerie.models.ecriture_directe import CHAMPS_SAISIS, ecriture_directe
+
+
+class WizStockBarcodesRead(models.AbstractModel):
+    _inherit = "wiz.stock.barcodes.read"
+
+    def _set_message_info(self, message_type, message):
+        # L'OCA n'a pas traduit ces messages, et Odoo ne cherche la traduction d'un
+        # message Python que dans le module qui l'émet : un `.po` d'ici n'y ferait rien.
+        message = {
+            "Product not demanded": _("Article non prévu sur ce bon"),
+            "Quantities scanned are higher than necessary.": _(
+                "Quantité lue supérieure à la quantité attendue"),
+        }.get(message, message)
+        return super()._set_message_info(message_type, message)
 
 
 class WizStockBarcodesReadPicking(models.TransientModel):
