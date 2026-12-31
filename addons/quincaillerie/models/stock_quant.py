@@ -66,7 +66,9 @@ class StockQuant(models.Model):
         autorises = self._get_inventory_fields_create()
         for vals in vals_list:
             self._quinc_refuse_hors_comptage(vals, autorises)
-        vals_list = [self._quinc_nomme_le_compteur(vals) for vals in vals_list]
+        # Un comptage fourni par une valeur par défaut porte aussi un nom.
+        comptes = self.default_get(["inventory_quantity", "inventory_quantity_set"])
+        vals_list = [self._quinc_nomme_le_compteur({**comptes, **vals}) for vals in vals_list]
         quants = super().create(vals_list)
         # En mode inventaire, Odoo écrit le comptage en superutilisateur : les
         # règles de magasin sont vérifiées ici. Un refus annule la transaction.

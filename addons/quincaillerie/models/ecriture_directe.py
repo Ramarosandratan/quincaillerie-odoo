@@ -199,11 +199,11 @@ def copie_directement(enregistrements, default):
     if enregistrements._name in ("stock.picking", "stock.move"):
         mouvements = (enregistrements if enregistrements._name == "stock.move"
                       else enregistrements.move_ids)
-        if mouvements._quinc_achat_ou_transfert():
-            # Reçue de nouveau, la copie fausserait le coût moyen et la commande.
+        if mouvements._quinc_non_duplicables():
+            # Validée de nouveau, la copie fausserait la commande et le coût moyen.
             raise UserError(enregistrements.env._(
-                "Seul le propriétaire duplique une réception d'achat ou un transfert "
-                "entre magasins."))
+                "Seul le propriétaire duplique une réception d'achat, une livraison de "
+                "vente ou un transfert entre magasins."))
     default = dict(default or {})
     valeurs_saisies(enregistrements, default, creation=True)
     if default.get("price_unit"):

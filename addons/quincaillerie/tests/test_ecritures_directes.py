@@ -591,6 +591,82 @@ class TestEcrituresDirectes(QuincTransfertCommon):
                         self._comme(cible, utilisateur).copy()
         self.assertTrue(self._comme(self.reception, self.patron).copy())
 
+    def test_livraison_de_vente_non_duplicable(self):
+        """Livrée de nouveau, la copie s'ajouterait à la quantité livrée du devis."""
+        client = self.env["res.partner"].create({"name": "Client"})
+        self.env["stock.quant"]._update_available_quantity(
+            self.article, self.mag1.lot_stock_id, 10)
+        devis = self._comme(self.env["sale.order"], self.vendeur1).create({
+            "partner_id": client.id, "warehouse_id": self.mag1.id,
+            "order_line": [Command.create({
+                "product_id": self.article.id, "product_uom_qty": 10, "price_unit": 1500})]})
+        devis.action_confirm()
+        livraison = devis.sudo().picking_ids
+        for validee in (False, True):
+            if validee:
+                self._recoit(livraison, self.magasinier1)
+            for utilisateur in self.receveurs:
+                for cible in (livraison, livraison.move_ids):
+                    with self.subTest(modele=cible._name, validee=validee,
+                                      utilisateur=utilisateur.login), \
+                            self._refus("une livraison de vente"):
+                        self._comme(cible, utilisateur).copy()
+        self.assertEqual(devis.sudo().order_line.qty_delivered, 10)
+        self.assertTrue(self._comme(livraison, self.patron).copy())
+
+    def test_bon_valide_non_rouvert(self):
+        """Un mouvement ajouté par une valeur par défaut le remettrait en brouillon."""
+        achat = self._commande(self.fournisseur, self.mag1, [(self.article, 2, self.unite, 1000)])
+        self._recoit(achat.picking_ids, self.magasinier1)
+        avant = self._stocks()
+        for bon, utilisateurs in ((achat.picking_ids, self.receveurs),
+                                  (self.expedition, self.donneurs)):
+            bon = bon.sudo()
+            trajet = {"location_id": bon.location_id.id,
+                      "location_dest_id": bon.location_dest_id.id}
+            mouvement = {"name": "Ajout", "product_id": self.article.id,
+                         "product_uom_qty": 3, **trajet}
+            ligne = {"product_id": self.article.id, "quantity": 3,
+                     "company_id": self.company.id, **trajet}
+            for utilisateur in utilisateurs:
+                for modele, valeurs, defauts in (
+                        ("stock.move", mouvement, {"picking_id": bon.id}),
+                        ("stock.move.line", ligne, {"picking_id": bon.id}),
+                        ("stock.move.line", ligne, {"move_id": bon.move_ids.id}),
+                        ("stock.move.line", ligne,
+                         {"picking_id": bon.id, "move_id": bon.move_ids.id})):
+                    for source in ("contexte", "ir.default"):
+                        with self.subTest(bon=bon.name, modele=modele, defauts=list(defauts),
+                                          source=source, utilisateur=utilisateur.login), \
+                                self._refus("Seul le propriétaire corrige"):
+                            Modele = self._comme(self.env[modele], utilisateur)
+                            if source == "contexte":
+                                Modele = Modele.with_context(
+                                    **{f"default_{c}": v for c, v in defauts.items()})
+                            else:
+                                for champ, valeur in defauts.items():
+                                    self._defaut(utilisateur, modele, champ, valeur)
+                            Modele.create(valeurs)
+                self.env.invalidate_all()
+                self.assertEqual((bon.state, len(bon.move_ids), len(bon.move_line_ids)),
+                                 ("done", 1, 1))
+        self.assertEqual(self._stocks(), avant)
+
+    def test_mouvement_ajoute_a_un_bon_ouvert(self):
+        """Même si une partie en a déjà été mise au rebut."""
+        for utilisateur in self.donneurs:
+            bon = self._bon(self.mag2, utilisateur)
+            bon.action_confirm()
+            self._comme(self.env["stock.scrap"], utilisateur).create({
+                "product_id": self.article.id, "scrap_qty": 1, "picking_id": bon.id,
+                "location_id": self.mag2.lot_stock_id.id}).action_validate()
+            ajout = self._comme(self.env["stock.move"], utilisateur).with_context(
+                default_picking_id=bon.id).create({
+                    "name": "Ajout", "product_id": self.article.id, "product_uom_qty": 1,
+                    "location_id": self.mag2.lot_stock_id.id,
+                    "location_dest_id": self.clients.id})
+            self.assertEqual(ajout.picking_id, bon)
+
     def test_rebut_valide_non_modifiable(self):
         self._recoit(self.reception, self.magasinier1)
         for utilisateur in self.receveurs:

@@ -294,12 +294,12 @@ class StockMove(models.Model):
     def _do_unreserve(self):
         return super()._do_unreserve()
 
-    def _quinc_achat_ou_transfert(self):
-        """Vrai si l'un de ces mouvements vient d'une commande fournisseur ou
-        appartient à un transfert entre magasins, retours compris."""
+    def _quinc_non_duplicables(self):
+        """Vrai si l'un de ces mouvements vient d'une commande fournisseur ou d'un
+        devis, ou appartient à un transfert entre magasins, retours compris."""
         mouvements = self._quinc_chaine_complete()
         resultat = bool(
-            mouvements.purchase_line_id
+            mouvements.purchase_line_id or mouvements.sale_line_id
             or mouvements._quinc_transfert_complet()._quinc_par_le_transit())
         self._quinc_oublie_chaine()
         return resultat
@@ -518,7 +518,11 @@ class StockMove(models.Model):
             vals_list = [{**vals, "price_unit": 0} for vals in vals_list]
         mouvements = super().create(vals_list)
         mouvements._quinc_verifie_emplacements()
-        if "done" in mouvements.mapped("state"):
+        # Le bon peut venir d'une valeur par défaut, et un mouvement de plus rouvre
+        # un bon validé : on le reconnaît à ses autres mouvements, déjà faits.
+        deja_valides = (mouvements.sudo().picking_id.move_ids - mouvements.sudo()).filtered(
+            lambda m: m.state == "done" and not m.scrapped)
+        if deja_valides or "done" in mouvements.mapped("state"):
             self._quinc_refuse_correction()
         if not reliquat:
             mouvements._quinc_verifie_liens_de_prix()

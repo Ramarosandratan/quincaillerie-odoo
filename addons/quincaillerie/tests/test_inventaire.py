@@ -265,6 +265,28 @@ class TestInventaire(QuincInventaireCommon):
                 with self.subTest(mode=mode, valeurs=valeurs):
                     self.assertNotEqual(quant.sudo().user_id, self.responsable1)
 
+    def test_comptage_par_defaut_porte_le_nom(self):
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for mode in (False, True):
+                for source in ("contexte", "ir.default"):
+                    for valeur in (4, 0):
+                        article = self._cree_article(
+                            f"Neuf {utilisateur.login} {mode} {source} {valeur}")
+                        Quant = self._comme(self.env["stock.quant"], utilisateur).with_context(
+                            inventory_mode=mode)
+                        if source == "contexte":
+                            Quant = Quant.with_context(default_inventory_quantity=valeur)
+                        else:
+                            self.env["ir.default"].set("stock.quant", "inventory_quantity",
+                                                       valeur, user_id=utilisateur.id)
+                        quant = Quant.create({
+                            "product_id": article.id, "location_id": self.mag1.lot_stock_id.id})
+                        with self.subTest(utilisateur=utilisateur.login, mode=mode,
+                                          source=source, valeur=valeur):
+                            self.assertEqual(quant.inventory_quantity, valeur)
+                            self.assertEqual(quant.sudo().user_id, utilisateur)
+                    self.env["ir.default"].search([("user_id", "=", utilisateur.id)]).unlink()
+
     def test_stock_deplace_sans_bon_reserve_au_proprietaire(self):
         """`move_quants`, appelable à distance, crée un mouvement d'inventaire."""
         rayon = self.env["stock.location"].create(

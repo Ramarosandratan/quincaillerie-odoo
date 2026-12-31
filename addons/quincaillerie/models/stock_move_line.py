@@ -68,9 +68,10 @@ class StockMoveLine(models.Model):
         if ecriture_directe(self):
             return cree_directement(self, vals_list)
         Mouvement = self.env["stock.move"]
-        # Avant, pour que ce refus précède les erreurs de la valorisation ; après,
-        # parce que le contexte peut fournir des valeurs par défaut.
-        for vals in vals_list:
+        # Avant, pour que ce refus précède les erreurs de la valorisation, en tenant
+        # compte du document fourni par une valeur par défaut ; et après.
+        documents = self.default_get(["move_id", "picking_id"])
+        for vals in ({**documents, **vals} for vals in vals_list):
             if (vals.get("state") == "done"
                     or Mouvement.browse(vals.get("move_id")).state == "done"
                     or self.env["stock.picking"].browse(

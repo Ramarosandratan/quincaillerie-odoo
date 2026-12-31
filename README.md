@@ -156,10 +156,11 @@ Limites :
   remplis par Odoo ; un appel technique (RPC) qui les écrit est refusé, avec le nom du champ. La
   liste des champs permis est dans `addons/quincaillerie/models/ecriture_directe.py` : un module
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
-  défaut du contexte ou de l'utilisateur sont filtrées de même ;
-- **réservés au propriétaire** : dupliquer une réception d'achat ou un transfert entre magasins,
-  « Annuler l'ajustement » dans l'historique des mouvements, et déplacer un stock sans bon
-  (« Relocaliser », méthode `move_quants` de `stock.quant`) ;
+  défaut du contexte ou de l'utilisateur sont filtrées de même. Hors propriétaire, on ne peut
+  pas enregistrer de valeur par défaut personnelle sur les documents de stock ;
+- **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un
+  transfert entre magasins, « Annuler l'ajustement » dans l'historique des mouvements, et
+  déplacer un stock sans bon (« Relocaliser », méthode `move_quants` de `stock.quant`) ;
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
   supprimée). Les autres font un « Retour », ou un comptage que le responsable valide ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
