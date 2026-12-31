@@ -161,6 +161,16 @@ class TestDemo(QuincCommon):
         self.assertTrue(sous_le_seuil["MAG1"] - sous_le_seuil["MAG2"])
         self.assertTrue(sous_le_seuil["MAG2"] - sous_le_seuil["MAG1"])
 
+    def test_commande_creee_dans_la_langue_du_proprietaire(self):
+        if not self.env["res.lang"].search_count([("code", "=", "fr_FR")]):
+            self.skipTest("Français non installé.")
+        commande = self.env["purchase.order"].search(
+            [("state", "=", "purchase"), ("company_id", "=", self.company.id),
+             ("picking_type_id", "=", self._magasin("MAG1").in_type_id.id)])
+        messages = " ".join(str(m) for m in commande.picking_ids.message_ids.mapped("body"))
+        self.assertIn(commande.name, messages)
+        self.assertNotIn("This transfer", messages)
+
     def test_commande_a_recevoir_au_magasin_1(self):
         commande = self.env["purchase.order"].search(
             [("state", "=", "purchase"),

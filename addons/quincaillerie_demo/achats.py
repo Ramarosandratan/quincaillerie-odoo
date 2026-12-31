@@ -19,13 +19,17 @@ FOURNISSEURS = {
 # Ciments, plâtre et colle : à la cimenterie, pas chez le marchand d'acier.
 CIMENTERIE = tuple(f"demo_gros_oeuvre_{n:02d}" for n in range(1, 6))
 
-# Trente articles courants avec un seuil minimum dans chaque magasin.
-ARTICLES_A_SEUIL = (
-    # En rupture au Magasin 2 (voir hooks.RUPTURES_MAG2).
+# Articles en rupture au Magasin 2, pour montrer la différence entre magasins.
+RUPTURES_MAG2 = (
     "demo_visserie_16", "demo_outillage_21", "demo_plomberie_23", "demo_electricite_20",
     "demo_peinture_02", "demo_gros_oeuvre_02", "demo_serrurerie_03", "demo_divers_08",
-    # Sous leur seuil au Magasin 1 seulement.
+)
+# Sous leur seuil au Magasin 1 seulement.
+BAS_AU_MAGASIN_1 = (
     "demo_visserie_07", "demo_electricite_04", "demo_gros_oeuvre_01", "demo_peinture_19",
+)
+# Trente articles courants avec un seuil minimum dans chaque magasin.
+ARTICLES_A_SEUIL = RUPTURES_MAG2 + BAS_AU_MAGASIN_1 + (
     # Au-dessus de leur seuil dans les deux magasins.
     "demo_visserie_02", "demo_visserie_05", "demo_visserie_13", "demo_visserie_14",
     "demo_visserie_17", "demo_outillage_12", "demo_outillage_24", "demo_plomberie_05",
@@ -33,7 +37,6 @@ ARTICLES_A_SEUIL = (
     "demo_electricite_15", "demo_electricite_22", "demo_peinture_17", "demo_gros_oeuvre_08",
     "demo_gros_oeuvre_17", "demo_serrurerie_02",
 )
-BAS_AU_MAGASIN_1 = ARTICLES_A_SEUIL[8:12]
 
 # Commande à recevoir au Magasin 1 : (article, quantité dans son unité d'achat).
 FOURNISSEUR_DE_LA_COMMANDE = "demo_fournisseur4"
@@ -49,7 +52,8 @@ def jeu_d_achats(env, articles):
     """`articles` : {identifiant externe: product.template} du catalogue de démonstration."""
     patron = env.ref("quincaillerie_demo.demo_user_proprietaire")
     _fournisseurs(env, articles)
-    env_patron = env(user=patron)
+    # La langue aussi : `env(user=...)` garderait celle de l'installation.
+    env_patron = env(user=patron, context={**env.context, "lang": patron.lang})
     magasins = {
         code: env_patron["stock.warehouse"].search(
             [("code", "=", code), ("company_id", "=", patron.company_id.id)])

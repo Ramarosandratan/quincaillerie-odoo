@@ -42,9 +42,6 @@ aucun prix d'achat.**
 2. « Expéditions à faire » : ce que l'autre magasin vous demande. Préparez-le.
 3. « À recommander » : les articles passés sous leur seuil. Prévenez le responsable.
 
-> Quand une de ces listes n'a rien à montrer, l'ordinateur peut afficher des **lignes
-> d'exemple** (des noms en « REF0001 », des personnes inconnues). Ce ne sont pas de vrais bons.
-
 ### Quand une livraison arrive
 
 1. « Réceptions à faire », touchez le bon (le nom du fournisseur est écrit dessus).
@@ -68,8 +65,12 @@ Regardez « Consulter le stock » : l'autre magasin en a-t-il ?
     validé : vous **ne pouvez pas** la valider avant.
   - Quand la marchandise arrive, ouvrez la réception, comptez et validez.
   - Une fois partie (en transit), la marchandise ne peut plus être annulée : il faut la recevoir
-    (ou que l'autre magasin la reprenne par « Retour »).
-  - Pour renoncer à une ligne pas encore partie, **annulez** le bon ; on ne supprime pas une ligne.
+    (ou que l'autre magasin la reprenne par « Retour » sur son expédition).
+  - **Si l'autre magasin en reprend**, votre réception continue d'afficher la quantité demandée
+    au départ. S'il a tout repris : ⚙ « Annuler ». S'il en reste une partie : recevez ce qui
+    arrive et répondez « Aucun reliquat ».
+  - Pour renoncer à ce qui n'est pas encore parti, **annulez** le bon : cela annule **toutes ses
+    lignes**, pas une seule, et la demande chez l'autre magasin. On ne supprime pas une ligne.
 - **Non** : prévenez le responsable. Seul le propriétaire commande au fournisseur.
 
 C'est la seule façon de faire passer de la marchandise d'un magasin à l'autre.
@@ -92,12 +93,23 @@ Le stock ne change pas avant.
 
 ### Scanner
 
-Menu « Scanner » (douchette Bluetooth ou USB, qui se comporte comme un clavier) :
+Avec une douchette Bluetooth ou USB, qui se comporte comme un clavier (il n'y a aucun champ à
+toucher avant de lire).
 
-- **une lecture compte une unité** ; pour un rouleau ou un sac, le bouton « + » remplit ce qui reste ;
-- la corbeille, dans les « Opérations détaillées », annule une lecture ;
-- un article qui n'est pas sur le bon est refusé ;
-- quelques messages restent en anglais (« Product not demanded » : article pas prévu).
+**Recevoir ou expédier :**
+
+1. « Stock du magasin », « Scanner », puis **« Réceptions »** ou **« Expéditions »**.
+2. Sur la carte du bon, touchez le **bouton au dessin de code-barres**.
+3. Lisez les articles. **Une lecture compte une unité** ; le bouton « + » d'une ligne remplit ce
+   qui reste (utile pour un rouleau ou un sac). Le crayon permet de taper la quantité.
+4. Pour terminer : **« ✓ »** en bas, puis **« Ok »**. S'il en manque, répondez à « Créer un
+   reliquat ? » comme ci-dessus.
+
+En cas d'erreur, la corbeille annule ce qui a été lu. Un article qui n'est pas sur le bon est
+refusé. Quelques messages restent en anglais (« Product not demanded » : article pas prévu).
+
+**Compter :** « Scanner », puis « Inventaire » ; lisez les articles ou tapez la quantité au
+crayon. Le stock ne change qu'après l'accord du responsable.
 
 ### En fin de mois
 
@@ -191,9 +203,6 @@ Vous voyez les deux magasins, les prix d'achat et les coûts.
 Le magasinier la reçoit. Le **coût moyen** de l'article se met à jour sur ce qui a été reçu
 seulement. Sur la fiche de l'article, champ « Coût ».
 
-Après un « Retour » au fournisseur, la quantité demandée de la réception d'origine **ne baisse
-pas** : vérifiez la facture du fournisseur sur les quantités réellement gardées.
-
 ### Seuils automatiques
 
 « Automatiser » sur un seuil : quand une livraison fait passer l'article sous le minimum (à la
@@ -205,7 +214,7 @@ n'est envoyé sans votre confirmation. Les autres ne peuvent plus modifier ce se
 | Geste | Ce que font les autres |
 |---|---|
 | Créer et confirmer les commandes fournisseurs | ils vous préviennent |
-| Changer les prix de vente, voir et changer les coûts | — |
+| Voir et changer les coûts, décider des prix de vente | ils vous proposent un prix |
 | Corriger un document validé | « Retour », ou comptage validé par le responsable |
 | « Annuler l'ajustement » d'un inventaire | refaire un comptage |
 | Dupliquer une réception d'achat, une livraison de vente ou un transfert | saisir un nouveau document |
@@ -244,6 +253,9 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 - si la clôture de la caisse est refusée à cause de la fiche d'un client, prévenez le responsable.
 
 ## Ce qui n'est pas encore garanti
+
+Décider des prix de vente revient au propriétaire ; techniquement, le compte d'un responsable
+peut encore en modifier un aujourd'hui : cela va être fermé.
 
 Aucune douchette réelle, aucun téléphone réel et aucune imprimante n'ont été essayés. La lecture
 avec l'appareil photo demande HTTPS et n'a pas été essayée. Voir [l'essai](essai-stock.md).

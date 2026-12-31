@@ -502,6 +502,18 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
 
 @tagged("post_install", "-at_install")
 class TestMenusStock(QuincAchatsCommon):
+    def test_listes_vides_sans_lignes_d_exemple(self):
+        """Une liste vide ne montre pas les bons inventés d'Odoo, à l'écran comme au
+        téléphone (cartes)."""
+        for xmlid in ("action_quinc_receptions", "action_quinc_expeditions"):
+            action = self.env.ref(f"quincaillerie.{xmlid}")
+            vues = {mode: vue for vue, mode in action.views}
+            for mode in ("list", "kanban"):
+                with self.subTest(action=xmlid, mode=mode):
+                    arch = self._comme(self.env["stock.picking"], self.magasinier1).get_view(
+                        vues[mode], mode)["arch"]
+                    self.assertEqual(etree.fromstring(arch).get("sample"), "0")
+
     def _menus(self, utilisateur):
         visibles = self._comme(self.env["ir.ui.menu"], utilisateur)._visible_menu_ids()
         return {

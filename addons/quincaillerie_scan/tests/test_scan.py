@@ -394,6 +394,13 @@ class TestScan(QuincInventaireCommon):
                     arch = self.env["stock.picking"].with_user(utilisateur).get_view(
                         view_type=vue)["arch"]
                     self.assertEqual('name="action_barcode_scan"' in arch, visible)
+        # Les cartes propres aux listes « à faire » gardent le bouton de scan.
+        for xmlid in ("action_quinc_receptions", "action_quinc_expeditions"):
+            vues = {mode: ident for ident, mode in
+                    self.env.ref(f"quincaillerie.{xmlid}").views}
+            arch = self.env["stock.picking"].with_user(self.magasinier1).get_view(
+                vues["kanban"], "kanban")["arch"]
+            self.assertIn('name="action_barcode_scan"', arch, xmlid)
 
     def test_options_de_scan_reservees_a_l_administrateur(self):
         """`group_key_for_todo_records` est du code Python exécuté avec les droits de

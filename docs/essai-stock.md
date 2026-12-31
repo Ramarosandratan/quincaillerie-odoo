@@ -8,10 +8,13 @@ Essai du 31/12/2026, Odoo Community 18.0, base de démonstration `quinc` recré�
 - Navigateur Chromium piloté automatiquement sur le poste, fenêtre de **375 × 812 px**, à
   l'adresse <http://localhost:8069>. **Aucun téléphone réel, aucune douchette, aucune imprimante.**
   Le tactile n'était pas émulé, sauf pour l'appui long de la planche de codes.
-- Les clics, la saisie et les menus sont ceux de l'écran. Deux raccourcis : après la première
+- Les clics, la saisie et les menus sont ceux de l'écran, avec deux raccourcis. Après la première
   connexion, les changements de compte se sont faits par l'interface technique de connexion (le
-  formulaire ne répondait plus sous l'automate) ; et plusieurs écrans ont été ouverts par leur
-  adresse au lieu du menu.
+  formulaire ne répondait plus sous l'automate).
+- Ouverts **par leur adresse** et non par le menu : « Réceptions à faire » (point de départ après
+  un changement de compte, les autres écrans étant ensuite ouverts par le menu), la réception
+  `MAG1/IN/00001` pour le contrôle des prix du magasinier, et, pour `vendeur1`, les écrans
+  « Réassort » et inventaire.
 - L'essai a été joué une fois, par un automate qui lit le texte des pages : il ne dit pas si un
   magasinier s'y retrouve. La base a été recréée après l'essai.
 
@@ -32,16 +35,17 @@ Essai du 31/12/2026, Odoo Community 18.0, base de démonstration `quinc` recré�
 | 6 | `responsable1` | « Produits » en liste, famille « Serrurerie », appui long, « Tous » (17), ⚙ « Planche de codes » | **Le téléchargement a échoué sur ce poste** (voir défaut 1). Le même PDF, demandé directement au serveur avec le compte `responsable1`, est correct : 1 page, 17 articles, 17 codes, prix sans décimales |
 | 7 | `vendeur1` | Chercher comment corriger un stock | Le menu « Stock du magasin » ne contient que « Consulter le stock », en lecture. L'adresse de l'inventaire renvoie à la messagerie. Par appel technique, modifier ou appliquer un comptage est refusé : « Vous n'êtes pas autorisé à modifier les enregistrements 'Quants' » |
 
-## Défauts constatés (non corrigés)
+## Défauts constatés
 
 1. **Planche de codes : « Oups ! Un problème est survenu » au téléchargement, sur ce poste.** Le
-   serveur répond 200 et journalise le PDF généré ; le navigateur reçoit une réponse 204. Le
-   gestionnaire de téléchargements **Internet Download Manager** (`IDMan`) tourne sur le poste et
-   intercepte les PDF : c'est la cause probable, **non prouvée** (il n'a pas été arrêté). À
-   refaire avec IDM désactivé, avant de montrer la démonstration depuis ce poste.
-2. **Listes vides remplies de données d'exemple d'Odoo.** `magasinier2`, sans réception à faire,
-   voit dans « Réceptions à faire » des bons `REF0001` à `REF0010` avec des noms de personnes
-   inventés, sous « Pas encore de reçu ! ». Un débutant les prendrait pour de vrais bons.
+   serveur répond 200 et journalise le PDF généré ; le navigateur reçoit une réponse 204. Un
+   gestionnaire de téléchargements installé sur le poste intercepte les PDF : c'est la cause
+   probable, **non prouvée** (il n'a pas été arrêté). À refaire avec lui désactivé, avant de
+   montrer la démonstration depuis ce poste.
+2. **Listes vides remplies de données d'exemple d'Odoo** : `magasinier2`, sans réception à faire,
+   voyait dans « Réceptions à faire » des bons `REF0001` à `REF0010` avec des noms de personnes
+   inventés. **Corrigé après l'essai** dans « Réceptions à faire » et « Expéditions à faire »
+   (revu à 375 px et à 1280 px : la liste vide ne montre plus que le message).
 3. **Inventaire illisible à 375 px** : les noms d'articles sont tronqués (« Cadenas la… » deux
    fois), la case « Compté » est hors écran et, une fois atteinte, on ne voit plus le nom. Toucher
    ailleurs ouvre la saisie d'une autre ligne avec « 0,00 » présélectionné : risque d'un comptage
@@ -53,10 +57,18 @@ Essai du 31/12/2026, Odoo Community 18.0, base de démonstration `quinc` recré�
 6. **Après « Appliquer »** sous le filtre « Écarts à valider » : « Votre stock est actuellement
    vide ».
 7. **Anglais résiduel** : « Partners/Vendors » (emplacement des fournisseurs), « This transfer has
-   been created from: P00001 » dans l'historique du bon.
+   been created from: P00001 » dans l'historique du bon (ce second message est **corrigé après
+   l'essai** dans la démonstration : il est maintenant en français).
 8. **Le menu ⚙ propose des gestes ensuite refusés** ou réservés : « Dupliquer » sur une réception
    (magasinier), « Archiver » et « Supprimer » sur les articles (responsable). Les refus
    eux-mêmes n'ont pas été rejoués ici.
+
+## Scan d'une réception (rejoué après l'essai)
+
+`magasinier1`, lecture simulée au clavier : « Scanner », « Réceptions », bouton code-barres de la
+carte `MAG1/IN/00001`, lecture de `2000000000299` (1 / 10, bouton « + 9 »), « ✓ », « Ok »
+(« Le transfert sera validé. Continuer ? »), « Créer un reliquat » : retour à la liste, avec
+`MAG1/IN/00002`.
 
 ## Gênes
 
@@ -73,8 +85,8 @@ Essai du 31/12/2026, Odoo Community 18.0, base de démonstration `quinc` recré�
 
 ## Non essayé
 
-- Le scan (douchette, appareil photo, écrans « Scanner ») : pas rejoué dans cet essai. Ce qui en
-  est dit dans le mode d'emploi vient des essais du module de scan.
+- L'appareil photo, et le scan des expéditions et de l'inventaire (voir ci-dessous pour les
+  réceptions).
 - Une vente qui déclenche un seuil automatique, la fenêtre de conflit d'inventaire, les retours,
   l'annulation d'un transfert, la création ou la modification d'un seuil, la génération d'un
   code-barres, la confirmation d'un brouillon de commande.
