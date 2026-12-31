@@ -48,4 +48,26 @@
         <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
         <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_proprietaire')])]"/>
     </record>
+    <record id="demo_user_magasinier1" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Magasinier 1 (démonstration)</field>
+        <field name="login">magasinier1</field>
+        <field name="password">magasinier1</field>
+        <field name="email">magasinier1@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_magasinier')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG1'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
+    <record id="demo_user_magasinier2" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Magasinier 2 (démonstration)</field>
+        <field name="login">magasinier2</field>
+        <field name="password">magasinier2</field>
+        <field name="email">magasinier2@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_magasinier')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG2'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
 </odoo>

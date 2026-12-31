@@ -73,3 +73,39 @@ livraison sont réservés au magasinier, au responsable du magasin et au propri�
 C'est important, car vendre un article puis corriger le comptage permet de cacher une perte.
 
 Réponse : 
+
+## 16. Qui commande aux fournisseurs aujourd'hui ?
+
+Dans l'application, seul le propriétaire crée et confirme les commandes. Est-ce bien lui qui commande, ou un responsable le fait-il aussi ?
+
+Réponse : 
+
+## 17. Les magasins s'échangent-ils déjà de la marchandise, et qui le décide ?
+
+Dans l'application, un magasinier demande à l'autre magasin ; l'autre expédie.
+
+Réponse : 
+
+## 18. À quelle fréquence compte-t-on le stock ?
+
+Tout d'un coup, ou une famille à la fois ? Qui valide les écarts ?
+
+Réponse : 
+
+## 19. Les magasiniers peuvent-ils voir le stock théorique pendant un comptage ?
+
+Aujourd'hui ils le voient, à côté de la case « Compté ». Compter à l'aveugle évite de recopier le chiffre.
+
+Réponse : 
+
+## 20. Quelle imprimante pour les étiquettes ?
+
+L'application produit une planche A4 de codes-barres. Faut-il plutôt des étiquettes autocollantes (imprimante à étiquettes) ?
+
+Réponse : 
+
+## 21. Un vendeur doit-il pouvoir encaisser le devis préparé par un autre vendeur ?
+
+Aujourd'hui la caisse le refuse.
+
+Réponse : 

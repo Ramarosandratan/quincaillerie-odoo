@@ -95,7 +95,9 @@ GitHub Actions lance la même commande à chaque envoi et à chaque demande de f
 > se connecter. Avant de montrer la démonstration sur un serveur accessible depuis Internet,
 > changer les mots de passe de tous ses comptes (à prévoir dans le plan du serveur d'essai).
 
-Sur le poste d'essai, pile démarrée :
+Sur le poste d'essai, pile démarrée, sur une base **neuve** (les fournisseurs, les seuils et la
+commande à recevoir ne sont créés qu'à l'installation : une démonstration plus ancienne est à
+[recréer](docs/essai-mobile.md#repartir-dune-base-neuve)) :
 
 ```bash
 docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_demo --stop-after-init --load-language=fr_FR
@@ -111,10 +113,15 @@ ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
 | `vendeur1` | Vendeur | Magasin 1 |
 | `vendeur2` | Vendeur | Magasin 2 |
 | `responsable1` | Responsable de magasin | Magasin 1 |
+| `magasinier1` | Magasinier | Magasin 1 |
+| `magasinier2` | Magasinier | Magasin 2 |
 | `patron` | Propriétaire | tous |
 
 Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
-dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs.
+dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs. Chaque article
+a un fournisseur et un prix d'achat ; trente articles ont un seuil minimum dans chaque magasin
+(quatre sont sous leur seuil au Magasin 1, huit au Magasin 2) ; une commande fournisseur
+confirmée attend d'être reçue au Magasin 1.
 
 **Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
 les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
@@ -122,8 +129,10 @@ des tarifs du marché.
 
 À la caisse, les articles se parcourent par famille (8 catégories de caisse).
 
-Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
-[l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
+Le stock et les achats sont expliqués, rôle par rôle, dans
+[le mode d'emploi](docs/guide-stock-achats.md) ; ce qui a été essayé est dans
+[l'essai du stock](docs/essai-stock.md). Pour présenter la caisse, ou ouvrir Odoo sur un
+téléphone, voir [l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
 [questions pour le propriétaire](docs/questions-proprietaire.md).
 
 ## Scanner dans le stock
@@ -271,6 +280,8 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | `scripts/` | copie des modules de l'OCA aux versions retenues |
 | `docker/` | image, services Compose et configuration d'Odoo |
 | `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
+| `docs/guide-stock-achats.md` | mode d'emploi du stock et des achats, par rôle |
+| `docs/essai-stock.md` | résultats de l'essai du stock et des achats |
 | `docs/questions-proprietaire.md` | questions à poser au propriétaire |
 | `docs/superpowers/specs/` | document de conception |
 | `docs/superpowers/plans/` | plans de réalisation, par étape |

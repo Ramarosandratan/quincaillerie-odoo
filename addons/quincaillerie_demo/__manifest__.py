@@ -8,7 +8,8 @@ NE JAMAIS INSTALLER EN PRODUCTION.
 
 Ce module crée des utilisateurs dont le mot de passe est identique au login
 (dépôt public), des clients et fournisseurs fictifs, un catalogue aux prix
-fictifs et un stock de démonstration.
+fictifs, un stock de démonstration, des prix d'achat, des seuils minimum et une
+commande fournisseur à recevoir.
 """,
     "license": "LGPL-3",
     "depends": ["quincaillerie"],

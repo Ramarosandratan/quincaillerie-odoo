@@ -1,4 +1,5 @@
-"""Nom de la société, codes-barres et stock de démonstration, posés à l'installation."""
+"""Nom de la société, codes-barres, stock et achats de démonstration, posés à l'installation."""
+from .achats import jeu_d_achats
 
 # Articles en rupture au Magasin 2, pour montrer la différence entre magasins.
 RUPTURES_MAG2 = (
@@ -16,6 +17,8 @@ def post_init_hook(env):
         article.action_quinc_generate_barcode()
     _stock_initial(env, articles)
     _langue_des_comptes(env)
+    # En dernier : la commande est créée dans la langue du propriétaire.
+    jeu_d_achats(env, articles)
 
 
 def _nom_de_la_societe(env):
