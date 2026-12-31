@@ -10,7 +10,7 @@ méthodes ci-dessous l'annoncent dans le contexte, et stock.picking et stock.mov
 l'appliquent (voir `_quinc_livraisons_du_devis`). Un appel direct sur la
 livraison reste refusé.
 """
-from odoo import api, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
 from .ecriture_directe import Marque
@@ -28,8 +28,18 @@ def _verifie_devis_accessibles(enregistrements, devis):
         devis.with_env(env).check_access("write")
 
 
+def _magasins_proposes(modele):
+    """Domaine des magasins où l'utilisateur peut faire un devis : un confort d'écran, le
+    contrôle est dans `_check_quinc_magasin`."""
+    utilisateur = modele.env.user
+    return ([("id", "in", utilisateur.quinc_warehouse_ids.ids)]
+            if utilisateur._quinc_est_cloisonne() else [])
+
+
 class SaleOrder(models.Model):
     _inherit = "sale.order"
+
+    warehouse_id = fields.Many2one(domain=_magasins_proposes)
 
     def _compute_warehouse_id(self):
         """Odoo prend le magasin du vendeur du devis, qui est souvent celui du client :
@@ -56,8 +66,14 @@ class SaleOrder(models.Model):
 
     @api.constrains("procurement_group_id")
     def _check_quinc_groupe(self):
-        # Le groupe relie une commande à ses livraisons : jamais à celles d'une autre.
-        _verifie_devis_accessibles(self, self.sudo().procurement_group_id.sale_id)
+        # Le groupe relie une commande à ses livraisons : jamais à celles d'une autre, ni
+        # à un transfert. Voir aussi procurement_group.py.
+        if self.env.su or not self.env.user._quinc_est_cloisonne():
+            return
+        if any(devis.procurement_group_id.sale_id != devis
+               for devis in self.sudo() if devis.procurement_group_id):
+            raise AccessError(self.env._(
+                "Ce groupe de livraison n'est pas celui de cette commande."))
 
     def _quinc_est_engage(self):
         """Vrai si la commande est confirmée, ou si sa marchandise est déjà réservée ou
@@ -92,15 +108,33 @@ class SaleOrderLine(models.Model):
 
     @api.constrains("order_id", "route_id")
     def _check_quinc_magasin(self):
-        lignes = self.sudo()
-        _verifie_devis_accessibles(self, lignes.order_id)
-        utilisateur = self.env.user
-        if self.env.su or not utilisateur._quinc_est_cloisonne():
-            return
-        # Une route choisie sur la ligne l'emporte sur le magasin du devis.
-        if lignes.filtered("route_id").warehouse_id - utilisateur.quinc_warehouse_ids:
+        _verifie_devis_accessibles(self, self.sudo().order_id)
+        if self._quinc_parties_d_ailleurs():
             raise AccessError(self.env._(
                 "Cette route ferait partir la marchandise de l'autre magasin."))
+
+    def _quinc_parties_d_ailleurs(self):
+        """Les lignes dont la route fait partir la marchandise d'un magasin qui n'est pas à
+        l'utilisateur : une route choisie sur la ligne l'emporte sur le magasin du devis."""
+        utilisateur = self.env.user
+        if self.env.su or not utilisateur._quinc_est_cloisonne():
+            return self.browse()
+        return self.sudo().filtered(
+            lambda ligne: ligne.route_id
+            and ligne.warehouse_id - utilisateur.quinc_warehouse_ids).with_env(self.env)
+
+    def _action_launch_stock_rule(self, previous_product_uom_qty=False):
+        # Une route posée par le propriétaire. Odoo refuserait aussi, mais sans dire
+        # pourquoi : l'utilisateur ne peut pas créer de livraison dans l'autre magasin.
+        ailleurs = self.filtered(
+            lambda ligne: ligne.state == "sale")._quinc_parties_d_ailleurs()
+        if ailleurs:
+            raise AccessError(self.env._(
+                "La route choisie pour « %s » fait partir la marchandise de l'autre magasin : "
+                "seul le propriétaire peut confirmer ou modifier cette vente.",
+                ", ".join(ailleurs.product_id.mapped("display_name"))))
+        return super()._action_launch_stock_rule(
+            previous_product_uom_qty=previous_product_uom_qty)
 
     def write(self, values):
         return super(SaleOrderLine, self.with_context(

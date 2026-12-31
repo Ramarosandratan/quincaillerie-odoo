@@ -1,7 +1,10 @@
 """Devis et commandes : chaque magasin ne voit et ne modifie que les siens."""
+from importlib.util import module_from_spec, spec_from_file_location
+
 from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import Form, tagged
+from odoo.tools.misc import file_path
 from odoo.tools.safe_eval import safe_eval
 
 from .test_security import QuincSecurityCommon
@@ -271,13 +274,157 @@ class TestVentesMagasin(QuincSecurityCommon):
         self.assertEqual(len(self.devis1.order_line), 1)
         self.assertEqual(len(self.devis2.order_line), 1)
 
+    def test_ecritures_du_magasinier_refusees(self):
+        """Odoo lui laisse écrire les devis et leurs lignes, sans en créer."""
+        ligne, lignes = self.devis1.order_line, (self.devis1 | self.devis2).order_line
+        for geste, enregistrements, valeurs in (
+                ("magasin", self.devis1, {"warehouse_id": self.mag2.id}),
+                ("magasin vidé", self.devis1, {"warehouse_id": False}),
+                ("devis d'à côté", self.devis2, {"client_order_ref": "x"}),
+                ("lot de devis", self.devis1 | self.devis2, {"warehouse_id": self.mag1.id}),
+                ("ligne déplacée", ligne, {"order_id": self.devis2.id}),
+                ("ligne d'à côté", self.devis2.order_line, {"order_id": self.devis1.id}),
+                ("lot de lignes", lignes, {"name": "x"}),
+                ("route", ligne, {"route_id": self.mag2.delivery_route_id.id})):
+            with self.subTest(geste=geste), self.assertRaises(AccessError):
+                self._comme(enregistrements, self.magasinier1).write(valeurs)
+        self.env.invalidate_all()
+        self.assertEqual(
+            (self.devis1.warehouse_id, self.devis2.warehouse_id), (self.mag1, self.mag2))
+        self.assertEqual((ligne.order_id, ligne.route_id.ids), (self.devis1, []))
+        self._comme(ligne, self.magasinier1).write(
+            {"route_id": self.mag1.delivery_route_id.id})
+
+    def test_choix_du_magasin_sur_le_devis(self):
+        """L'écran ne propose que les magasins de l'utilisateur."""
+        for utilisateur, magasins in (
+                (self.vendeur1, self.mag1), (self.vendeur2, self.mag2),
+                (self.responsable12, self.mag1 | self.mag2),
+                (self.patron, self.mag1 | self.mag2)):
+            with self.subTest(utilisateur=utilisateur.login):
+                champ = self._comme(self.env["sale.order"], utilisateur).get_views(
+                    [(False, "form")])["models"]["sale.order"]["fields"]["warehouse_id"]
+                proposes = self._comme(self.env["stock.warehouse"], utilisateur).search(
+                    safe_eval(champ["domain"], {"company_id": self.company.id}))
+                self.assertEqual(proposes & (self.mag1 | self.mag2), magasins)
+
+    # --- Le groupe qui relie une commande à ses livraisons ---
+
     def test_groupe_de_livraison_d_un_autre_devis_refuse(self):
         """Il mêlerait les livraisons de ce devis à celles de l'autre magasin."""
         self._comme(self.devis2, self.vendeur2).action_confirm()
-        groupe = self.devis2.procurement_group_id
-        self.assertTrue(groupe)
-        with self.assertRaises(AccessError):
-            self._comme(self.devis1, self.vendeur1).write({"procurement_group_id": groupe.id})
+        transfert = self.env["procurement.group"].create({"name": "Transfert"})
+        self.assertTrue(self.devis2.procurement_group_id)
+        for utilisateur in self.restreints1:
+            for groupe in self.devis2.procurement_group_id | transfert:
+                with self.subTest(utilisateur=utilisateur.login, groupe=groupe.name), \
+                        self.assertRaises(AccessError):
+                    self._comme(self.devis1, utilisateur).write(
+                        {"procurement_group_id": groupe.id})
+
+    def test_groupe_de_livraison_detourne(self):
+        """Le même détournement, par l'autre bout : le groupe change de commande."""
+        self._comme(self.devis1, self.vendeur1).action_confirm()
+        self._comme(self.devis2, self.vendeur2).action_confirm()
+        sien, autre = self.devis1.procurement_group_id, self.devis2.procurement_group_id
+        vers1, vers2 = {"sale_id": self.devis1.id}, {"sale_id": self.devis2.id}
+        sans_commande = self.env["procurement.group"].create({"name": "Transfert"})
+        ligne_achat = self.env["purchase.order"].create({
+            "partner_id": self.client.id, "order_line": [Command.create(
+                {"product_id": self.article.id})]}).order_line
+        for utilisateur in self.restreints1:
+            Groupe = self._comme(self.env["procurement.group"], utilisateur)
+            siens, autres = self._comme(sien, utilisateur), self._comme(autre, utilisateur)
+            gestes = {
+                "pris": lambda: autres.write(vers1),
+                "vidé": lambda: autres.write({"sale_id": False}),
+                "donné": lambda: siens.write(vers2),
+                "le sien vidé": lambda: siens.write({"sale_id": False}),
+                "lot": lambda: (siens | autres).write(vers1),
+                "lot, autre champ": lambda: (siens | autres).write({"move_type": "one"}),
+                "client": lambda: autres.write({"partner_id": self.client.id}),
+                "envoi": lambda: autres.write({"move_type": "one"}),
+                "nom": lambda: siens.write({"name": self.devis2.name}),
+                "sans commande": lambda: self._comme(sans_commande, utilisateur).write(vers1),
+                "transfert": lambda: self._comme(sans_commande, utilisateur).write(
+                    {"move_type": "one"}),
+                "création": lambda: Groupe.create({"name": "x", **vers2}),
+                "lot créé": lambda: Groupe.create([{**vers1}, {**vers2}]),
+                "copie": lambda: autres.copy(),
+                "copie vers l'autre": lambda: siens.copy(vers2),
+                "mouvements": lambda: siens.write({"stock_move_ids": [
+                    Command.link(self.devis2.picking_ids.move_ids.id)]}),
+                "mouvements à la création": lambda: Groupe.create({"stock_move_ids": [
+                    Command.link(self.devis2.picking_ids.move_ids.id)]}),
+                "achats": lambda: Groupe.create({"purchase_line_ids": [
+                    Command.link(ligne_achat.id)]}),
+                "livraison": lambda: self._comme(
+                    self.devis1.picking_ids, utilisateur).write(vers2),
+                "livraison vidée": lambda: self._comme(
+                    self.devis1.picking_ids, utilisateur).write({"sale_id": False}),
+                "groupe de la livraison": lambda: self._comme(
+                    self.devis1.picking_ids, utilisateur).write({"group_id": autre.id}),
+                "groupe du mouvement": lambda: self._comme(
+                    self.devis1.picking_ids.move_ids, utilisateur).write(
+                        {"group_id": autre.id}),
+            }
+            for geste, action in gestes.items():
+                with self.subTest(utilisateur=utilisateur.login, geste=geste), \
+                        self.assertRaises(AccessError):
+                    action()
+                self.env.invalidate_all()
+                self.assertEqual(
+                    (sien.sale_id, autre.sale_id, sans_commande.sale_id.ids),
+                    (self.devis1, self.devis2, []))
+            # Par le contexte, le lien est ignoré, même quand Odoo crée pour l'utilisateur.
+            for Modele in (Groupe, Groupe.sudo()):
+                with self.subTest(utilisateur=utilisateur.login, su=Modele.env.su):
+                    self.assertFalse(Modele.with_context(
+                        default_sale_id=self.devis2.id).create({}).sudo().sale_id)
+            # Ce qu'Odoo écrit avec les droits de l'utilisateur.
+            siens.write({"move_type": "one", "partner_id": self.client.id})
+            self.assertEqual(Groupe.create({"name": "x", **vers1}).sale_id, self.devis1)
+
+    def test_groupe_d_un_devis_reconfirme(self):
+        """Odoo réécrit l'adresse et l'envoi du groupe quand un devis annulé repart."""
+        adresse = self.env["res.partner"].create(
+            {"name": "Chantier", "parent_id": self.client.id, "type": "delivery"})
+        for utilisateur in self.restreints1:
+            devis = self._comme(self._cree_devis(self.vendeur1), utilisateur)
+            with self.subTest(utilisateur=utilisateur.login):
+                devis.action_confirm()
+                groupe = devis.sudo().procurement_group_id
+                self.assertEqual(groupe.sale_id, devis.sudo())
+                devis.with_context(disable_cancel_warning=True).action_cancel()
+                devis.action_draft()
+                devis.write({"partner_shipping_id": adresse.id, "picking_policy": "one"})
+                devis.action_confirm()
+                self.assertEqual(devis.sudo().procurement_group_id, groupe)
+                self.assertEqual((groupe.partner_id, groupe.move_type), (adresse, "one"))
+                devis.order_line.write({"product_uom_qty": 6})
+                ouverte = devis.sudo().picking_ids.filtered(lambda t: t.state != "cancel")
+                self.assertEqual(sum(ouverte.move_ids.mapped("product_uom_qty")), 6)
+
+    def test_groupe_de_livraison_par_la_caisse(self):
+        """Une vente à livrer plus tard s'ajouterait à la livraison de l'autre magasin."""
+        self._comme(self.devis2, self.vendeur2).action_confirm()
+        session = self._ouvre_caisse(self.vendeur1)
+        valeurs = {
+            "session_id": session.id, "company_id": self.company.id,
+            "amount_tax": 0, "amount_total": 0, "amount_paid": 0, "amount_return": 0}
+        lien = {"procurement_group_id": self.devis2.procurement_group_id.id}
+        for utilisateur in self.vendeurs1:
+            Commande = self._comme(self.env["pos.order"], utilisateur)
+            with self.subTest(utilisateur=utilisateur.login):
+                with self.assertRaises(AccessError):
+                    Commande.create({**valeurs, **lien})
+                with self.assertRaises(AccessError):
+                    Commande.with_context(
+                        default_procurement_group_id=lien["procurement_group_id"]
+                    ).create(valeurs)
+                commande = Commande.create(valeurs)
+                with self.assertRaises(AccessError):
+                    commande.write(lien)
 
     def test_route_de_l_autre_magasin_refusee(self):
         """Une route sur la ligne ferait partir la marchandise de l'autre magasin."""
@@ -301,6 +448,18 @@ class TestVentesMagasin(QuincSecurityCommon):
                 {"route_id": self.mag1.delivery_route_id.id})
         self._comme(self.devis1.order_line, self.patron).write({"route_id": route.id})
         self.assertEqual(self.devis1.order_line.warehouse_id, self.mag2)
+        for utilisateur in self.restreints1:
+            with self.subTest(utilisateur=utilisateur.login, geste="confirmation"):
+                with self.assertRaises(AccessError) as refus:
+                    self._comme(self.devis1, utilisateur).action_confirm()
+                self.assertRegex(str(refus.exception), "Vis test.*propriétaire")
+        self._comme(self.devis1, self.patron).action_confirm()
+        self.assertEqual(
+            self.devis1.picking_ids.picking_type_id.warehouse_id, self.mag2)
+        # Toute quantité ajoutée partirait aussi de l'autre magasin.
+        with self.assertRaises(AccessError) as refus:
+            self._comme(self.devis1.order_line, self.vendeur1).write({"product_uom_qty": 6})
+        self.assertRegex(str(refus.exception), "Vis test.*propriétaire")
 
     def test_proprietaire_et_responsable_des_deux_magasins(self):
         for utilisateur in self.patron | self.responsable12:
@@ -341,6 +500,32 @@ class TestVentesMagasin(QuincSecurityCommon):
         self._comme(self.devis1, responsable).action_confirm()
         ouverte = self.devis1.picking_ids.filtered(lambda t: t.state != "cancel")
         self.assertEqual(ouverte.picking_type_id.warehouse_id, self.mag2)
+
+    def test_mise_a_jour_rattache_les_devis(self):
+        chemin = file_path("quincaillerie/migrations/18.0.1.4.0/post-migration.py")
+        spec = spec_from_file_location("quinc_post_migration", chemin)
+        script = module_from_spec(spec)
+        spec.loader.exec_module(script)
+        vendeur0 = self.vendeur0
+        self.assertFalse(vendeur0.quinc_warehouse_ids)
+        sans_magasin, deplace, confirme = (
+            self._cree_devis(self.patron, warehouse_id=self.mag1.id, user_id=vendeur.id)
+            for vendeur in (vendeur0, self.vendeur2, self.vendeur2))
+        # Dans l'un des siens, mais pas celui par défaut.
+        second = self._cree_devis(
+            self.responsable12, warehouse_id=self.mag2.id, user_id=self.responsable12.id)
+        self.assertEqual(self.responsable12.quinc_magasin_defaut_id, self.mag1)
+        self._comme(confirme, self.patron).action_confirm()
+        with self.assertLogs(script._logger, "INFO") as journal:
+            script._rattache_les_devis(self.env)
+        self.assertEqual(
+            (sans_magasin.warehouse_id, second.warehouse_id, confirme.warehouse_id,
+             deplace.warehouse_id), (self.mag1, self.mag2, self.mag1, self.mag2))
+        niveaux = {
+            devis: [r.levelname for r in journal.records if devis.name in r.getMessage()]
+            for devis in (sans_magasin, second, confirme, deplace)}
+        self.assertEqual(niveaux, {
+            sans_magasin: [], second: [], confirme: ["WARNING"], deplace: ["INFO"]})
 
     # --- La caisse ---
 

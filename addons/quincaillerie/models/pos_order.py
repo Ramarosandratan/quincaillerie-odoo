@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 from .ecriture_directe import sans_defauts
 from .product import GROUPE_PROPRIETAIRE
@@ -10,6 +11,16 @@ class PosOrder(models.Model):
 
     margin = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
     margin_percent = fields.Float(groups=GROUPE_PROPRIETAIRE)
+
+    @api.constrains("procurement_group_id")
+    def _check_quinc_groupe(self):
+        # Une vente à livrer plus tard rejoindrait la livraison d'une autre commande.
+        if self.env.su or not self.env.user._quinc_est_cloisonne():
+            return
+        if any(vente.procurement_group_id.pos_order_id != vente
+               for vente in self.sudo() if vente.procurement_group_id):
+            raise AccessError(self.env._(
+                "Ce groupe de livraison n'est pas celui de cette vente."))
 
     def _create_order_picking(self):
         # Le vendeur n'écrit pas dans le stock : c'est le système qui sort la

@@ -70,6 +70,8 @@ CHAMPS_SAISIS = {
         # Calculés : la liste d'Odoo les renvoie, ils ne sont pas enregistrés.
         "qty_on_hand", "qty_forecast",
     },
+    # Aucun écran : Odoo les écrit avec les droits de qui confirme une commande.
+    "procurement.group": {"partner_id", "move_type"},
 }
 
 # Ceux qui ne se choisissent qu'à la création : le document auquel on se rattache
@@ -80,6 +82,7 @@ CHAMPS_A_LA_CREATION = {
     "stock.move.line": {"move_id", "picking_id", "product_id", "company_id"},
     "stock.scrap": {"company_id"},
     "stock.warehouse.orderpoint": {"name", "company_id"},
+    "procurement.group": {"name", "sale_id"},
 }
 
 # Ceux qui ne changent plus une fois le document confirmé.
@@ -94,6 +97,8 @@ CHAMPS_SANS_DEFAUT = {
     "stock.move": {"product_uom_qty", "quantity", "picked"},
     "stock.move.line": {"quantity", "picked"},
     "stock.scrap": {"scrap_qty"},
+    # Il rattacherait à une commande les transferts qu'Odoo crée ensuite.
+    "procurement.group": {"sale_id"},
 }
 
 DOCUMENTS = ("picking_id", "move_id")

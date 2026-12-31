@@ -216,7 +216,8 @@ Limites :
   part de là. Se tromper de magasin s'annule (« Annuler », puis « Mettre en devis ») tant que
   rien n'est livré ;
 - **une route choisie sur une ligne de devis** qui ferait partir la marchandise de l'autre magasin
-  est refusée hors propriétaire ;
+  est refusée hors propriétaire. Si le propriétaire en pose une, lui seul peut confirmer le devis :
+  les autres reçoivent un message qui le dit ;
 - un vendeur peut, par un appel technique (RPC) construit à travers **un devis de son magasin**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
