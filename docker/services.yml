@@ -71,14 +71,17 @@ services:
       - |
         set -e
         dropdb --if-exists --force -h db -U odoo quinc_test
-        /entrypoint.sh odoo -d quinc_test -i quincaillerie --test-tags /quincaillerie \
+        /entrypoint.sh odoo -d quinc_test -i quincaillerie,quincaillerie_demo \
+          --test-tags /quincaillerie,/quincaillerie_demo \
           --stop-after-init --load-language=fr_FR --without-demo=all
-        # Odoo sort avec le code 0 même si le module est introuvable : on le vérifie.
-        state=$$(psql -h db -U odoo -d quinc_test -tAc "SELECT state FROM ir_module_module WHERE name = 'quincaillerie'")
-        if [ "$$state" != "installed" ]; then
-          echo "ERREUR : le module quincaillerie n'est pas installé." >&2
-          exit 1
-        fi
+        # Odoo sort avec le code 0 même si un module est introuvable : on le vérifie.
+        for module in quincaillerie quincaillerie_demo; do
+          state=$$(psql -h db -U odoo -d quinc_test -tAc "SELECT state FROM ir_module_module WHERE name = '$$module'")
+          if [ "$$state" != "installed" ]; then
+            echo "ERREUR : le module $$module n'est pas installé." >&2
+            exit 1
+          fi
+        done
 
 volumes:
   quinc-db:

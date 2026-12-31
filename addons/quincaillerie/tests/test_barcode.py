@@ -45,9 +45,10 @@ class TestBarcode(QuincCommon):
 
     def test_doublon_refuse(self):
         # Review Focus 4
-        self.env["product.product"].create({"name": "A", "barcode": "2000000000992"})
+        # Hors de la plage interne (200…), que le catalogue de démonstration occupe.
+        self.env["product.product"].create({"name": "A", "barcode": "6000000000992"})
         with self.assertRaises(ValidationError):
-            self.env["product.product"].create({"name": "B", "barcode": "2000000000992"})
+            self.env["product.product"].create({"name": "B", "barcode": "6000000000992"})
 
     def test_code_deja_pris_saute(self):
         # Un code saisi à la main, même sur un article archivé, n'est pas réattribué.

@@ -38,9 +38,40 @@ ensuite dans `.env` ne suffit pas.
 docker compose -f docker/docker-compose.yml run --rm odoo-test
 ```
 
-La commande recrée la base `quinc_test` depuis zéro, installe le module `quincaillerie`
-et lance ses tests. Code de sortie 0 : tout passe. Elle échoue aussi si le module n'a
-pas pu être installé.
+La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`
+et `quincaillerie_demo` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
+aussi si l'un des modules n'a pas pu être installé.
+
+## Données de démonstration
+
+> **Ne jamais installer `quincaillerie_demo` en production.** Le dépôt est public et les
+> mots de passe de ses comptes sont identiques aux identifiants : n'importe qui pourrait
+> se connecter. N'exposez pas sur Internet un serveur qui a ce module.
+
+Sur le poste d'essai, pile démarrée :
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_demo --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+`--load-language=fr_FR` installe le français avant la création des comptes, qui sont alors
+en français. Sans cette option, sur une base sans français, ils restent en anglais : il faut
+ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
+
+| Identifiant (et mot de passe) | Rôle | Magasin |
+|---|---|---|
+| `vendeur1` | Vendeur | Magasin 1 |
+| `vendeur2` | Vendeur | Magasin 2 |
+| `responsable1` | Responsable de magasin | Magasin 1 |
+| `patron` | Propriétaire | tous |
+
+Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
+dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs.
+
+**Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
+les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
+des tarifs du marché.
 
 ## Sécurité : limites connues
 
