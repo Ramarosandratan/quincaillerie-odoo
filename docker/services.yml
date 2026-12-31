@@ -1,0 +1,96 @@
+x-odoo: &odoo
+  image: quincaillerie-odoo:${ODOO_VERSION:?à définir dans .env}
+  build:
+    context: .
+    args:
+      ODOO_VERSION: ${ODOO_VERSION:?à définir dans .env}
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-odoo-env: &odoo-env
+  HOST: db
+  USER: odoo
+  PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+    volumes:
+      - quinc-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "odoo", "-d", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  odoo:
+    <<: *odoo
+    ports:
+      - "8069:8069"
+    environment:
+      <<: *odoo-env
+      ODOO_ADMIN_PASSWD: ${ODOO_ADMIN_PASSWD:?à définir dans .env}
+      ODOO_RC: /tmp/odoo.conf
+    volumes:
+      - ../addons:/mnt/extra-addons
+      - ../oca:/mnt/oca
+      - ./odoo.conf:/etc/odoo/odoo.conf:ro
+      - quinc-filestore:/var/lib/odoo
+    # Le mot de passe maître reste hors du dépôt : il est ajouté à une copie
+    # de la configuration, dans le conteneur.
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        cp /etc/odoo/odoo.conf /tmp/odoo.conf
+        printf '\nadmin_passwd = %s\n' "$$ODOO_ADMIN_PASSWD" >> /tmp/odoo.conf
+        exec /entrypoint.sh odoo
+    restart: unless-stopped
+
+  odoo-test:
+    <<: *odoo
+    profiles: ["test"]
+    environment:
+      <<: *odoo-env
+      PGPASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+    # Pas de volume de fichiers : la base de test repart toujours de zéro.
+    volumes:
+      - ../addons:/mnt/extra-addons
+      - ../oca:/mnt/oca
+      - ./odoo.conf:/etc/odoo/odoo.conf:ro
+    command:
+      - bash
+      - -c
+      - |
+        set -eo pipefail
+        dropdb --if-exists --force -h db -U odoo quinc_test
+        /entrypoint.sh odoo -d quinc_test -i quincaillerie,quincaillerie_demo \
+          --test-tags /quincaillerie,/quincaillerie_demo \
+          --stop-after-init --load-language=fr_FR --without-demo=all \
+          2>&1 | tee /tmp/odoo-test.log
+        # Odoo sort avec le code 0 même si aucun test n'a tourné : on le vérifie.
+        if ! grep -Eq ' of [1-9][0-9]* tests when loading database' /tmp/odoo-test.log; then
+          echo "ERREUR : aucun test exécuté, ou bilan des tests absent du journal." >&2
+          exit 1
+        fi
+        # Odoo sort avec le code 0 même si un module est introuvable : on le vérifie.
+        for module in quincaillerie quincaillerie_demo; do
+          state=$$(psql -h db -U odoo -d quinc_test -tAc "SELECT state FROM ir_module_module WHERE name = '$$module'")
+          if [ "$$state" != "installed" ]; then
+            echo "ERREUR : le module $$module n'est pas installé." >&2
+            exit 1
+          fi
+        done
+
+volumes:
+  quinc-db:
+    name: quinc-db
+  quinc-filestore:
+    name: quinc-filestore

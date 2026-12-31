@@ -1,0 +1,15 @@
+from odoo import models
+
+
+class PosSession(models.Model):
+    _inherit = "pos.session"
+
+    def _load_pos_data_relations(self, model, response):
+        super()._load_pos_data_relations(model, response)
+        # La caisse ne garde que les champs déclarés ici : sans cela, l'absence
+        # du prix d'achat ferait planter la fiche d'information d'un article.
+        if model == "product.product":
+            response[model]["relations"].setdefault("standard_price", {
+                "name": "standard_price", "type": "float",
+                "compute": False, "related": False,
+            })

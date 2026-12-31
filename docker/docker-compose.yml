@@ -1,0 +1,7 @@
+# Point d'entrée. Les services sont dans services.yml ; ce détour permet de lire
+# le fichier .env de la racine du dépôt (Compose le chercherait sinon dans docker/).
+name: quincaillerie
+
+include:
+  - path: services.yml
+    env_file: ../.env

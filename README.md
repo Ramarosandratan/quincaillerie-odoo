@@ -1,0 +1,183 @@
+# Quincaillerie
+
+Gestion de deux quincailleries (stock, caisse, clients, livraison, comptabilité)
+avec Odoo Community ; les vendeurs encaissent et scannent les articles depuis leur mobile.
+
+## Prérequis
+
+- Docker Desktop (conteneurs Linux), démarré, avec Docker Compose 2.20 ou plus récent
+  (`docker compose version`)
+- git
+
+Sous Windows, lancer les commandes de ce document dans **PowerShell**. Dans Git Bash,
+les commandes qui contiennent `-e ODOO_RC=/etc/odoo/odoo.conf` échouent (Git Bash
+transforme ce chemin) : les préfixer par `MSYS_NO_PATHCONV=1`.
+
+## Démarrer
+
+À la première installation, créer le fichier `.env` puis y remplacer les mots de passe
+(`.env` n'est jamais versionné) :
+
+```bash
+cp .env.example .env        # PowerShell : Copy-Item .env.example .env
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+Odoo répond sur <http://localhost:8069>. Au premier démarrage, la base `quinc` est créée
+(sans données de démonstration), ce qui prend environ une minute. C'est un Odoo nu : il faut
+ensuite y installer **l'un des deux**, le module seul (ci-dessous) ou
+[la démonstration](#données-de-démonstration).
+
+### Installer le module, sans la démonstration
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+**À installer sur une base vide**, sans comptabilité déjà en place : les taxes par défaut du
+plan comptable générique ne sont retirées que si c'est ce module qui charge le plan.
+
+### Compte administrateur
+
+Une base neuve a un seul compte : identifiant `admin`, mot de passe `admin`. Le port 8069
+est publié sur **toutes les interfaces réseau** du poste, pas seulement sur `localhost` :
+**changer ce mot de passe avant d'ouvrir le pare-feu** pour l'essai sur téléphone.
+
+### Arrêter
+
+Les données sont conservées dans les volumes `quinc-db` et `quinc-filestore` :
+
+```bash
+docker compose -f docker/docker-compose.yml down
+```
+
+Ne pas ajouter `-v` : cette option efface la base et les fichiers.
+
+Les noms des volumes Docker sont fixes : un second clone du dépôt sur le même poste
+partage la même base, même avec l'option `-p`.
+
+Le mot de passe de PostgreSQL est fixé à la création du volume `quinc-db` : le changer
+ensuite dans `.env` ne suffit pas.
+
+## Lancer les tests
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm odoo-test
+```
+
+La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`
+et `quincaillerie_demo` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
+aussi si l'un des modules n'a pas pu être installé ou si aucun test n'a tourné.
+
+GitHub Actions lance la même commande à chaque envoi et à chaque demande de fusion
+(`.github/workflows/tests.yml`).
+
+## Données de démonstration
+
+> **Ne jamais installer `quincaillerie_demo` en production.** Le dépôt est public et les
+> mots de passe de ses comptes sont identiques aux identifiants : n'importe qui pourrait
+> se connecter. Avant de montrer la démonstration sur un serveur accessible depuis Internet,
+> changer les mots de passe de tous ses comptes (à prévoir dans le plan du serveur d'essai).
+
+Sur le poste d'essai, pile démarrée :
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_demo --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+`--load-language=fr_FR` installe le français avant la création des comptes, qui sont alors
+en français. Sans cette option, sur une base sans français, ils restent en anglais : il faut
+ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
+
+| Identifiant (et mot de passe) | Rôle | Magasin |
+|---|---|---|
+| `vendeur1` | Vendeur | Magasin 1 |
+| `vendeur2` | Vendeur | Magasin 2 |
+| `responsable1` | Responsable de magasin | Magasin 1 |
+| `patron` | Propriétaire | tous |
+
+Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
+dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs.
+
+**Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
+les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
+des tarifs du marché.
+
+À la caisse, les articles se parcourent par famille (8 catégories de caisse).
+
+Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
+[l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
+[questions pour le propriétaire](docs/questions-proprietaire.md).
+
+## Sécurité : limites connues
+
+Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
+et les marges sont réservés au propriétaire.
+
+**Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
+générique par le plan malgache (PCG 2005).
+
+Limites :
+
+- **vendeur et stock** : le rôle Vendeur inclut pour l'instant le groupe « utilisateur du
+  stock » d'Odoo. Un vendeur peut donc, **dans son magasin**, ajuster un inventaire, mettre
+  des articles au rebut et valider une réception, alors que la conception ne lui donne que
+  la caisse, les devis et la consultation du stock. Conservé tel quel à l'étape 1 ; à
+  décider avec le propriétaire, puis à régler à l'étape 2 ;
+- **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
+  utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
+  émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),
+  d'autre part aux entrées et sorties d'espèces et aux écarts de clôture
+  (`account.bank.statement.line` des sessions). Ces données de l'autre magasin sont lisibles
+  par un accès technique (RPC) et ne sont pas encore masquées ; à fermer à l'étape 3, avec
+  l'isolation des devis ;
+- **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
+  l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
+  couverts : changer la catégorie ou la méthode de coût d'un article en tant que
+  Responsable, un réapprovisionnement (achat ou à la commande) déclenché par un utilisateur,
+  la validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des
+  parcours par rôle après l'ajout de chaque module communautaire ;
+- hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
+  transit (flux construit à l'étape 2) ;
+- la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
+  la quantité en stock, elle, est juste ;
+- le prix unitaire d'un mouvement de réception (`stock.move.price_unit`) reste lisible,
+  par le personnel du magasin concerné ;
+- les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
+  sont pas utilisés) ;
+- une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
+  propriétaire (aucune n'est configurée) ;
+- l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
+- l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
+  à fermer avant tout serveur accessible depuis internet.
+
+## Version d'Odoo
+
+**Version retenue : 18.0** (vérifié le 31/12/2026).
+
+Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur la branche `19.0`.
+
+| Dépôt OCA | Module | Étape | En 19.0 | En 18.0 |
+|---|---|---|---|---|
+| `stock-logistics-barcode` | `stock_barcodes` | 2 | **non** ([migration en cours](https://github.com/OCA/stock-logistics-barcode/pull/742)) | oui |
+| `credit-control` | `account_financial_risk` | 3 | oui | oui |
+| `credit-control` | `sale_financial_risk` | 3 | oui | oui |
+| `account-financial-reporting` | `account_financial_report` | 4 | oui | oui |
+| `mis-builder` | `mis_builder` | 4 | oui | oui |
+
+## Structure du dépôt
+
+| Chemin | Contenu |
+|---|---|
+| `addons/` | modules maison (montés sur `/mnt/extra-addons`) |
+| `oca/` | modules de l'OCA (montés sur `/mnt/oca`) |
+| `docker/` | image, services Compose et configuration d'Odoo |
+| `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
+| `docs/questions-proprietaire.md` | questions à poser au propriétaire |
+| `docs/superpowers/specs/` | document de conception |
+| `docs/superpowers/plans/` | plans de réalisation, par étape |
+| `.github/workflows/` | tests automatiques sur GitHub |
+| `.env.example` | modèle du fichier `.env` (version d'Odoo et mots de passe) |

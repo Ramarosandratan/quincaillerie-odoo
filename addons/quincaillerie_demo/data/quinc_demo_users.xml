@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DÉMONSTRATION UNIQUEMENT : le mot de passe est identique au login et ce dépôt
+     est public. Ne jamais installer ce module en production. -->
+<odoo noupdate="1">
+    <record id="demo_user_vendeur1" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Vendeur 1 (démonstration)</field>
+        <field name="login">vendeur1</field>
+        <field name="password">vendeur1</field>
+        <!-- Sans adresse e-mail, impossible d'ouvrir une caisse. -->
+        <field name="email">vendeur1@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_vendeur')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG1'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
+    <record id="demo_user_vendeur2" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Vendeur 2 (démonstration)</field>
+        <field name="login">vendeur2</field>
+        <field name="password">vendeur2</field>
+        <!-- Sans adresse e-mail, impossible d'ouvrir une caisse. -->
+        <field name="email">vendeur2@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_vendeur')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG2'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
+    <record id="demo_user_responsable1" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Responsable Magasin 1 (démonstration)</field>
+        <field name="login">responsable1</field>
+        <field name="password">responsable1</field>
+        <!-- Sans adresse e-mail, impossible d'ouvrir une caisse. -->
+        <field name="email">responsable1@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_responsable')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG1'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
+    <record id="demo_user_proprietaire" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Propriétaire (démonstration)</field>
+        <field name="login">patron</field>
+        <field name="password">patron</field>
+        <!-- Sans adresse e-mail, impossible d'ouvrir une caisse. -->
+        <field name="email">patron@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_proprietaire')])]"/>
+    </record>
+</odoo>

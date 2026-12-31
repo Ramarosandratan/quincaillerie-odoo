@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiers entièrement fictifs, pour la démonstration. -->
+<odoo noupdate="1">
+    <!-- Clients particuliers -->
+    <record id="demo_client_particulier1" model="res.partner">
+        <field name="name">Hery Rakotondrazaka (fictif)</field>
+        <field name="street">Lot II F 14 Andraharo</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+    <record id="demo_client_particulier2" model="res.partner">
+        <field name="name">Voahirana Andriamasinoro (fictif)</field>
+        <field name="street">Lot IV C 7 Talatamaty</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+    <record id="demo_client_particulier3" model="res.partner">
+        <field name="name">Tojo Ramanantsoa (fictif)</field>
+        <field name="street">Lot III G 52 Ambohibao</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+
+    <!-- Clients professionnels -->
+    <record id="demo_client_pro1" model="res.partner">
+        <field name="name">Entreprise de bâtiment Vatolampy (fictive)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot 12 Bis Ivato</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+    <record id="demo_client_pro2" model="res.partner">
+        <field name="name">Menuiserie Hazomanga (fictive)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot V B 3 Anosizato</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+    <record id="demo_client_pro3" model="res.partner">
+        <field name="name">Chantiers Tsararivotra (fictifs)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot 45 Tanjombato</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
+
+    <!-- Fournisseurs -->
+    <record id="demo_fournisseur1" model="res.partner">
+        <field name="name">Cimenterie Vatovory (fictive)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Zone industrielle Forello, Tanjombato</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="supplier_rank">1</field>
+    </record>
+    <record id="demo_fournisseur2" model="res.partner">
+        <field name="name">Aciers et tôles Firaka (fictif)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Route des Hydrocarbures, Ankorondrano</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="supplier_rank">1</field>
+    </record>
+    <record id="demo_fournisseur3" model="res.partner">
+        <field name="name">Import Outillage Mandrosoa (fictif)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot 8 Behoririka</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="supplier_rank">1</field>
+    </record>
+    <record id="demo_fournisseur4" model="res.partner">
+        <field name="name">Électro-Plomberie Hazavana (fictive)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot 21 Andravoahangy</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="supplier_rank">1</field>
+    </record>
+</odoo>

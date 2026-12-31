@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- factor_inv : nombre d'unités de référence (kg, m) contenues dans l'unité. -->
+    <record id="uom_sac_50kg" model="uom.uom">
+        <field name="name">Sac 50 kg</field>
+        <field name="category_id" ref="uom.product_uom_categ_kgm"/>
+        <field name="uom_type">bigger</field>
+        <field name="factor_inv" eval="50"/>
+    </record>
+    <record id="uom_rouleau_100m" model="uom.uom">
+        <field name="name">Rouleau 100 m</field>
+        <field name="category_id" ref="uom.uom_categ_length"/>
+        <field name="uom_type">bigger</field>
+        <field name="factor_inv" eval="100"/>
+    </record>
+    <record id="uom_barre_12m" model="uom.uom">
+        <field name="name">Barre 12 m</field>
+        <field name="category_id" ref="uom.uom_categ_length"/>
+        <field name="uom_type">bigger</field>
+        <field name="factor_inv" eval="12"/>
+    </record>
+    <record id="uom_barre_6m" model="uom.uom">
+        <field name="name">Barre 6 m</field>
+        <field name="category_id" ref="uom.uom_categ_length"/>
+        <field name="uom_type">bigger</field>
+        <field name="factor_inv" eval="6"/>
+    </record>
+</odoo>

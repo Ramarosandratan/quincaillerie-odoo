@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- noupdate : une mise à jour du module ne doit pas remettre le compteur à 1. -->
+    <data noupdate="1">
+        <record id="seq_quinc_barcode" model="ir.sequence">
+            <field name="name">Codes-barres internes</field>
+            <field name="code">quinc.barcode</field>
+            <field name="padding">9</field>
+            <!-- Commune à toutes les sociétés : un code-barres est unique dans la base. -->
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+</odoo>

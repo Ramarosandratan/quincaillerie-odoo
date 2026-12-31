@@ -1,0 +1,75 @@
+# Questions pour le propriétaire
+
+À poser dès que possible ; aucune ne bloque le démarrage.
+
+## 1. **PRIORITAIRE** : une entreprise ou deux sur le plan légal ? Assujetti à la TVA ?
+
+Réponse : 
+
+## 2. Qui tient la comptabilité aujourd'hui ? Peut-on lui parler ?
+
+Réponse : 
+
+## 3. Combien de vendeurs par magasin ? Qui encaisse ?
+
+Réponse : 
+
+## 4. Fait-il crédit ? À qui, avec quelles limites, comment suit-il les dettes ?
+
+Réponse : 
+
+## 5. Remises : qui a le droit d'en accorder, et jusqu'où ?
+
+Réponse : 
+
+## 6. Les prix sont-ils les mêmes dans les deux magasins ?
+
+Réponse : 
+
+## 7. Combien d'articles environ ? Lesquels se vendent le plus ?
+
+Réponse : 
+
+## 8. Livre-t-il ? Avec quel véhicule, payant ou gratuit ?
+
+Réponse : 
+
+## 9. Quels moyens de paiement accepte-t-il réellement ?
+
+Réponse : 
+
+## 10. Quel matériel existe déjà (téléphones, ordinateur, imprimante) ?
+
+Réponse : 
+
+## 11. Les vendeurs lisent-ils le français à l'aise, ou faut-il du malgache ?
+
+Réponse : 
+
+## 12. Qu'est-ce qui lui fait perdre le plus d'argent ou de temps aujourd'hui ?
+
+Réponse : 
+
+## 13. Comment vend-il vraiment le ciment et le fer à béton, en entier et au détail ?
+
+Dans la démonstration, ces produits existent deux fois, avec des stocks indépendants : le
+ciment au sac et au kilo, le fer à béton à la barre et au mètre. Vendre au détail ne fait
+donc pas baisser le stock des sacs ou des barres. Ouvre-t-on un sac pour vendre au kilo,
+ou coupe-t-on une barre entière ? Si oui, comment le stock doit-il suivre ?
+
+Réponse : 
+
+## 14. Quelle identité faut-il imprimer sur les documents et les reçus ?
+
+Nom exact, adresse, NIF et STAT, logo. Pour l'instant, les reçus de la démonstration portent
+un nom fictif et un logo factice.
+
+Réponse : 
+
+## 15. Un vendeur peut-il corriger le stock de son magasin ?
+
+C'est-à-dire saisir un comptage d'inventaire, mettre un article au rebut ou valider une
+réception : est-ce permis au vendeur, ou réservé au magasinier et au responsable du magasin ?
+C'est important, car vendre un article puis corriger le comptage permet de cacher une perte.
+
+Réponse : 
