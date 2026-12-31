@@ -99,6 +99,54 @@ class TestCatalogueReserve(QuincDecisionsCommon):
             "name": "Neuf", "combo_item_ids": [Command.create({"product_id": encore.id})]},
             {"name": "Renommé"})
 
+    def test_prix_renvoyes_sans_changement(self):
+        """Un écran ou une importation peut renvoyer toute la fiche."""
+        liste = self.env["product.pricelist"].create({"name": "Pros", "item_ids": [
+            Command.create({"compute_price": "fixed", "fixed_price": 900,
+                            "applied_on": "1_product", "product_tmpl_id": self.fiche.id})]})
+        combo = self.env["product.combo"].create({"name": "Lot", "combo_item_ids": [
+            Command.create({"product_id": self.article.id, "extra_price": 5})]})
+        ligne, choix = liste.item_ids, combo.combo_item_ids
+        self._comme(liste, self.responsable1).write({"name": "Pros", "active": True})
+        # Odoo ne lui ouvre pas les lignes ; avec ce droit, notre contrôle joue seul.
+        self.responsable1.groups_id += self.env.ref("product.group_product_manager")
+        for enregistrement, memes, autres in (
+                (liste, {"name": "Pros", "active": True, "currency_id": liste.currency_id.id,
+                         "item_ids": [Command.update(ligne.id, {"fixed_price": 900})]},
+                 {"name": "Autre", "active": False,
+                  "item_ids": [Command.update(ligne.id, {"fixed_price": 1})]}),
+                (ligne, {"fixed_price": 900, "compute_price": "fixed",
+                         "product_tmpl_id": self.fiche.id, "min_quantity": 0},
+                 {"fixed_price": 1, "compute_price": "percentage", "min_quantity": 3}),
+                (combo, {"name": "Lot", "combo_item_ids": [
+                    Command.update(choix.id, {"extra_price": 5})]},
+                 {"name": "Autre", "combo_item_ids": [Command.delete(choix.id)]}),
+                (choix, {"extra_price": 5, "product_id": self.article.id},
+                 {"extra_price": 6, "product_id": self._cree_article("Écrou").id})):
+            with self.subTest(modele=enregistrement._name):
+                self._comme(enregistrement, self.responsable1).write(memes)
+                for champ, valeur in autres.items():
+                    self._refuse(lambda e, champ=champ, valeur=valeur: e.write(
+                        {**memes, champ: valeur}), enregistrement)
+        self.assertEqual((ligne.fixed_price, choix.extra_price), (900, 5))
+
+    def test_variante_d_un_menu_reservee(self):
+        """Odoo supprimerait la ligne de menu avec la variante."""
+        taille = self.env["product.attribute"].create({"name": "Taille", "value_ids": [
+            Command.create({"name": "S"}), Command.create({"name": "M"})]})
+        gant = self.env["product.template"].create({
+            "name": "Gant", "attribute_line_ids": [Command.create({
+                "attribute_id": taille.id, "value_ids": [Command.set(taille.value_ids.ids)]})]})
+        variante = gant.product_variant_ids[1]
+        combo = self.env["product.combo"].create({"name": "Lot", "combo_item_ids": [
+            Command.create({"product_id": self.article.id}),
+            Command.create({"product_id": variante.id})]})
+        retrait = {"value_ids": [Command.set(taille.value_ids[0].ids)]}
+        with self.assertRaises(AccessError):
+            self._comme(gant.attribute_line_ids, self.responsable1).write(retrait)
+        self._comme(gant.attribute_line_ids, self.patron).write(retrait)
+        self.assertEqual(combo.combo_item_ids.product_id, self.article)
+
     def test_taxes_reservees(self):
         for champ, taxe in (("taxes_id", self.taxe_vente), ("supplier_taxes_id", self.taxe_achat)):
             for fiche in (self.fiche, self.article):
@@ -202,6 +250,7 @@ class TestComptagesMasques(QuincInventaireCommon):
         cls.vides = {
             "inventory_quantity": 0, "inventory_diff_quantity": 0, "inventory_date": False,
             "inventory_quantity_set": False, "user_id": False, "write_uid": False,
+            "write_date": False,
             "is_outdated": False, "quinc_ecart_a_valider": False}
         cls.quants = cls.quant1 + cls.quant2
         cls.autres = (cls.vendeur1, cls.magasinier1, cls.responsable1)
@@ -318,6 +367,51 @@ class TestComptagesMasques(QuincInventaireCommon):
                          {10: 7, 11: ""})
         copie, = self._comme(self.quant2, self.magasinier1).copy_data()
         self.assertFalse(self.vides.keys() & copie.keys())
+
+    def test_comptage_non_devinable_par_essais(self):
+        """`onchange` compare aux vraies valeurs : les champs qu'il renvoie les diraient."""
+        spec = {c: {} for c in self.vides}
+        for utilisateur in self.autres:
+            for essai in range(12):
+                valeurs = {"inventory_diff_quantity": essai - 1000, "quantity": 1000}
+                ligne = [Command.update(self.quant2.id, valeurs)]
+                for nom, geste in {
+                        "quant": lambda: self._comme(self.quant2, utilisateur).onchange(
+                            dict(valeurs), ["quantity"], spec),
+                        "compté": lambda: self._comme(self.quant2, utilisateur).onchange(
+                            {"inventory_quantity": essai}, ["inventory_quantity"], spec),
+                        "article": lambda: self._comme(self.article, utilisateur).onchange(
+                            {"stock_quant_ids": ligne}, ["stock_quant_ids"],
+                            {"stock_quant_ids": {"fields": spec}}),
+                        "assistant": lambda: self._comme(
+                            self.env["stock.inventory.conflict"], utilisateur).onchange(
+                                {"quant_ids": [Command.link(self.quant2.id), *ligne]},
+                                ["quant_ids"], {"quant_ids": {"fields": spec}})}.items():
+                    with self.subTest(qui=utilisateur.login, essai=essai, chemin=nom), \
+                            self.assertRaises(AccessError):
+                        geste()
+        # Son propre comptage se saisit comme avant.
+        rendu = self._comme(self.quant1, self.magasinier1).onchange(
+            {"inventory_quantity": 4}, ["inventory_quantity"], spec)["value"]
+        self.assertEqual(rendu["inventory_diff_quantity"], -6)
+
+    def test_comptage_en_cours_non_detectable(self):
+        """Compté ou non, un quant de l'autre magasin donne la même réponse."""
+        non_compte = self._stocke(self.mag2, 3, self._cree_article("Jamais compté"))
+        for modele, methode in (("stock.inventory.adjustment.name", "action_apply"),
+                                ("stock.inventory.warning", "action_set")):
+            for utilisateur in (self.magasinier1, self.responsable1):
+                with self.subTest(modele=modele, qui=utilisateur.login):
+                    reponses = [getattr(self._comme(self.env[modele], utilisateur).create(
+                        {"quant_ids": [Command.set(quant.ids)]}), methode)()
+                        for quant in (self.quant2, non_compte)]
+                    self.assertEqual(reponses[0], reponses[1])
+        self.assertEqual((self.quant2.quantity, self.quant2.inventory_quantity), (11, 5))
+        self.assertFalse(non_compte.inventory_quantity_set)
+        # Un lot des deux magasins : seul le sien est appliqué.
+        self._comme(self.env["stock.inventory.adjustment.name"], self.responsable1).create(
+            {"quant_ids": [Command.set(self.quants.ids)]}).action_apply()
+        self.assertEqual((self.quant1.quantity, self.quant2.quantity), (7, 11))
 
     def test_ecrans_et_feuille_de_comptage_masques(self):
         spec = {"quant_ids": {"fields": {c: {} for c in self.vides}}}

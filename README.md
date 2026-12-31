@@ -251,6 +251,8 @@ Limites :
   la valorisation, les comptes de stock, les routes et la famille parente d'une famille. Lui seul lance
   à la main le calcul des réassorts (`run_scheduler`). Un responsable crée un article avec son prix de
   vente, et modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+- **une variante utilisée dans un menu composé ne se supprime pas par un responsable** : Odoo
+  supprimerait aussi sa ligne du menu. Le propriétaire le fait ;
 - **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
   une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
   propriétaire le fait ;

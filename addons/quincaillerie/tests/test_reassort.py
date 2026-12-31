@@ -370,12 +370,10 @@ class TestSeuilsProteges(QuincSeuilsCommon):
 
     def test_planificateur_sans_valeur_de_l_appelant(self):
         """`run_scheduler` est une méthode publique, réservée au propriétaire."""
-        for utilisateur in (self.patron,):
-            with self.subTest(utilisateur=utilisateur.login):
-                article = self._article_automatique(utilisateur.login)
-                self._comme(self.env["procurement.group"], utilisateur).with_context(
-                    **self._contexte_force()).run_scheduler(company_id=self.company.id)
-                self._verifie_achat_simple(article, 26)
+        article = self._article_automatique("Par le propriétaire")
+        self._comme(self.env["procurement.group"], self.patron).with_context(
+            **self._contexte_force()).run_scheduler(company_id=self.company.id)
+        self._verifie_achat_simple(article, 26)
 
     def test_service_achete_sans_valeur_de_l_appelant(self):
         """Un service sous-traité s'achète à la confirmation du devis, sans seuil."""

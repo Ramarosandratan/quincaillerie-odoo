@@ -17,10 +17,11 @@ from .ecriture_directe import Marque, defauts_saisis, en_traitement, traitement_
 from .product import GROUPE_PROPRIETAIRE, _decide_seul
 from .stock_location import GROUPE_RESPONSABLE
 
-# Ce qui dit qu'un comptage est en cours, son résultat ou son auteur (`write_uid`).
+# Ce qui dit qu'un comptage est en cours, sa date, son résultat ou son auteur.
 CHAMPS_DE_COMPTAGE = {
     "inventory_quantity", "inventory_diff_quantity", "inventory_quantity_set",
-    "inventory_date", "user_id", "write_uid", "is_outdated", "quinc_ecart_a_valider"}
+    "inventory_date", "user_id", "write_uid", "write_date", "is_outdated",
+    "quinc_ecart_a_valider"}
 
 CLE_VRAIES_VALEURS = "quinc_vraies_valeurs"
 MARQUE_VRAIES_VALEURS = Marque("vraies-valeurs")
@@ -181,6 +182,22 @@ class StockQuant(models.Model):
                     ligne.update(vides)
         return lignes
 
+    # `onchange`, sur le quant ou sur une fiche qui le contient, compare les valeurs
+    # envoyées aux vraies : par essais, les champs qu'il renvoie les diraient. Il les
+    # pose sur un brouillon du quant, par l'une ou l'autre de ces méthodes.
+
+    def _quinc_refuse_brouillon_masque(self, values):
+        if values and not any(self._ids) and self._quinc_comptages_masques():
+            raise AccessError(_("Ce comptage est celui d'un autre magasin."))
+
+    def _update_cache(self, values, validate=True):
+        self._quinc_refuse_brouillon_masque(values)
+        return super()._update_cache(values, validate=validate)
+
+    def update(self, values):
+        self._quinc_refuse_brouillon_masque(values)
+        return super().update(values)
+
     def _export_rows(self, fields, *, _is_toplevel_call=True):
         colonnes = [i for i, chemin in enumerate(fields)
                     if chemin and chemin[0] in CHAMPS_DE_COMPTAGE]
@@ -228,6 +245,24 @@ class StockQuant(models.Model):
             return super()._fetch_query(query, fields)
         vraies = self.with_context(**{CLE_VRAIES_VALEURS: MARQUE_VRAIES_VALEURS})
         return super(StockQuant, vraies)._fetch_query(query, fields).with_env(self.env)
+
+
+class StockInventoryAdjustmentName(models.TransientModel):
+    _inherit = "stock.inventory.adjustment.name"
+
+    def action_apply(self):
+        # Odoo ignore les quants non comptés : refuser les autres dirait lesquels le sont.
+        self.quant_ids = self.quant_ids._filtered_access("write")
+        return super().action_apply()
+
+
+class StockInventoryWarning(models.TransientModel):
+    _inherit = "stock.inventory.warning"
+
+    def action_set(self):
+        # De même pour les quants déjà comptés.
+        self.quant_ids = self.quant_ids._filtered_access("write")
+        return super().action_set()
 
 
 class ReportInventaire(models.AbstractModel):

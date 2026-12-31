@@ -39,6 +39,15 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     qty_done_rest = fields.Float(compute_sudo=False)
 
 
+class StockQuant(models.Model):
+    _inherit = "stock.quant"
+
+    def action_barcode_inventory_quant_edit(self):
+        # L'OCA recopie la quantité comptée dans l'assistant, que l'utilisateur lit.
+        self.check_access("write")
+        return super().action_barcode_inventory_quant_edit()
+
+
 class StockBarcodesAction(models.Model):
     _inherit = "stock.barcodes.action"
 

@@ -34,6 +34,13 @@ def _verifie_prix(modele):
             "composé : ils changent les prix de vente des deux magasins."))
 
 
+def _verifie_prix_inchanges(enregistrements, vals):
+    """Renvoyer une fiche sans la changer reste permis. Les lignes créées, modifiées ou
+    supprimées à travers elle passent par leur propre contrôle."""
+    _verifie_champs_reserves(enregistrements, vals, {
+        nom for nom, champ in enregistrements._fields.items() if champ.type != "one2many"})
+
+
 class UomCategory(models.Model):
     _inherit = "uom.category"
 
@@ -132,7 +139,7 @@ class ProductPricelist(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        _verifie_prix(self)
+        _verifie_prix_inchanges(self, vals)
         return super().write(vals)
 
     def unlink(self):
@@ -149,7 +156,7 @@ class ProductPricelistItem(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        _verifie_prix(self)
+        _verifie_prix_inchanges(self, vals)
         return super().write(vals)
 
     def unlink(self):
@@ -166,7 +173,7 @@ class ProductCombo(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        _verifie_prix(self)
+        _verifie_prix_inchanges(self, vals)
         return super().write(vals)
 
     def unlink(self):
@@ -183,7 +190,7 @@ class ProductComboItem(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        _verifie_prix(self)
+        _verifie_prix_inchanges(self, vals)
         return super().write(vals)
 
     def unlink(self):

@@ -541,3 +541,19 @@ class TestScan(QuincInventaireCommon):
             Command.update(reception.move_ids.id, {"move_line_ids": [
                 Command.update(ligne.id, {"qty_picked": 2})]})]})
         self.assertEqual((ligne.qty_picked, ligne.picked), (2, True))
+
+    def test_crayon_ne_donne_pas_le_comptage_de_l_autre_magasin(self):
+        """L'écran recopie la quantité comptée dans l'assistant."""
+        self._compte(self.quant2, 5, self.magasinier2)
+        self._compte(self.quant1, 7, self.magasinier1)
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for quants in (self.quant2, self.quant1 + self.quant2, self.quant2 + self.quant1):
+                ecran = self._comptage(utilisateur)
+                with self.subTest(qui=utilisateur.login, quants=quants.ids):
+                    with self.assertRaises(AccessError):
+                        self._comme(quants, utilisateur).with_context(
+                            wiz_barcode_id=ecran.id).action_barcode_inventory_quant_edit()
+                    self.assertEqual(ecran.product_qty, 0)
+            self._comme(self.quant1, utilisateur).with_context(
+                wiz_barcode_id=ecran.id).action_barcode_inventory_quant_edit()
+            self.assertEqual(ecran.product_qty, 7)
