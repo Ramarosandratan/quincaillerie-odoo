@@ -26,7 +26,7 @@ Une page par rôle. Trouvez le vôtre : [magasinier](#magasinier), [responsable 
   dans le menu **⚙** en haut de l'écran.
 - Sur un téléphone, les tableaux sont plus larges que l'écran : faites-les glisser vers la
   gauche pour voir les colonnes et les boutons suivants.
-- Vous ne voyez que les bons, comptages et seuils **de votre magasin**. Le stock de l'autre
+- Dans ces écrans, vous ne voyez que les bons, comptages et seuils **de votre magasin**. Le stock de l'autre
   magasin se consulte (« Consulter le stock »), sans pouvoir y toucher.
 
 ---
@@ -69,8 +69,9 @@ Regardez « Consulter le stock » : l'autre magasin en a-t-il ?
   - **Si l'autre magasin en reprend**, votre réception continue d'afficher la quantité demandée
     au départ. S'il a tout repris : ⚙ « Annuler ». S'il en reste une partie : recevez ce qui
     arrive et répondez « Aucun reliquat ».
-  - Pour renoncer à ce qui n'est pas encore parti, **annulez** le bon : cela annule **toutes ses
-    lignes**, pas une seule, et la demande chez l'autre magasin. On ne supprime pas une ligne.
+  - **Pour renoncer** : si rien n'est encore parti, annulez le bon (toutes ses lignes sont
+    annulées, et la demande chez l'autre magasin aussi). Si une partie est déjà partie,
+    recevez-la et répondez « Aucun reliquat » : le reste est annulé. On ne supprime pas une ligne.
 - **Non** : prévenez le responsable. Seul le propriétaire commande au fournisseur.
 
 C'est la seule façon de faire passer de la marchandise d'un magasin à l'autre.
@@ -99,7 +100,9 @@ toucher avant de lire).
 **Recevoir ou expédier :**
 
 1. « Stock du magasin », « Scanner », puis **« Réceptions »** ou **« Expéditions »**.
-2. Sur la carte du bon, touchez le **bouton au dessin de code-barres**.
+2. **Sur un téléphone** : sur la carte du bon, touchez le **bouton au dessin de code-barres**.
+   **Sur un ordinateur**, les bons sont en liste, sans ce bouton : ouvrez le bon, puis
+   **« Scan codes-barres »** en haut (ou passez à l'affichage en cartes, en haut à droite).
 3. Lisez les articles. **Une lecture compte une unité** ; le bouton « + » d'une ligne remplit ce
    qui reste (utile pour un rouleau ou un sac). Le crayon permet de taper la quantité.
 4. Pour terminer : **« ✓ »** en bas, puis **« Ok »**. S'il en manque, répondez à « Créer un
@@ -178,10 +181,16 @@ Pour un article sans code : même sélection, ⚙ puis « Générer un code-barr
 Faites compter les familles, une à la fois, et validez les écarts. Un écart répété sur la même
 famille mérite qu'on cherche pourquoi.
 
+### Les fiches des articles
+
+Vous pouvez créer un article, avec son prix de vente. Relisez avant d'enregistrer : ensuite, seul
+le propriétaire change ce prix. Sur un article existant, vous modifiez le nom, le code-barres, la
+description et la famille de caisse.
+
 ### Ce que vous ne pouvez pas faire
 
 Tout ce qui est dans la liste du [propriétaire](#propriétaire), et notamment : commander, voir les
-coûts, archiver un article, retirer ou remettre une variante d'article déjà utilisée, supprimer un
+coûts, changer le prix de vente, la famille ou les unités d'un article existant, archiver un article, retirer ou remettre une variante d'article déjà utilisée, supprimer un
 article qui a un seuil dans l'autre magasin ou un seuil automatique.
 
 ---
@@ -214,7 +223,10 @@ n'est envoyé sans votre confirmation. Les autres ne peuvent plus modifier ce se
 | Geste | Ce que font les autres |
 |---|---|
 | Créer et confirmer les commandes fournisseurs | ils vous préviennent |
-| Voir et changer les coûts, décider des prix de vente | ils vous proposent un prix |
+| Voir et changer les coûts | ils vous préviennent |
+| Changer le prix de vente d'un article existant, ou le supplément de prix d'une variante | ils vous proposent un prix ; le responsable fixe celui d'un article qu'il crée |
+| Changer, sur un article existant : l'unité de vente ou d'achat, la famille, le type, le suivi du stock, les routes, la règle de facturation des achats | ils vous le demandent |
+| Créer ou modifier une unité de mesure ; changer la méthode de coût ou les comptes de stock d'une famille | ils vous le demandent |
 | Corriger un document validé | « Retour », ou comptage validé par le responsable |
 | « Annuler l'ajustement » d'un inventaire | refaire un comptage |
 | Dupliquer une réception d'achat, une livraison de vente ou un transfert | saisir un nouveau document |
@@ -252,10 +264,16 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 - à la caisse, vous ne pouvez pas encore encaisser un devis dont le vendeur est un autre vendeur ;
 - si la clôture de la caisse est refusée à cause de la fiche d'un client, prévenez le responsable.
 
-## Ce qui n'est pas encore garanti
+## Questions au propriétaire
 
-Décider des prix de vente revient au propriétaire ; techniquement, le compte d'un responsable
-peut encore en modifier un aujourd'hui : cela va être fermé.
+- Un responsable peut-il fixer le prix d'un nouvel article ? Aujourd'hui oui ; ensuite, vous seul
+  le changez.
+- Un responsable peut-il renommer une famille d'articles, modifier les conditionnements, ou retirer
+  un article de la vente ou de la caisse ? Aujourd'hui oui, pour les deux magasins.
+
+Les autres questions sont dans [la liste complète](questions-proprietaire.md).
+
+## Ce qui n'a pas été essayé
 
 Aucune douchette réelle, aucun téléphone réel et aucune imprimante n'ont été essayés. La lecture
 avec l'appareil photo demande HTTPS et n'a pas été essayée. Voir [l'essai](essai-stock.md).

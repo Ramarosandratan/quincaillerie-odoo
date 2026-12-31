@@ -53,6 +53,30 @@ standard. Voir [Scanner dans le stock](#scanner-dans-le-stock).
 **À installer sur une base vide**, sans comptabilité déjà en place : les taxes par défaut du
 plan comptable générique ne sont retirées que si c'est ce module qui charge le plan.
 
+### Mettre à jour une base existante
+
+Après avoir récupéré une nouvelle version du code. Sauvegarder d'abord la base,
+hors du dépôt :
+
+```bash
+docker compose -f docker/docker-compose.yml exec db pg_dump -U odoo -Fc -f /tmp/quinc.dump quinc
+docker compose -f docker/docker-compose.yml cp db:/tmp/quinc.dump ../quinc.dump
+```
+
+Puis mettre à jour les modules installés, et ajouter le scan s'il manque :
+
+```bash
+docker compose -f docker/docker-compose.yml stop odoo
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -u quincaillerie,quincaillerie_demo --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_scan --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml up -d odoo
+```
+
+Sans la démonstration, écrire `-u quincaillerie`. Si le scan est déjà installé, l'ajouter à la liste
+de `-u` et sauter la troisième commande. Une mise à jour **n'ajoute pas** les fournisseurs, les
+seuils ni la commande de la démonstration : ils ne sont créés que sur une
+[base neuve](docs/essai-mobile.md#repartir-dune-base-neuve).
+
 ### Compte administrateur
 
 Une base neuve a un seul compte : identifiant `admin`, mot de passe `admin`. Le port 8069
@@ -182,8 +206,7 @@ Limites :
   l'isolation des devis ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
-  couverts : changer la catégorie ou la méthode de coût d'un article en tant que
-  Responsable, un réapprovisionnement « à la commande » déclenché par un utilisateur, la
+  couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
   validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par
   rôle après l'ajout de chaque module communautaire ;
 - un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
@@ -220,6 +243,12 @@ Limites :
   raison, un responsable ne peut ni retirer une valeur d'attribut dont la variante a déjà servi,
   ni remettre une valeur dont la variante est archivée, ni ajouter un attribut à plusieurs valeurs
   à un article simple qui a déjà servi : le propriétaire s'en charge ;
+- **prix de vente, unités et réglages des articles sont réservés au propriétaire** : sur un article
+  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les unités
+  de vente et d'achat, la famille, le type, le suivi, les routes et la règle de facturation des
+  achats. Lui seul crée ou modifie une unité de mesure, et règle la méthode de coût, la valorisation
+  et les comptes de stock d'une famille. Un responsable crée un article avec son prix de vente, et
+  modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
 - **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
   une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
   propriétaire le fait ;
@@ -228,8 +257,12 @@ Limites :
 - **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un
   transfert entre magasins, « Annuler l'ajustement » dans l'historique des mouvements, et
   déplacer un stock sans bon (« Relocaliser », méthode `move_quants` de `stock.quant`) ;
-- **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
-  supprimée). Les autres font un « Retour », ou un comptage que le responsable valide ;
+- **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée).
+  Odoo ne laisse personne supprimer une ligne d'un document validé : le propriétaire met sa
+  quantité à zéro. Les autres font un « Retour », ou un comptage que le responsable valide ;
+- **les comptages en cours de l'autre magasin sont lisibles** : la quantité comptée, l'écart et le nom
+  du compteur (`stock.quant`), à l'écran ou par un appel technique (RPC). Ils ne sont pas
+  modifiables. Ils seront masqués à l'étape 3 ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,

@@ -109,3 +109,16 @@ Réponse :
 Aujourd'hui la caisse le refuse.
 
 Réponse : 
+
+## 22. Un responsable peut-il fixer le prix d'un nouvel article ?
+
+Aujourd'hui oui, à la création. Ensuite, seul le propriétaire change ce prix.
+
+Réponse : 
+
+## 23. Un responsable peut-il modifier le reste du catalogue commun ?
+
+Renommer une famille d'articles, modifier les conditionnements, retirer un article de la vente ou
+de la caisse : aujourd'hui il le peut, et cela vaut pour les deux magasins.
+
+Réponse : 
