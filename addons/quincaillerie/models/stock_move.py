@@ -4,7 +4,7 @@ livrer et réceptionner sans voir ce prix. Les droits sur le transfert ont déj�
 été vérifiés à ce stade."""
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import float_compare
+from odoo.tools import float_compare, float_is_zero
 
 from .product import GROUPE_PROPRIETAIRE
 
@@ -22,6 +22,18 @@ LIENS_DE_CHAINE = {"move_orig_ids", "move_dest_ids"}
 # (`is`), comme MARQUE_FLUX_DEVIS : le navigateur ne peut pas l'imiter.
 CLE_RELIQUAT = "quinc_flux_reliquat"
 MARQUE_RELIQUAT = "".join(["flux", "-", "reliquat"])
+
+# De même pour la validation d'un mouvement et pour la mise au rebut, les deux
+# seuls moments où Odoo déclare de lui-même un mouvement « fait ».
+CLE_VALIDATION = "quinc_flux_validation"
+MARQUE_VALIDATION = "".join(["flux", "-", "validation"])
+CLE_REBUT = "quinc_flux_rebut"
+MARQUE_REBUT = "".join(["flux", "-", "rebut"])
+
+# Ce qui, sur un mouvement fait, déplace du stock ou change ce qui a été compté.
+CHAMPS_D_UN_MOUVEMENT_FAIT = {
+    "quantity", "move_line_ids", "move_line_nosuggest_ids", "lot_ids", "product_id",
+    "location_id", "location_dest_id", "state"}
 
 
 class StockMove(models.Model):
@@ -55,6 +67,13 @@ class StockMove(models.Model):
         """Vrai si l'appelant ne doit ni influencer le coût des articles, ni agir
         sur l'autre magasin."""
         return not self.env.su and not self.env.user.has_group(GROUPE_PROPRIETAIRE)
+
+    def _quinc_refuse_correction(self):
+        """Corriger un mouvement validé déplace du stock sans autre contrôle, et
+        fausse le coût moyen."""
+        if (self._quinc_hors_proprietaire()
+                and self.env.context.get(CLE_REBUT) is not MARQUE_REBUT):
+            raise AccessError(_("Seul le propriétaire corrige un mouvement déjà validé."))
 
     # Une nomenclature en kit (module mrp, non utilisé) recevrait des composants
     # sur la ligne d'achat du kit : elle demanderait d'assouplir cette contrainte.
@@ -106,8 +125,104 @@ class StockMove(models.Model):
         self._quinc_oublie_chaine()
         return lies.with_env(self.env)
 
+    def _quinc_par_le_transit(self):
+        """Seuls ces mouvements ont une suite dans l'autre magasin."""
+        return self.filtered(
+            lambda m: "transit" in (m.location_id.usage, m.location_dest_id.usage))
+
+    def _quinc_receptions(self):
+        """Parmi ces mouvements en superutilisateur, ceux par lesquels un magasin
+        reçoit un transfert. « Retour » sur une expédition n'en est pas une."""
+        return self.filtered(
+            lambda m: m.location_id.usage == "transit" and m.move_orig_ids
+            and m.origin_returned_move_id not in m.move_orig_ids)
+
+    def _quinc_transfert_complet(self):
+        """Tous les mouvements liés de proche en proche à celui-ci, lui compris."""
+        chaine = suivants = self
+        while suivants:
+            suivants = (suivants.move_orig_ids | suivants.move_dest_ids) - chaine
+            chaine |= suivants
+        return chaine
+
+    def _quinc_etat_du_transfert(self):
+        """Pour une réception, en superutilisateur : la quantité encore en transit
+        pour son magasin, les expéditions et les réceptions encore à faire."""
+        self.ensure_one()
+        transit = self.company_id.internal_transit_location_id
+        magasin = self.location_dest_id.warehouse_id
+        chaine = self._quinc_transfert_complet().filtered(
+            lambda m: m.product_id == self.product_id)
+        expedie = renvoye = recu = repris = 0
+        for ligne in chaine.filtered(lambda m: m.state == "done").move_line_ids:
+            quantite = ligne.quantity_product_uom
+            if ligne.location_dest_id == transit:
+                if ligne.location_id.warehouse_id == magasin:
+                    renvoye += quantite
+                else:
+                    expedie += quantite
+            if ligne.location_id == transit:
+                if ligne.location_dest_id.warehouse_id == magasin:
+                    recu += quantite
+                else:
+                    repris += quantite
+        # Ce que ce magasin a renvoyé attend l'autre : c'est repris en premier.
+        en_transit = expedie - recu - max(0, repris - renvoye)
+        a_faire = chaine.filtered(lambda m: m.state not in ("done", "cancel"))
+        envois = a_faire.filtered(
+            lambda m: m.location_dest_id == transit and m.location_id.warehouse_id != magasin)
+        receptions = a_faire.filtered(
+            lambda m: m.location_id == transit and m.location_dest_id.warehouse_id == magasin)
+        return en_transit, envois, receptions
+
+    def _quinc_refuse_abandon(self, en_transit, a_recevoir):
+        """Refuse de clore une réception en laissant de la marchandise en transit."""
+        arrondi = self.product_id.uom_id.rounding
+        if float_compare(en_transit, a_recevoir, precision_rounding=arrondi) > 0:
+            raise UserError(_(
+                "« %(article)s » : %(quantite)s %(unite)s de ce transfert resteraient en "
+                "transit. Recevez-les, gardez un reliquat pour les recevoir plus tard, ou "
+                "demandez à l'autre magasin de les reprendre (« Retour » sur son expédition).",
+                article=self.product_id.display_name, quantite=en_transit - a_recevoir,
+                unite=self.product_id.uom_id.name))
+
+    def _quinc_annule_envois(self, reception):
+        """Annule ces expéditions, que plus personne n'attend, et le dit au magasin
+        qui devait expédier. À n'appeler, en superutilisateur, qu'une fois vérifiés
+        les droits de l'utilisateur sur `reception`."""
+        for bon in self.picking_id:
+            articles = (self & bon.move_ids).product_id
+            bon.message_post(body=_(
+                "%(utilisateur)s n'attend plus « %(articles)s » (réception %(reception)s) : "
+                "l'expédition est annulée.",
+                utilisateur=self.env.user.name,
+                articles=", ".join(articles.mapped("display_name")),
+                reception=reception.picking_id.name or reception.reference))
+        self._action_cancel()
+
+    def _quinc_ajuste_receptions(self):
+        """Une réception n'attend que ce qui est en transit ou reste à expédier :
+        ni ce que l'autre magasin a renoncé à envoyer, ni moins que ce qui arrive."""
+        for reception in self:
+            if reception.state in ("done", "cancel"):
+                continue
+            en_transit, envois, receptions = reception._quinc_etat_du_transfert()
+            unite = reception.product_id.uom_id
+            ecart = (en_transit + sum(envois.mapped("product_qty"))
+                     - sum(receptions.mapped("product_qty")))
+            for attendue in receptions.sorted("id", reverse=True):
+                if float_is_zero(ecart, precision_rounding=unite.rounding):
+                    break
+                nouvelle = max(0, attendue.product_qty + ecart)
+                ecart -= nouvelle - attendue.product_qty
+                if float_is_zero(nouvelle, precision_rounding=unite.rounding):
+                    attendue._action_cancel()
+                else:
+                    attendue.product_uom_qty = unite._compute_quantity(
+                        nouvelle, attendue.product_uom)
+
     def _skip_push(self):
-        if self.env.su:
+        if self.env.su or not self._quinc_par_le_transit():
             return super()._skip_push()
         # Une simple question, sans écriture : ce mouvement a-t-il déjà une suite ?
         reponse = super(StockMove, self._quinc_chaine_complete())._skip_push()
@@ -115,10 +230,11 @@ class StockMove(models.Model):
         return reponse
 
     def _action_assign(self, force_qty=False):
-        if self.env.su:
+        par_transit = self.browse() if self.env.su else self._quinc_par_le_transit()
+        if not par_transit:
             return super()._action_assign(force_qty=force_qty)
         # Une réception ne se sert que de ce que l'autre magasin a expédié.
-        attendus = self._quinc_chaine_complete().filtered(
+        attendus = par_transit._quinc_chaine_complete().filtered(
             lambda m: m.location_id.usage == "transit" and m.move_orig_ids)
         self._quinc_oublie_chaine()
         if attendus:
@@ -130,79 +246,139 @@ class StockMove(models.Model):
             force_qty=force_qty)
 
     def _action_cancel(self):
-        if self.env.su:
+        par_transit = self.browse() if self.env.su else self._quinc_par_le_transit()
+        if not par_transit:
             return super()._action_cancel()
+        par_transit._quinc_verifie_ecriture()
+        ouverts = par_transit._quinc_chaine_complete().filtered(
+            lambda m: m.state not in ("done", "cancel"))
+        # Annuler sa réception annule l'expédition que l'autre magasin prépare ;
+        # déjà partie, la marchandise resterait en transit sans que nul ne l'attende.
+        abandons = []
+        for reception in ouverts._quinc_receptions():
+            en_transit, envois, receptions = reception._quinc_etat_du_transfert()
+            restantes = receptions - ouverts
+            reception._quinc_refuse_abandon(en_transit, sum(restantes.mapped("product_qty")))
+            if not restantes:
+                abandons.append((reception, envois - ouverts))
         # Annuler une expédition annule la réception que l'autre magasin attend.
-        envois = self._quinc_chaine_complete().filtered(
+        envoyes = ouverts.filtered(
             lambda m: m.location_dest_id.usage == "transit" and m.move_dest_ids)
+        if envoyes:
+            suites = envoyes.move_dest_ids._quinc_receptions()
+            super(StockMove, envoyes)._action_cancel()
+            suites._quinc_ajuste_receptions()
         self._quinc_oublie_chaine()
-        if envois:
-            envois.with_env(self.env)._quinc_verifie_ecriture()
-            super(StockMove, envois)._action_cancel()
-            self._quinc_oublie_chaine()
-        return super(StockMove, self - envois.with_env(self.env))._action_cancel()
+        resultat = super(StockMove, self - envoyes.with_env(self.env))._action_cancel()
+        for reception, envois in abandons:
+            envois.filtered(lambda m: m.state != "cancel")._quinc_annule_envois(reception)
+        self._quinc_oublie_chaine()
+        return resultat
+
+    def _quinc_libere_les_reprises(self):
+        """Avant que le magasin qui a expédié reprenne sa marchandise en transit :
+        libère la réservation de l'autre. Sinon Odoo la libère de lui-même, mais en
+        rompant le lien entre la réception et l'expédition."""
+        par_transit = self.browse() if self.env.su else self._quinc_par_le_transit()
+        if not par_transit:
+            return
+        complets = par_transit._quinc_chaine_complete()
+        reprises = complets.filtered(
+            lambda m: m.location_id.usage == "transit" and m.move_orig_ids
+        ) - complets._quinc_receptions()
+        if reprises:
+            reprises.with_env(self.env)._quinc_verifie_ecriture()
+            reprises._quinc_receptions_soeurs()._do_unreserve()
+        self._quinc_oublie_chaine()
+
+    def _quinc_receptions_soeurs(self):
+        """Les réceptions à faire des mêmes expéditions."""
+        return self.move_orig_ids.move_dest_ids._quinc_receptions().filtered(
+            lambda m: m.state not in ("done", "cancel"))
 
     def _action_done(self, cancel_backorder=False):
-        faits = super()._action_done(cancel_backorder=cancel_backorder)
+        self._quinc_libere_les_reprises()
+        faits = super(StockMove, self.with_context(
+            **{CLE_VALIDATION: MARQUE_VALIDATION}))._action_done(
+                cancel_backorder=cancel_backorder).with_env(self.env)
         faits._quinc_verifie_sorties_du_transit()
-        if not self.env.su:
-            # La marchandise expédiée est réservée pour la réception attendue.
-            suite = faits._quinc_chaine_complete().filtered(
-                lambda m: m.location_dest_id.usage == "transit").move_dest_ids
-            suite._action_assign()
-            faits._quinc_oublie_chaine()
+        par_transit = faits._quinc_par_le_transit()
+        if par_transit:
+            # L'utilisateur vient de valider ces mouvements avec ses propres droits.
+            par_transit._quinc_chaine_complete()._quinc_suit_le_transfert()
+            self._quinc_oublie_chaine()
         return faits
 
+    def _quinc_suit_le_transfert(self):
+        """Après la validation de ces mouvements, en superutilisateur : rien ne
+        reste en transit, ni à expédier, sans une réception qui l'attend."""
+        for reception in self._quinc_receptions():
+            en_transit, envois, receptions = reception._quinc_etat_du_transfert()
+            reception._quinc_refuse_abandon(en_transit, sum(receptions.mapped("product_qty")))
+            if envois and not receptions:
+                envois._quinc_annule_envois(reception)
+        # La marchandise expédiée est réservée pour la réception attendue.
+        suites = self.filtered(lambda m: m.location_dest_id.usage == "transit").move_dest_ids
+        suites._quinc_receptions()._quinc_ajuste_receptions()
+        suites |= self._quinc_receptions_soeurs()
+        suites.filtered(lambda m: m.state not in ("done", "cancel"))._action_assign()
+
     def _quinc_verifie_sorties_du_transit(self):
-        """Un magasin ne fait entrer du transit que ce qui lui a été expédié :
-        Odoo laisserait saisir davantage, ou recevoir la marchandise d'un autre
-        transfert."""
+        """Rien ne sort du transit que par le transfert qui l'y a mis, et jamais plus
+        que ce qui a été expédié. Quelle que soit la destination : Odoo laisserait
+        livrer à un client, ou mettre au rebut, la marchandise de l'autre magasin."""
         # Par les lignes : ce sont elles qui déplacent le stock.
-        recus = self.sudo().filtered(
-            lambda m: m.state == "done" and not m.is_inventory and any(
-                ligne.location_id == m.company_id.internal_transit_location_id
-                and ligne.location_dest_id.usage == "internal" for ligne in m.move_line_ids))
-        if not recus:
+        sortis = self.sudo().filtered(
+            lambda m: m.state == "done" and
+            m.company_id.internal_transit_location_id in m.move_line_ids.location_id)
+        if not sortis:
             return
-        recus._quinc_oublie_chaine()
-        for recu in recus:
-            chaine = suivants = recu
-            while suivants:
-                suivants = (suivants.move_orig_ids | suivants.move_dest_ids) - chaine
-                chaine |= suivants
+        sortis._quinc_oublie_chaine()
+        for sorti in sortis:
+            chaine = sorti._quinc_transfert_complet()
             # Le propriétaire peut récupérer une marchandise restée en transit.
-            if chaine == recu and not self._quinc_hors_proprietaire():
+            if chaine == sorti and not self._quinc_hors_proprietaire():
                 continue
-            transit = recu.company_id.internal_transit_location_id
+            transit = sorti.company_id.internal_transit_location_id
             lignes = chaine.filtered(
-                lambda m: m.state == "done" and m.product_id == recu.product_id).move_line_ids
-            expedie = sum(lignes.filtered(lambda l: l.location_dest_id == transit)
-                          .mapped("quantity_product_uom"))
-            sorti = sum(lignes.filtered(lambda l: l.location_id == transit)
-                        .mapped("quantity_product_uom"))
+                lambda m: m.state == "done" and m.product_id == sorti.product_id).move_line_ids
+            entree = sum(lignes.filtered(lambda l: l.location_dest_id == transit)
+                         .mapped("quantity_product_uom"))
+            sortie = sum(lignes.filtered(lambda l: l.location_id == transit)
+                         .mapped("quantity_product_uom"))
             if float_compare(
-                    sorti, expedie, precision_rounding=recu.product_id.uom_id.rounding) > 0:
+                    sortie, entree, precision_rounding=sorti.product_id.uom_id.rounding) > 0:
                 raise UserError(_(
-                    "« %(article)s » : vous ne pouvez pas recevoir plus que ce que l'autre "
-                    "magasin a expédié (%(quantite)s %(unite)s).",
-                    article=recu.product_id.display_name, quantite=expedie,
-                    unite=recu.product_id.uom_id.name))
-        recus._quinc_oublie_chaine()
+                    "« %(article)s » : la marchandise en transit ne sort que par le transfert "
+                    "qui l'y a mise, et pas au-delà de ce que l'autre magasin a expédié "
+                    "(%(quantite)s %(unite)s).",
+                    article=sorti.product_id.display_name, quantite=entree,
+                    unite=sorti.product_id.uom_id.name))
+        sortis._quinc_oublie_chaine()
 
     @api.model_create_multi
     def create(self, vals_list):
         reliquat = self.env.context.get(CLE_RELIQUAT) is MARQUE_RELIQUAT
+        # Avant et après, comme pour les lignes.
+        if any(vals.get("state") == "done" or self.env["stock.picking"].browse(
+                vals.get("picking_id")).state == "done" for vals in vals_list):
+            self._quinc_refuse_correction()
         if not reliquat and self._quinc_hors_proprietaire():
             # Odoo ne contrôle pas `groups` à la création. Zéro, et non rien : le
             # contexte pourrait fournir une valeur par défaut.
             vals_list = [{**vals, "price_unit": 0} for vals in vals_list]
         mouvements = super().create(vals_list)
         mouvements._quinc_verifie_emplacements()
+        if "done" in mouvements.mapped("state"):
+            self._quinc_refuse_correction()
         if not reliquat:
             mouvements._quinc_verifie_liens_de_prix()
             # Se rattacher de soi-même au mouvement d'un autre magasin donnerait
             # prise sur lui : l'annuler, ou réserver son stock.
-            if self._quinc_hors_proprietaire():
+            lies = any(
+                champ in vals or f"default_{champ}" in self.env.context
+                for champ in LIENS_DE_CHAINE for vals in vals_list)
+            if lies and self._quinc_hors_proprietaire():
                 mouvements._quinc_mouvements_lies().check_access("read")
         return mouvements
 
@@ -211,6 +387,11 @@ class StockMove(models.Model):
             self = self._quinc_mouvements_du_devis()
         # Odoo ne vérifie qu'après avoir déjà rédigé des messages de suivi.
         self.check_access("write")
+        if CHAMPS_D_UN_MOUVEMENT_FAIT & vals.keys() and (
+                "done" in self.mapped("state")
+                or vals.get("state") == "done"
+                and self.env.context.get(CLE_VALIDATION) is not MARQUE_VALIDATION):
+            self._quinc_refuse_correction()
         chaine = LIENS_DE_CHAINE & vals.keys() and self._quinc_hors_proprietaire()
         if chaine:
             # Odoo déplace des liens entre les mouvements d'un transfert qu'il fusionne.
@@ -246,10 +427,14 @@ class StockMove(models.Model):
     def _create_backorder(self):
         reliquats = super(StockMove, self.with_context(
             **{CLE_RELIQUAT: MARQUE_RELIQUAT}))._create_backorder()
-        self._quinc_oublie_chaine()
+        if self._quinc_par_le_transit():
+            self._quinc_oublie_chaine()
         return reliquats.with_env(self.env)
 
     def _prepare_move_split_vals(self, qty):
+        if not self._quinc_par_le_transit():
+            # Le prix n'est lisible que par le propriétaire.
+            return super(StockMove, self.sudo())._prepare_move_split_vals(qty)
         # Réception partielle : le reliquat reprend le prix du mouvement, et reste
         # lié au bon de l'autre magasin.
         vals = super(StockMove, self._quinc_chaine_complete())._prepare_move_split_vals(qty)

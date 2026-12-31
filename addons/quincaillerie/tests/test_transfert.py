@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, tagged
@@ -33,6 +35,29 @@ class QuincTransfertCommon(QuincAchatsCommon):
         return (self._stock(article, self.mag2), self._en_transit(article),
                 self._stock(article, self.mag1))
 
+    @contextmanager
+    def _refus(self, message):
+        """`assertRaises` d'Odoo annule ce qui a été écrit avant l'erreur ;
+        `assertRaisesRegex`, non."""
+        with self.assertRaises(UserError) as refus:
+            yield
+        self.assertIn(message, str(refus.exception))
+
+    def _en_cours(self, bon):
+        """Les bons du même transfert qui restent à faire."""
+        return self.env["stock.picking"].search([
+            ("group_id", "=", bon.group_id.id), ("state", "not in", ("done", "cancel"))])
+
+    def _sans_reliquat(self, bon, quantite, utilisateur):
+        """Le bouton « Pas de reliquat » de la confirmation d'Odoo."""
+        mouvement = self._comme(bon.move_ids, utilisateur)
+        mouvement.quantity = quantite
+        mouvement.picked = True
+        action = self._comme(bon, utilisateur).button_validate()
+        self.assertEqual(action["res_model"], "stock.backorder.confirmation")
+        return self.env[action["res_model"]].with_user(utilisateur).with_context(
+            action["context"]).create({}).process_cancel_backorder()
+
     def _saisit(self, bon, quantite, utilisateur):
         """Saisit la quantité et valide, sans reliquat ni confirmation."""
         mouvement = self._comme(bon.move_ids, utilisateur)
@@ -40,6 +65,12 @@ class QuincTransfertCommon(QuincAchatsCommon):
         mouvement.picked = True
         return self._comme(bon, utilisateur).with_context(
             skip_backorder=True).button_validate()
+
+    def _assistant_de_retour(self, bon, utilisateur, quantite):
+        assistant = self._comme(self.env["stock.return.picking"], utilisateur).with_context(
+            active_id=bon.id, active_model="stock.picking").create({})
+        assistant.product_return_moves.quantity = quantite
+        return self.env["stock.picking"].browse(assistant.action_create_returns()["res_id"])
 
 
 @tagged("post_install", "-at_install")
@@ -197,16 +228,18 @@ class TestTransfert(QuincTransfertCommon):
 
     def test_expedition_partielle_sans_reliquat(self):
         expedition, reception = self._demande()
-        self._comme(expedition, self.magasinier2)
         mouvement = self._comme(expedition.move_ids, self.magasinier2)
         mouvement.quantity = 3
         mouvement.picked = True
         self._comme(expedition, self.magasinier2).with_context(
             skip_backorder=True, picking_ids_not_to_backorder=expedition.ids).button_validate()
         self.assertEqual(expedition.state, "done")
+        # Ce qui n'arrivera jamais n'est plus attendu.
+        self.assertEqual(reception.move_ids.product_uom_qty, 3)
         self.assertEqual(reception.move_ids.quantity, 3)
-        self._recoit(reception, self.magasinier1, {self.article: 3})
+        self._recoit(reception, self.magasinier1)
         self.assertEqual(self._stocks(), (17, 0, 3))
+        self.assertFalse(self._en_cours(expedition))
 
     def test_reception_en_deux_fois(self):
         expedition, reception = self._demande()
@@ -312,12 +345,6 @@ class TestTransfert(QuincTransfertCommon):
         self._recoit(livraison, self.magasinier2)
         self.assertEqual(self._stocks(), (18, 0, 0))
         self.assertEqual(expedition.move_ids.quantity, 18)
-
-    def _assistant_de_retour(self, bon, utilisateur, quantite):
-        assistant = self._comme(self.env["stock.return.picking"], utilisateur).with_context(
-            active_id=bon.id, active_model="stock.picking").create({})
-        assistant.product_return_moves.quantity = quantite
-        return self.env["stock.picking"].browse(assistant.action_create_returns()["res_id"])
 
     def test_marchandise_rendue_a_l_autre_magasin(self):
         """MAG1 renvoie une partie de ce qu'il a reçu ; MAG2 la reprend."""
@@ -484,3 +511,372 @@ class TestReassort(QuincTransfertCommon):
         self.assertEqual(magasins.resupply_wh_ids, magasins)
         self.assertEqual(magasins.resupply_route_ids.company_id, societe)
         self.assertEqual((self.mag1 + self.mag2).resupply_wh_ids, self.mag1 + self.mag2)
+
+
+@tagged("post_install", "-at_install")
+class TestTransitProtege(QuincTransfertCommon):
+    """La marchandise en transit ne sort que par le transfert qui l'y a mise."""
+
+    def setUp(self):
+        super().setUp()
+        # 5 unités sont en route vers MAG1.
+        self.expedition, self.reception = self._demande()
+        self._recoit(self.expedition, self.magasinier2)
+        self.assertEqual(self._stocks(), (15, 5, 0))
+
+    def _bon(self, magasin, source, destination, utilisateur, **valeurs):
+        bon = self._comme(self.env["stock.picking"], utilisateur).create({
+            "picking_type_id": magasin.out_type_id.id,
+            "location_id": source.id, "location_dest_id": destination.id,
+            "move_ids": [Command.create({
+                "name": "Sortie", "product_id": self.article.id, "product_uom_qty": 5,
+                "location_id": source.id, "location_dest_id": destination.id, **valeurs})]})
+        bon.action_confirm()
+        return bon
+
+    def _verifie_intact(self):
+        self.assertEqual(self._stocks(), (15, 5, 0))
+        self.assertEqual(self.reception.move_ids.quantity, 5)
+
+    def test_sortie_du_transit_refusee(self):
+        rebut = self.env["stock.location"].search([
+            ("scrap_location", "=", True), ("company_id", "=", self.company.id)], limit=1)
+        self.assertTrue(rebut)
+        for destination in (self.env.ref("stock.stock_location_customers"),
+                            self.env.ref("stock.stock_location_suppliers"), rebut):
+            for utilisateur, magasin in ((self.magasinier1, self.mag1),
+                                         (self.magasinier2, self.mag2),
+                                         (self.responsable1, self.mag1)):
+                with self.subTest(destination=destination.name, utilisateur=utilisateur.login):
+                    with self.assertRaises(UserError):
+                        self._saisit(
+                            self._bon(magasin, self.transit, destination, utilisateur),
+                            5, utilisateur)
+        self._verifie_intact()
+
+    def test_sortie_deguisee_en_inventaire(self):
+        clients = self.env.ref("stock.stock_location_customers")
+        with self.assertRaises(UserError):
+            self._saisit(self._bon(self.mag2, self.transit, clients, self.magasinier2,
+                                   is_inventory=True), 5, self.magasinier2)
+        self._verifie_intact()
+
+    def test_livraison_melangee(self):
+        """Une livraison normale dont une ligne est prise au transit."""
+        clients = self.env.ref("stock.stock_location_customers")
+        bon = self._bon(self.mag2, self.mag2.lot_stock_id, clients, self.magasinier2)
+        with self.assertRaises(UserError):
+            ligne = self._comme(bon.move_line_ids, self.magasinier2)
+            ligne.write({"quantity": 3})
+            self._comme(self.env["stock.move.line"], self.magasinier2).create({
+                "move_id": bon.move_ids.id, "picking_id": bon.id,
+                "product_id": self.article.id, "quantity": 2,
+                "location_id": self.transit.id, "location_dest_id": clients.id})
+            bon.move_ids.picked = True
+            self._comme(bon, self.magasinier2).button_validate()
+        self._verifie_intact()
+
+    def test_transit_choisi_a_lecran(self):
+        self.env.invalidate_all()
+        ecran = Form(self.env["stock.picking"].with_user(self.magasinier2).with_context(
+            default_picking_type_id=self.mag2.out_type_id.id))
+        ecran.location_id = self.transit
+        with ecran.move_ids_without_package.new() as mouvement:
+            mouvement.product_id = self.article
+            mouvement.product_uom_qty = 5
+        bon = ecran.save()
+        bon.action_confirm()
+        with self.assertRaises(UserError):
+            self._saisit(bon, 5, self.magasinier2)
+        self._verifie_intact()
+
+    def test_reprise_par_le_magasin_qui_donne(self):
+        """« Retour » sur son expédition, pendant que l'autre l'attend."""
+        reprise = self._assistant_de_retour(self.expedition, self.magasinier2, 2)
+        self._recoit(reprise, self.magasinier2)
+        self.assertEqual(self._stocks(), (17, 3, 0))
+        self.assertEqual(self.reception.move_ids.quantity, 3)
+        self._sans_reliquat(self.reception, 3, self.magasinier1)
+        self.assertEqual(self._stocks(), (17, 0, 3))
+        self.assertFalse(self._en_cours(self.expedition))
+
+
+@tagged("post_install", "-at_install")
+class TestTransfertJamaisPerdu(QuincTransfertCommon):
+    """Rien ne reste en transit sans que quelqu'un ait à le recevoir."""
+
+    def test_reception_annulee_avant_lexpedition(self):
+        expedition, reception = self._demande()
+        self._comme(reception, self.magasinier1).action_cancel()
+        self.assertEqual((expedition.state, reception.state), ("cancel", "cancel"))
+        note = "".join(self._comme(expedition, self.magasinier2).message_ids.mapped("body"))
+        self.assertIn(self.magasinier1.name, note)
+        quant = self.env["stock.quant"].search([
+            ("product_id", "=", self.article.id),
+            ("location_id", "=", self.mag2.lot_stock_id.id)])
+        self.assertEqual(quant.reserved_quantity, 0)
+        self.assertEqual(self._stocks(), (20, 0, 0))
+
+    def test_expedition_annulee_seulement_par_qui_recoit(self):
+        """Le passage en superutilisateur ne s'ouvre pas à un autre."""
+        expedition, reception = self._demande()
+        for utilisateur in (self.magasinier2, self.vendeur1):
+            with self.assertRaises(AccessError):
+                self._comme(reception, utilisateur).action_cancel()
+            with self.assertRaises(AccessError):
+                self._comme(reception.move_ids, utilisateur)._action_cancel()
+        self.assertEqual((expedition.state, reception.state), ("assigned", "waiting"))
+
+    def test_reception_annulee_apres_lexpedition(self):
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2)
+        with self._refus("transit"):
+            self._comme(reception, self.magasinier1).action_cancel()
+        self.assertEqual(reception.state, "assigned")
+        reprise = self._assistant_de_retour(expedition, self.magasinier2, 5)
+        with self._refus("transit"):
+            self._comme(reception, self.magasinier1).action_cancel()
+        self._recoit(reprise, self.magasinier2)
+        self._comme(reception, self.magasinier1).action_cancel()
+        self.assertEqual(reception.state, "cancel")
+        self.assertEqual(self._stocks(), (20, 0, 0))
+
+    def test_reliquat_de_reception_obligatoire(self):
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2)
+        with self._refus("transit"):
+            self._sans_reliquat(reception, 3, self.magasinier1)
+        # Baisser la demande n'y change rien.
+        with self._refus("transit"):
+            self._comme(reception.move_ids, self.magasinier1).product_uom_qty = 3
+            self._saisit(reception, 3, self.magasinier1)
+        self.assertEqual(self._stocks(), (15, 5, 0))
+        self._recoit(reception, self.magasinier1, {self.article: 3})
+        self.assertEqual(self._stocks(), (15, 2, 3))
+        self._recoit(self._en_cours(expedition), self.magasinier1)
+        self.assertEqual(self._stocks(), (15, 0, 5))
+
+    def test_reception_close_avant_le_reste_de_lexpedition(self):
+        """3 sur 5 expédiés, le reste à venir : MAG1 n'en veut plus."""
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2, {self.article: 3})
+        reste = self._en_cours(expedition) - reception
+        self.assertEqual(reste.picking_type_id, self.mag2.out_type_id)
+        self._sans_reliquat(reception, 3, self.magasinier1)
+        self.assertEqual(reste.state, "cancel")
+        self.assertIn(self.magasinier1.name, "".join(reste.message_ids.mapped("body")))
+        self.assertEqual(self._stocks(), (17, 0, 3))
+        self.assertFalse(self._en_cours(expedition))
+
+    def test_reste_de_lexpedition_annule(self):
+        """MAG1 a déjà reçu ce qui est parti ; MAG2 annule le reste."""
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2, {self.article: 3})
+        self._recoit(reception, self.magasinier1, {self.article: 3})
+        envoi = self._en_cours(expedition).filtered(
+            lambda t: t.picking_type_id == self.mag2.out_type_id)
+        self._comme(envoi, self.magasinier2).action_cancel()
+        self.assertFalse(self._en_cours(expedition))
+        self.assertEqual(self._stocks(), (17, 0, 3))
+
+    def test_expedition_superieure_a_la_demande(self):
+        expedition, reception = self._demande()
+        self._saisit(expedition, 7, self.magasinier2)
+        self.assertEqual(self._stocks(), (13, 7, 0))
+        self.assertEqual(reception.move_ids.quantity, 7)
+        self._recoit(reception, self.magasinier1)
+        self.assertEqual(self._stocks(), (13, 0, 7))
+
+    def test_plusieurs_articles(self):
+        """Un article envoyé, l'autre refusé : seul le second est annulé."""
+        autre = self._cree_article("Écrou test")
+        self.env["stock.quant"]._update_available_quantity(autre, self.mag2.lot_stock_id, 9)
+        demande = self.env["quinc.transfert.demande"].with_user(self.magasinier1).create({
+            "warehouse_dest_id": self.mag1.id, "warehouse_src_id": self.mag2.id,
+            "line_ids": [Command.create({"product_id": a.id, "quantity": 5})
+                         for a in (self.article, autre)]})
+        reception = self.env["stock.picking"].browse(demande.action_demander()["res_id"])
+        expedition = self._en_cours(reception) - reception
+        envoye = expedition.move_ids.filtered(lambda m: m.product_id == self.article)
+        refuse = expedition.move_ids - envoye
+        self._comme(refuse, self.magasinier2).quantity = 0
+        self._comme(envoye, self.magasinier2).picked = True
+        self._comme(expedition, self.magasinier2).with_context(
+            skip_backorder=True, picking_ids_not_to_backorder=expedition.ids).button_validate()
+        etats = {m.product_id: m.state for m in reception.move_ids}
+        self.assertEqual(etats, {self.article: "assigned", autre: "cancel"})
+        self._recoit_attendu(reception)
+        self.assertEqual(self._stocks(), (15, 0, 5))
+        self.assertEqual(self._stocks(autre), (9, 0, 0))
+
+    def _recoit_attendu(self, reception):
+        self._comme(reception.move_ids.filtered(lambda m: m.state == "assigned"),
+                    self.magasinier1).picked = True
+        self._comme(reception, self.magasinier1).with_context(
+            skip_backorder=True).button_validate()
+        self.assertEqual(reception.state, "done")
+
+    def test_retour_en_route_ne_bloque_pas_le_reste(self):
+        """Ce que MAG1 a renvoyé n'est pas attendu par MAG1."""
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2, {self.article: 3})
+        self._recoit(reception, self.magasinier1, {self.article: 3})
+        self._recoit(self._assistant_de_retour(reception, self.magasinier1, 1),
+                     self.magasinier1)
+        self.assertEqual(self._stocks(), (17, 1, 2))
+        arrivee = self._en_cours(expedition).filtered(
+            lambda t: t.picking_type_id == self.mag1.in_type_id)
+        self.assertEqual(arrivee.move_ids.product_uom_qty, 2)
+        self._comme(arrivee, self.magasinier1).action_cancel()
+        self.assertFalse(self._en_cours(expedition))
+        self._recoit(self._assistant_de_retour(expedition, self.magasinier2, 1),
+                     self.magasinier2)
+        self.assertEqual(self._stocks(), (18, 0, 2))
+
+
+@tagged("post_install", "-at_install")
+class TestMouvementValide(QuincTransfertCommon):
+    """Seul le propriétaire corrige un mouvement déjà validé."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.responsable2 = cls._cree_utilisateur(
+            "r2", "quincaillerie.group_quinc_responsable", ["MAG2"])
+
+    def _gestes(self, bon):
+        mouvement, ligne = bon.move_ids, bon.move_line_ids
+        Ligne = self.env["stock.move.line"]
+        nouvelle = {
+            "picking_id": bon.id, "product_id": mouvement.product_id.id, "quantity": 4,
+            "location_id": bon.location_id.id, "location_dest_id": bon.location_dest_id.id}
+        autre = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": bon.picking_type_id.warehouse_id.lot_stock_id.id})
+        return {
+            "quantité du mouvement": lambda u: self._comme(mouvement, u).write({"quantity": 6}),
+            "mouvement à zéro": lambda u: self._comme(mouvement, u).write({"quantity": 0}),
+            "quantité de la ligne": lambda u: self._comme(ligne, u).write({"quantity": 6}),
+            "ligne du mouvement": lambda u: self._comme(mouvement, u).write(
+                {"move_line_ids": [Command.update(ligne.id, {"quantity": 6})]}),
+            "ligne ajoutée au mouvement": lambda u: self._comme(Ligne, u).create(
+                {**nouvelle, "move_id": mouvement.id}),
+            "ligne ajoutée au bon": lambda u: self._comme(Ligne, u).create(nouvelle),
+            "ligne supprimée": lambda u: self._comme(ligne, u).unlink(),
+            "unité de la ligne": lambda u: self._comme(ligne, u).write(
+                {"product_uom_id": self.env.ref("uom.product_uom_dozen").id}),
+            "emplacement de la ligne": lambda u: self._comme(ligne, u).write(
+                {"location_dest_id": autre.id}),
+            "état du mouvement": lambda u: self._comme(mouvement, u).write({"state": "draft"}),
+            "état de la ligne": lambda u: self._comme(ligne, u).write({"state": "assigned"}),
+        }
+
+    def _verifie_refus(self, bon, utilisateurs):
+        avant = self._stocks()
+        for utilisateur in utilisateurs:
+            for geste, action in self._gestes(bon).items():
+                with self.subTest(geste=geste, utilisateur=utilisateur.login, bon=bon.name), \
+                        self._refus("Seul le propriétaire"):
+                    action(utilisateur)
+        self.assertEqual(self._stocks(), avant)
+
+    def test_reception_et_expedition_d_un_transfert(self):
+        expedition, reception = self._demande(2)
+        self._recoit(expedition, self.magasinier2)
+        self._recoit(reception, self.magasinier1)
+        self._verifie_refus(reception, (self.magasinier1, self.responsable1))
+        self._verifie_refus(expedition, (self.magasinier2, self.responsable2))
+        self.assertEqual(self._stocks(), (18, 0, 2))
+
+    def test_reception_ordinaire(self):
+        achat = self._commande(self.fournisseur, self.mag1, [(self.article, 2, self.unite, 1000)])
+        reception = self._recoit(achat.picking_ids, self.magasinier1).sudo()
+        self._verifie_refus(reception, (self.magasinier1, self.responsable1))
+        self.assertEqual(achat.order_line.qty_received, 2)
+
+    def test_livraison_ordinaire(self):
+        """Corrigée puis rendue pour plus que livré, elle fausserait le coût."""
+        clients = self.env.ref("stock.stock_location_customers")
+        livraison = self._comme(self.env["stock.picking"], self.magasinier2).create({
+            "picking_type_id": self.mag2.out_type_id.id,
+            "location_id": self.mag2.lot_stock_id.id, "location_dest_id": clients.id,
+            "move_ids": [Command.create({
+                "name": "Livraison", "product_id": self.article.id, "product_uom_qty": 2,
+                "location_id": self.mag2.lot_stock_id.id, "location_dest_id": clients.id})]})
+        livraison.action_confirm()
+        self._recoit(livraison, self.magasinier2)
+        self._verifie_refus(livraison.sudo(), (self.magasinier2, self.responsable2))
+
+    def test_a_lecran(self):
+        _expedition, reception = self._demande(2)
+        self._recoit(_expedition, self.magasinier2)
+        self._recoit(reception, self.magasinier1)
+        # Le bouton « Déverrouiller » est offert à tous.
+        self._comme(reception, self.magasinier1).action_toggle_is_locked()
+        self.env.invalidate_all()
+        with self._refus("Seul le propriétaire"):
+            with Form(reception.with_user(self.magasinier1)) as ecran:
+                with ecran.move_ids_without_package.edit(0) as mouvement:
+                    mouvement.quantity = 6
+        self.assertEqual(self._stocks(), (18, 0, 2))
+
+    def test_etat_fait_non_imitable(self):
+        """Déclarer « fait » sans valider, ou imiter la marque de la validation."""
+        expedition, _reception = self._demande(2)
+        mouvement, ligne = expedition.move_ids, expedition.move_line_ids
+        marque = {"quinc_flux_validation": "-".join(["flux", "validation"])}
+        valeurs = {
+            "move_id": mouvement.id, "picking_id": expedition.id, "state": "done",
+            "product_id": self.article.id, "quantity": 3,
+            "location_id": expedition.location_id.id,
+            "location_dest_id": expedition.location_dest_id.id}
+        for contexte in ({}, marque):
+            with self._refus("Seul le propriétaire"):
+                self._comme(mouvement, self.magasinier2).with_context(
+                    **contexte).write({"state": "done"})
+            with self._refus("Seul le propriétaire"):
+                self._comme(ligne, self.magasinier2).with_context(
+                    **contexte).write({"state": "done"})
+            with self._refus("Seul le propriétaire"):
+                self._comme(self.env["stock.move.line"], self.magasinier2).with_context(
+                    **contexte).create(valeurs)
+        self.assertEqual(self._stocks(), (20, 0, 0))
+
+    def test_le_proprietaire_corrige(self):
+        expedition, reception = self._demande(2)
+        self._recoit(expedition, self.magasinier2)
+        self._recoit(reception, self.magasinier1)
+        self._comme(expedition.move_ids, self.patron).quantity = 3
+        self._comme(reception.move_line_ids, self.patron).quantity = 3
+        self.assertEqual(self._stocks(), (17, 0, 3))
+        achat = self._commande(self.fournisseur, self.mag1, [(self.article, 2, self.unite, 1000)])
+        self._recoit(achat.picking_ids, self.magasinier1)
+        self._comme(achat.picking_ids.move_ids, self.patron).quantity = 4
+        self.assertEqual(self._stocks(), (17, 0, 7))
+
+    def test_mise_au_rebut(self):
+        """Depuis le stock, puis depuis un bon déjà validé : dans ce cas, Odoo crée
+        d'emblée un mouvement fait."""
+        expedition, reception = self._demande(5)
+        self._recoit(expedition, self.magasinier2)
+        self._recoit(reception, self.magasinier1)
+        for utilisateur, bon in ((self.magasinier1, False), (self.responsable1, False),
+                                 (self.magasinier1, reception), (self.responsable1, reception)):
+            avant = self._stocks()[2]
+            rebut = self._comme(self.env["stock.scrap"], utilisateur).create({
+                "product_id": self.article.id, "scrap_qty": 1,
+                "location_id": self.mag1.lot_stock_id.id,
+                "picking_id": bon and bon.id})
+            rebut.action_validate()
+            self.assertEqual(rebut.state, "done")
+            self.assertEqual(self._stocks()[2], avant - 1)
+
+    def test_rebut_du_transit_refuse(self):
+        """Depuis un bon déjà validé, il échapperait au contrôle de la validation."""
+        expedition, _reception = self._demande(5)
+        self._recoit(expedition, self.magasinier2)
+        for utilisateur in (self.magasinier2, self.responsable2):
+            with self.assertRaises(AccessError):
+                self._comme(self.env["stock.scrap"], utilisateur).create({
+                    "product_id": self.article.id, "scrap_qty": 5,
+                    "location_id": self.transit.id, "picking_id": expedition.id})
+        self.assertEqual(self._stocks(), (15, 5, 0))

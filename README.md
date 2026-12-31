@@ -142,9 +142,13 @@ Limites :
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
 - d'un magasin à l'autre, la marchandise passe par l'emplacement de transit de la société
   (menu « Stock du magasin », « Demander un transfert ») : un magasin ne reçoit que ce que
-  l'autre a expédié. Annuler l'expédition annule la réception attendue, mais **l'inverse n'est
-  pas vrai** : le magasin qui annule sa réception doit prévenir l'autre, sinon la marchandise
-  expédiée reste en transit et seul le propriétaire peut l'en sortir ;
+  l'autre a expédié. Annuler l'expédition annule la réception attendue, et inversement, tant
+  que rien n'est parti. Une fois la marchandise en transit, la réception ne peut être ni
+  annulée ni validée « sans reliquat » : il faut la recevoir, ou demander au magasin qui l'a
+  expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne peut la sortir
+  du transit, sauf le propriétaire ;
+- **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
+  supprimée). Les autres font un « Retour », ou une correction de stock ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ne peut ni lire ni choisir le prix d'un mouvement de stock, mais peut, par un
