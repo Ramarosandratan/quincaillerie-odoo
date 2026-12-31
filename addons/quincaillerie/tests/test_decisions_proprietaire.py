@@ -119,9 +119,9 @@ class TestFicheArticle(QuincDecisionsCommon):
         fiche.name = "Câble renommé"
         fiche.save()
         self.assertEqual(self.neuf.name, "Câble renommé")
-        fiche.list_price = 1
-        with self.assertRaises(AccessError):
-            fiche.save()
+        # Grisé à l'écran ; l'écriture directe est refusée par `test_champs_refuses`.
+        with self.assertRaisesRegex(AssertionError, "readonly"):
+            fiche.list_price = 1
 
     def test_plusieurs_articles_dont_un_seul_change(self):
         autre = self._cree_article("Autre", list_price=1)

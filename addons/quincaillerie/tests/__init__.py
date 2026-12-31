@@ -10,3 +10,4 @@ from . import test_reassort
 from . import test_etiquettes
 from . import test_valeurs_par_defaut
 from . import test_decisions_proprietaire
+from . import test_catalogue_reserve

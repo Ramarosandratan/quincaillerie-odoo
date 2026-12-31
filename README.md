@@ -244,11 +244,13 @@ Limites :
   ni remettre une valeur dont la variante est archivée, ni ajouter un attribut à plusieurs valeurs
   à un article simple qui a déjà servi : le propriétaire s'en charge ;
 - **prix de vente, unités et réglages des articles sont réservés au propriétaire** : sur un article
-  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les unités
-  de vente et d'achat, la famille, le type, le suivi, les routes et la règle de facturation des
-  achats. Lui seul crée ou modifie une unité de mesure, et règle la méthode de coût, la valorisation
-  et les comptes de stock d'une famille. Un responsable crée un article avec son prix de vente, et
-  modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les taxes,
+  les unités de vente et d'achat, la famille, le type, le suivi, les routes et la règle de
+  facturation des achats ; ces champs sont grisés pour les autres sur la fiche article. Lui seul crée
+  ou modifie une unité de mesure, une liste de prix ou un menu composé, et règle la méthode de coût,
+  la valorisation, les comptes de stock, les routes et la famille parente d'une famille. Lui seul lance
+  à la main le calcul des réassorts (`run_scheduler`). Un responsable crée un article avec son prix de
+  vente, et modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
 - **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
   une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
   propriétaire le fait ;
@@ -260,9 +262,6 @@ Limites :
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée).
   Odoo ne laisse personne supprimer une ligne d'un document validé : le propriétaire met sa
   quantité à zéro. Les autres font un « Retour », ou un comptage que le responsable valide ;
-- **les comptages en cours de l'autre magasin sont lisibles** : la quantité comptée, l'écart et le nom
-  du compteur (`stock.quant`), à l'écran ou par un appel technique (RPC). Ils ne sont pas
-  modifiables. Ils seront masqués à l'étape 3 ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,

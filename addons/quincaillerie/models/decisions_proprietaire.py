@@ -1,8 +1,9 @@
 """Les fiches communes aux deux magasins, hors articles, que seul le propriétaire décide.
 
 La caisse (`point_of_sale`) donne au responsable tous les droits sur les unités de
-mesure, les familles et les attributs. Or changer une unité déjà utilisée change le
-stock qu'elle fait entrer et le coût moyen, dans les deux magasins."""
+mesure, les familles, les attributs, les listes de prix et les menus composés. Or changer
+une unité déjà utilisée change le stock qu'elle fait entrer et le coût moyen, dans les deux
+magasins ; une liste de prix ou un supplément change ce que paie le client."""
 from odoo import api, models
 from odoo.exceptions import AccessError
 from odoo.tools import clean_context
@@ -15,12 +16,22 @@ CHAMPS_DE_VALORISATION = {
     "property_stock_account_input_categ_id", "property_stock_account_output_categ_id",
     "property_stock_valuation_account_id"}
 
+# D'où viennent les articles d'une famille, par elle-même ou par sa famille parente.
+CHAMPS_D_APPROVISIONNEMENT = {"route_ids", "parent_id"}
+
 
 def _verifie_unites(modele):
     if not _decide_seul(modele.env):
         raise AccessError(modele.env._(
             "Seul le propriétaire crée, modifie ou supprime une unité de mesure : elle est "
             "commune aux deux magasins, et la changer fausserait le stock et les coûts."))
+
+
+def _verifie_prix(modele):
+    if not _decide_seul(modele.env):
+        raise AccessError(modele.env._(
+            "Seul le propriétaire crée, modifie ou supprime une liste de prix ou un menu "
+            "composé : ils changent les prix de vente des deux magasins."))
 
 
 class UomCategory(models.Model):
@@ -74,7 +85,8 @@ class ProductCategory(models.Model):
         return familles
 
     def write(self, vals):
-        _verifie_champs_reserves(self, vals, CHAMPS_DE_VALORISATION)
+        _verifie_champs_reserves(
+            self, vals, CHAMPS_DE_VALORISATION | CHAMPS_D_APPROVISIONNEMENT)
         return super().write(vals)
 
 
@@ -109,3 +121,86 @@ class ProductTemplateAttributeValue(models.Model):
     def write(self, vals):
         _verifie_champs_reserves(self, vals, {"price_extra"})
         return super().write(vals)
+
+
+class ProductPricelist(models.Model):
+    _inherit = "product.pricelist"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        _verifie_prix(self)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        _verifie_prix(self)
+        return super().write(vals)
+
+    def unlink(self):
+        _verifie_prix(self)
+        return super().unlink()
+
+
+class ProductPricelistItem(models.Model):
+    _inherit = "product.pricelist.item"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        _verifie_prix(self)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        _verifie_prix(self)
+        return super().write(vals)
+
+    def unlink(self):
+        _verifie_prix(self)
+        return super().unlink()
+
+
+class ProductCombo(models.Model):
+    _inherit = "product.combo"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        _verifie_prix(self)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        _verifie_prix(self)
+        return super().write(vals)
+
+    def unlink(self):
+        _verifie_prix(self)
+        return super().unlink()
+
+
+class ProductComboItem(models.Model):
+    _inherit = "product.combo.item"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        _verifie_prix(self)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        _verifie_prix(self)
+        return super().write(vals)
+
+    def unlink(self):
+        # Changer les variantes d'un article supprime leurs lignes de menu, même sans aucune.
+        if self:
+            _verifie_prix(self)
+        return super().unlink()
+
+
+class ProcurementGroup(models.Model):
+    _inherit = "procurement.group"
+
+    @api.model
+    def run_scheduler(self, use_new_cursor=False, company_id=False):
+        # Il commande et réserve pour tous les magasins. Le travail planifié passe : il
+        # tourne en superutilisateur.
+        if not _decide_seul(self.env):
+            raise AccessError(self.env._(
+                "Seul le propriétaire lance le calcul des réassorts des deux magasins."))
+        return super().run_scheduler(use_new_cursor=use_new_cursor, company_id=company_id)

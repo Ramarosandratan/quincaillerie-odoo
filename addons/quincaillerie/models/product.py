@@ -18,7 +18,7 @@ GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 # ou son coût dans les deux magasins.
 CHAMPS_RESERVES = {
     "list_price", "lst_price", "uom_id", "uom_po_id", "tracking", "purchase_method",
-    "route_ids", "is_storable", "type", "categ_id",
+    "route_ids", "is_storable", "type", "categ_id", "taxes_id", "supplier_taxes_id",
     # La fiche d'une variante : en changer changerait tout ce qui précède.
     "product_tmpl_id"}
 
@@ -105,6 +105,21 @@ class ProductTemplate(models.Model):
     _inherit = "product.template"
 
     standard_price = fields.Float(groups=GROUPE_PROPRIETAIRE)
+    quinc_reglages_reserves = fields.Boolean(
+        compute="_compute_quinc_reglages_reserves",
+        help="Article existant dont l'utilisateur ne change ni le prix ni les réglages : "
+             "ses écrans les grisent.")
+
+    @api.depends_context("uid")
+    def _compute_quinc_reglages_reserves(self):
+        reserves = not _decide_seul(self.env)
+        for fiche in self:
+            fiche.quinc_reglages_reserves = reserves and bool(fiche._origin)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Odoo ajoute les taxes des autres sociétés après avoir créé l'article.
+        return super(ProductTemplate, _pour_creation(self)).create(vals_list).with_env(self.env)
 
     def write(self, vals):
         _verifie_archivage(self, vals)

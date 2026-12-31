@@ -369,8 +369,8 @@ class TestSeuilsProteges(QuincSeuilsCommon):
                                      temoin.order_line.date_planned.date())
 
     def test_planificateur_sans_valeur_de_l_appelant(self):
-        """`run_scheduler` est une méthode publique."""
-        for utilisateur in (self.magasinier1, self.responsable1):
+        """`run_scheduler` est une méthode publique, réservée au propriétaire."""
+        for utilisateur in (self.patron,):
             with self.subTest(utilisateur=utilisateur.login):
                 article = self._article_automatique(utilisateur.login)
                 self._comme(self.env["procurement.group"], utilisateur).with_context(
