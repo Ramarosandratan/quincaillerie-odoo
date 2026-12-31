@@ -9,6 +9,10 @@
         <!-- Ne doit jamais devenir la liste par défaut du stock. -->
         <field name="priority">1000</field>
         <field name="arch" type="xml">
+            <!-- Sans les lignes d'exemple, prises pour de vrais comptages. -->
+            <list position="attributes">
+                <attribute name="sample">0</attribute>
+            </list>
             <field name="product_id" position="attributes">
                 <attribute name="string">Article</attribute>
             </field>

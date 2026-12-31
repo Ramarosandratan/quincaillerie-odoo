@@ -513,6 +513,9 @@ class TestMenusStock(QuincAchatsCommon):
                     arch = self._comme(self.env["stock.picking"], self.magasinier1).get_view(
                         vues[mode], mode)["arch"]
                     self.assertEqual(etree.fromstring(arch).get("sample"), "0")
+        arch = self._comme(self.env["stock.quant"], self.magasinier1).get_view(
+            self.env.ref("quincaillerie.view_quinc_inventaire").id, "list")["arch"]
+        self.assertEqual(etree.fromstring(arch).get("sample"), "0")
 
     def _menus(self, utilisateur):
         visibles = self._comme(self.env["ir.ui.menu"], utilisateur)._visible_menu_ids()
