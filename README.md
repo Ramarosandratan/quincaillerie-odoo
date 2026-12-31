@@ -5,7 +5,8 @@ avec Odoo Community ; les vendeurs encaissent et scannent les articles depuis le
 
 ## Prérequis
 
-- Docker Desktop (conteneurs Linux), démarré
+- Docker Desktop (conteneurs Linux), démarré, avec Docker Compose 2.20 ou plus récent
+  (`docker compose version`)
 - git
 
 ## Démarrer
@@ -15,13 +16,33 @@ avec Odoo Community ; les vendeurs encaissent et scannent les articles depuis le
 
 ```bash
 cp .env.example .env        # PowerShell : Copy-Item .env.example .env
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
 Odoo répond sur <http://localhost:8069>. Au premier démarrage, la base `quinc` est créée
-(sans données de démonstration), ce qui prend environ une minute.
+(sans données de démonstration), ce qui prend environ une minute. C'est un Odoo nu : il faut
+ensuite y installer **l'un des deux**, le module seul (ci-dessous) ou
+[la démonstration](#données-de-démonstration).
 
-Arrêter (les données sont conservées dans les volumes `quinc-db` et `quinc-filestore`) :
+### Installer le module, sans la démonstration
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+**À installer sur une base vide**, sans comptabilité déjà en place : les taxes par défaut du
+plan comptable générique ne sont retirées que si c'est ce module qui charge le plan.
+
+### Compte administrateur
+
+Une base neuve a un seul compte : identifiant `admin`, mot de passe `admin`. Le port 8069
+est publié sur **toutes les interfaces réseau** du poste, pas seulement sur `localhost` :
+**changer ce mot de passe avant d'ouvrir le pare-feu** pour l'essai sur téléphone.
+
+### Arrêter
+
+Les données sont conservées dans les volumes `quinc-db` et `quinc-filestore` :
 
 ```bash
 docker compose -f docker/docker-compose.yml down
@@ -40,13 +61,17 @@ docker compose -f docker/docker-compose.yml run --rm odoo-test
 
 La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`
 et `quincaillerie_demo` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
-aussi si l'un des modules n'a pas pu être installé.
+aussi si l'un des modules n'a pas pu être installé ou si aucun test n'a tourné.
+
+GitHub Actions lance la même commande à chaque envoi et à chaque demande de fusion
+(`.github/workflows/tests.yml`).
 
 ## Données de démonstration
 
 > **Ne jamais installer `quincaillerie_demo` en production.** Le dépôt est public et les
 > mots de passe de ses comptes sont identiques aux identifiants : n'importe qui pourrait
-> se connecter. N'exposez pas sur Internet un serveur qui a ce module.
+> se connecter. Avant de montrer la démonstration sur un serveur accessible depuis Internet,
+> changer les mots de passe de tous ses comptes (à prévoir dans le plan du serveur d'essai).
 
 Sur le poste d'essai, pile démarrée :
 
@@ -83,8 +108,31 @@ Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les prix d'achat
-et les marges sont réservés au propriétaire. Limites :
+et les marges sont réservés au propriétaire.
 
+**Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
+générique par le plan malgache (PCG 2005).
+
+Limites :
+
+- **vendeur et stock** : le rôle Vendeur inclut pour l'instant le groupe « utilisateur du
+  stock » d'Odoo. Un vendeur peut donc, **dans son magasin**, ajuster un inventaire, mettre
+  des articles au rebut et valider une réception, alors que la conception ne lui donne que
+  la caisse, les devis et la consultation du stock. Conservé tel quel à l'étape 1 ; à
+  décider avec le propriétaire, puis à régler à l'étape 2 ;
+- **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
+  utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
+  émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),
+  d'autre part aux entrées et sorties d'espèces et aux écarts de clôture
+  (`account.bank.statement.line` des sessions). Ces données de l'autre magasin sont lisibles
+  par un accès technique (RPC) et ne sont pas encore masquées ; à fermer à l'étape 3, avec
+  l'isolation des devis ;
+- **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
+  l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
+  couverts : changer la catégorie ou la méthode de coût d'un article en tant que
+  Responsable, un réapprovisionnement (achat ou à la commande) déclenché par un utilisateur,
+  la validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des
+  parcours par rôle après l'ajout de chaque module communautaire ;
 - hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
   transit (flux construit à l'étape 2) ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
@@ -118,5 +166,9 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | `addons/` | modules maison (montés sur `/mnt/extra-addons`) |
 | `oca/` | modules de l'OCA (montés sur `/mnt/oca`) |
 | `docker/` | image, services Compose et configuration d'Odoo |
-| `docs/` | conception et plans |
+| `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
+| `docs/questions-proprietaire.md` | questions à poser au propriétaire |
+| `docs/superpowers/specs/` | document de conception |
+| `docs/superpowers/plans/` | plans de réalisation, par étape |
+| `.github/workflows/` | tests automatiques sur GitHub |
 | `.env.example` | modèle du fichier `.env` (version d'Odoo et mots de passe) |

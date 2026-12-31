@@ -58,3 +58,18 @@ donc pas baisser le stock des sacs ou des barres. Ouvre-t-on un sac pour vendre 
 ou coupe-t-on une barre entière ? Si oui, comment le stock doit-il suivre ?
 
 Réponse : 
+
+## 14. Quelle identité faut-il imprimer sur les documents et les reçus ?
+
+Nom exact, adresse, NIF et STAT, logo. Pour l'instant, les reçus de la démonstration portent
+un nom fictif et un logo factice.
+
+Réponse : 
+
+## 15. Un vendeur peut-il corriger le stock de son magasin ?
+
+C'est-à-dire saisir un comptage d'inventaire, mettre un article au rebut ou valider une
+réception : est-ce permis au vendeur, ou réservé au magasinier et au responsable du magasin ?
+C'est important, car vendre un article puis corriger le comptage permet de cacher une perte.
+
+Réponse : 
