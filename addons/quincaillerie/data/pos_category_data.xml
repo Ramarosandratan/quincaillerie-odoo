@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une catégorie de caisse par famille d'articles, pour parcourir le catalogue sur mobile. -->
+<odoo noupdate="1">
+    <record id="pos_categ_visserie" model="pos.category">
+        <field name="name">Visserie et fixation</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="pos_categ_outillage" model="pos.category">
+        <field name="name">Outillage</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="pos_categ_plomberie" model="pos.category">
+        <field name="name">Plomberie</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="pos_categ_electricite" model="pos.category">
+        <field name="name">Électricité</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="pos_categ_peinture" model="pos.category">
+        <field name="name">Peinture</field>
+        <field name="sequence">50</field>
+    </record>
+    <record id="pos_categ_gros_oeuvre" model="pos.category">
+        <field name="name">Ciment, fer et tôles</field>
+        <field name="sequence">60</field>
+    </record>
+    <record id="pos_categ_serrurerie" model="pos.category">
+        <field name="name">Serrurerie</field>
+        <field name="sequence">70</field>
+    </record>
+    <record id="pos_categ_divers" model="pos.category">
+        <field name="name">Divers</field>
+        <field name="sequence">80</field>
+    </record>
+</odoo>

@@ -9,6 +9,17 @@ class TestSetup(QuincCommon):
         module = self.env["ir.module.module"].search([("name", "=", "quincaillerie")])
         self.assertEqual(module.state, "installed")
 
+    def test_categories_de_caisse(self):
+        familles = ("visserie", "outillage", "plomberie", "electricite",
+                    "peinture", "gros_oeuvre", "serrurerie", "divers")
+        for famille in familles:
+            caisse = self.env.ref(f"quincaillerie.pos_categ_{famille}")
+            article = self.env.ref(f"quincaillerie.categ_{famille}")
+            self.assertEqual(caisse.name, article.name)
+        # Les caisses les affichent toutes.
+        configs = self.env["pos.config"].search([("company_id", "=", self.company.id)])
+        self.assertFalse(any(configs.mapped("limit_categories")))
+
     def test_deux_magasins(self):
         wh = self.env["stock.warehouse"].search([("company_id", "=", self.company.id)])
         self.assertEqual(sorted(wh.mapped("code")), ["MAG1", "MAG2"])

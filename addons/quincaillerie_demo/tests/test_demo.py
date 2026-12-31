@@ -42,6 +42,11 @@ class TestDemo(QuincCommon):
             self.assertLess(a.standard_price, a.list_price, a.name)
         self.assertEqual(len(set(self.articles.mapped("name"))), len(self.articles))
 
+    def test_une_categorie_de_caisse_par_article(self):
+        for a in self.articles:
+            self.assertEqual(len(a.pos_categ_ids), 1, a.name)
+            self.assertEqual(a.pos_categ_ids.name, a.categ_id.name, a.name)
+
     def test_unites(self):
         metre, kg = self.env.ref("uom.product_uom_meter"), self.env.ref("uom.product_uom_kgm")
         self.assertGreaterEqual(len(self.articles.filtered(lambda a: a.uom_id == metre)), 10)

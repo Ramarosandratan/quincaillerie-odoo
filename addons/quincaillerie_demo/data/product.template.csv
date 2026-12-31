@@ -1,176 +1,176 @@
-id,name,categ_id/id,type,is_storable,available_in_pos,uom_id/id,uom_po_id/id,list_price,standard_price
-demo_visserie_01,Vis à bois tête fraisée 3 x 20 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,60,40
-demo_visserie_02,Vis à bois tête fraisée 4 x 40 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,100,70
-demo_visserie_03,Vis à bois tête fraisée 5 x 60 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,180,130
-demo_visserie_04,"Vis à placo phosphatée 3,5 x 35 mm",quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,80,55
-demo_visserie_05,"Vis autoforeuse pour tôle 5,5 x 25 mm avec rondelle",quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,250,180
-demo_visserie_06,Tirefond galvanisé 8 x 80 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,600,430
-demo_visserie_07,Boulon à tête hexagonale M8 x 50 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,700,500
-demo_visserie_08,Boulon à tête hexagonale M10 x 80 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,880
-demo_visserie_09,Boulon poêlier M6 x 30 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,300,210
-demo_visserie_10,Écrou hexagonal M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,150,100
-demo_visserie_11,Écrou hexagonal M10,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,250,170
-demo_visserie_12,Rondelle plate M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,80,50
-demo_visserie_13,Cheville nylon 6 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,100,65
-demo_visserie_14,Cheville nylon 8 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,150,100
-demo_visserie_15,Cheville métallique à expansion M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,1100
-demo_visserie_16,Tige filetée zinguée M10 x 1 m,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6800
-demo_visserie_17,Pointes à tête plate 40 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8500,6800
-demo_visserie_18,Pointes à tête plate 70 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8000,6400
-demo_visserie_19,Pointes à tête plate 100 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8000,6400
-demo_visserie_20,Pointes à tôle avec rondelle 70 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,11000,8700
-demo_visserie_21,Pointes sans tête 30 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,10000,7800
-demo_visserie_22,Clous cavaliers 25 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,10500,8200
-demo_visserie_23,Rivets aluminium 4 x 10 mm (boîte de 100),quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6500
-demo_outillage_01,Marteau de coffreur 600 g,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16500
-demo_outillage_02,Marteau arrache-clou manche bois 500 g,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000
-demo_outillage_03,"Massette 1,25 kg",quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,24000,18000
-demo_outillage_04,Tournevis plat 6 x 150 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3500
-demo_outillage_05,Tournevis cruciforme PH2,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3900
-demo_outillage_06,Pince universelle 180 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11500
-demo_outillage_07,Pince coupante diagonale 160 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,15000,10800
-demo_outillage_08,Pince multiprise 250 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,21000,15500
-demo_outillage_09,Tenaille de coffreur 220 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,17000,12500
-demo_outillage_10,Clé à molette 250 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,23000,17000
-demo_outillage_11,Jeu de clés plates 8 à 22 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,55000,41000
-demo_outillage_12,Mètre ruban 5 m,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6200
-demo_outillage_13,Niveau à bulle 60 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,14000
-demo_outillage_14,Scie à bois égoïne 450 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13200
-demo_outillage_15,Scie à métaux avec monture,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11800
-demo_outillage_16,Lame de scie à métaux,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1700
-demo_outillage_17,Truelle de maçon ronde 22 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9500,6800
-demo_outillage_18,Taloche plastique 28 x 18 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8000,5600
-demo_outillage_19,Pelle carrée avec manche,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,21000
-demo_outillage_20,Pioche avec manche,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,24000
-demo_outillage_21,Brouette de chantier 90 L,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,165000,128000
-demo_outillage_22,Machette lame 45 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10000
-demo_outillage_23,Jeu de forets béton 5-6-8-10 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,12500
-demo_outillage_24,Disque à tronçonner métal 125 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4000,2700
-demo_plomberie_01,Tube PVC pression diamètre 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,3500,2600
-demo_plomberie_02,Tube PVC pression diamètre 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,4500,3400
-demo_plomberie_03,Tube PVC pression diamètre 32 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,6500,5000
-demo_plomberie_04,Tube PVC évacuation diamètre 100 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,14000,10800
-demo_plomberie_05,Tuyau polyéthylène eau diamètre 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,2800,2000
-demo_plomberie_06,Tuyau d'arrosage renforcé 15 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,3200,2300
-demo_plomberie_07,Tube galvanisé 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,11000,8600
-demo_plomberie_08,Tube galvanisé 3/4 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,15000,11800
-demo_plomberie_09,Coude PVC pression 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,900,600
-demo_plomberie_10,Coude PVC pression 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,850
-demo_plomberie_11,Té PVC pression 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,850
-demo_plomberie_12,Manchon PVC pression 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1000,700
-demo_plomberie_13,Coude PVC évacuation 100 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7000,5100
-demo_plomberie_14,Robinet de puisage laiton 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10200
-demo_plomberie_15,Robinet d'arrêt à boisseau 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,17000,12500
-demo_plomberie_16,Mitigeur de lavabo chromé,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,85000,63000
-demo_plomberie_17,Flexible de raccordement 40 cm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6500,4500
-demo_plomberie_18,Siphon de lavabo PVC,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8500,6000
-demo_plomberie_19,Pomme de douche avec flexible,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16000
-demo_plomberie_20,Ruban téflon d'étanchéité,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1000,600
-demo_plomberie_21,Filasse de chanvre 100 g,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3500,2400
-demo_plomberie_22,Colle PVC tube 125 ml,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7500,5300
-demo_plomberie_23,WC à l'anglaise complet avec réservoir,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,420000,335000
-demo_electricite_01,"Câble électrique souple 2 x 1,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,2800,2100
-demo_electricite_02,"Câble électrique souple 2 x 2,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,4200,3200
-demo_electricite_03,"Câble rigide 3 x 2,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,6500,5000
-demo_electricite_04,"Fil électrique H07V-U 1,5 mm² rouge",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1100,780
-demo_electricite_05,"Fil électrique H07V-U 1,5 mm² bleu",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1100,780
-demo_electricite_06,"Fil électrique H07V-U 2,5 mm² vert-jaune",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1600,1180
-demo_electricite_07,Gaine annelée diamètre 16 mm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,900,620
-demo_electricite_08,Câble coaxial antenne TV,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1500,1050
-demo_electricite_09,Interrupteur simple en saillie,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3100
-demo_electricite_10,Interrupteur va-et-vient encastré,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6500,4600
-demo_electricite_11,Prise de courant 2P+T en saillie,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200
-demo_electricite_12,Prise multiple 4 postes avec cordon,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000
-demo_electricite_13,Fiche mâle 16 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1700
-demo_electricite_14,Douille à baïonnette B22,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2000,1300
-demo_electricite_15,Ampoule LED 9 W culot B22,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200
-demo_electricite_16,Ampoule LED 15 W culot E27,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6500
-demo_electricite_17,Réglette LED 120 cm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,25000,18500
-demo_electricite_18,Disjoncteur modulaire 16 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11800
-demo_electricite_19,Disjoncteur modulaire 32 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,14000
-demo_electricite_20,Coffret électrique 8 modules,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,38000,29000
-demo_electricite_21,Boîte d'encastrement ronde,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,750
-demo_electricite_22,Ruban isolant noir 15 mm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950
-demo_electricite_23,Domino de raccordement 12 bornes,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2000,1300
-demo_peinture_01,"Peinture à eau blanche intérieure, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,52000,40000
-demo_peinture_02,"Peinture à eau blanche intérieure, seau de 20 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,215000,170000
-demo_peinture_03,"Peinture façade blanc cassé, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,68000,52000
-demo_peinture_04,"Peinture glycéro blanche brillante, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,21000
-demo_peinture_05,"Peinture glycéro verte, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,22000
-demo_peinture_06,"Peinture glycéro bleue, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,22000
-demo_peinture_07,"Peinture antirouille grise, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,26000,19500
-demo_peinture_08,"Vernis bois brillant, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,27000,20500
-demo_peinture_09,"Sous-couche universelle, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,58000,45000
-demo_peinture_10,White spirit au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,12000,9000
-demo_peinture_11,Diluant cellulosique au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,14000,10800
-demo_peinture_12,Pétrole lampant au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,6500,5400
-demo_peinture_13,Chaux éteinte en poudre,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,2000,1400
-demo_peinture_14,Enduit de rebouchage en poudre,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,7000,5000
-demo_peinture_15,Colorant universel rouge 100 ml,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3800
-demo_peinture_16,Colorant universel jaune 100 ml,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3800
-demo_peinture_17,Pinceau plat 40 mm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3000,1900
-demo_peinture_18,Pinceau plat 70 mm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3300
-demo_peinture_19,Rouleau à peinture 180 mm avec manche,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,7800
-demo_peinture_20,Bac à peinture,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4000
-demo_peinture_21,Papier abrasif grain 120 (feuille),quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950
-demo_peinture_22,Papier abrasif grain 80 (feuille),quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950
-demo_peinture_23,Couteau à enduire 10 cm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000
-demo_gros_oeuvre_01,"Ciment CEM II 42,5 (sac de 50 kg)",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,36000,32000
-demo_gros_oeuvre_02,"Ciment CEM I 52,5 (sac de 50 kg)",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,42000,37500
-demo_gros_oeuvre_03,Ciment au détail,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,quincaillerie.uom_sac_50kg,900,680
-demo_gros_oeuvre_04,Plâtre de construction au détail,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,quincaillerie.uom_sac_50kg,1800,1300
-demo_gros_oeuvre_05,Colle carrelage (sac de 25 kg),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,34000,27000
-demo_gros_oeuvre_06,Fer à béton diamètre 6 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,9200
-demo_gros_oeuvre_07,Fer à béton diamètre 8 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,16000
-demo_gros_oeuvre_08,Fer à béton diamètre 10 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,24500
-demo_gros_oeuvre_09,Fer à béton diamètre 12 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,42000,36000
-demo_gros_oeuvre_10,Fer à béton diamètre 8 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_12m,1800,1350
-demo_gros_oeuvre_11,Fer à béton diamètre 10 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_12m,2700,2050
-demo_gros_oeuvre_12,Cornière acier 30 x 30 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,9000,6800
-demo_gros_oeuvre_13,Fer plat 30 x 3 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,6000,4500
-demo_gros_oeuvre_14,Tube carré acier 40 x 40 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,14000,10800
-demo_gros_oeuvre_15,Fil de fer recuit à ligaturer,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,9000,7000
-demo_gros_oeuvre_16,Fil de fer galvanisé 2 mm,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,11000,8600
-demo_gros_oeuvre_17,Tôle ondulée galvanisée 2 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,27000
-demo_gros_oeuvre_18,Tôle ondulée galvanisée 3 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,48000,41000
-demo_gros_oeuvre_19,Tôle bac prélaquée rouge 3 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,72000,61000
-demo_gros_oeuvre_20,Tôle plane galvanisée 2 x 1 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,55000,46000
-demo_gros_oeuvre_21,Faîtière galvanisée 2 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,14000
-demo_gros_oeuvre_22,"Treillis soudé 2,4 x 6 m",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,120000,99000
-demo_serrurerie_01,Cadenas laiton 30 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7000,4800
-demo_serrurerie_02,Cadenas laiton 50 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10000
-demo_serrurerie_03,Cadenas blindé à anse protégée 70 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,38000,28000
-demo_serrurerie_04,Serrure à encastrer avec 3 clés,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,23500
-demo_serrurerie_05,Serrure en applique pour porte métallique,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,48000,36000
-demo_serrurerie_06,Serrure de meuble à came,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3200
-demo_serrurerie_07,Cylindre européen 30 x 30 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16000
-demo_serrurerie_08,Poignée de porte sur plaque (la paire),quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,20500
-demo_serrurerie_09,Verrou à targette 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000
-demo_serrurerie_10,Verrou à targette 200 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8000,5500
-demo_serrurerie_11,Verrou de sûreté en applique,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,26000,19000
-demo_serrurerie_12,Porte-cadenas acier 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3500,2300
-demo_serrurerie_13,Charnière acier 80 mm (la paire),quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3000,2000
-demo_serrurerie_14,Paumelle à souder 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4000,2700
-demo_serrurerie_15,Crochet de volet 150 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1600
-demo_serrurerie_16,Chaîne galvanisée maillon 5 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,7500,5600
-demo_serrurerie_17,Judas de porte grand angle,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6000
-demo_divers_01,Corde nylon diamètre 6 mm,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,800,520
-demo_divers_02,Corde nylon diamètre 10 mm,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1800,1250
-demo_divers_03,Grillage à poule hauteur 1 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,7000,5400
-demo_divers_04,Grillage moustiquaire hauteur 1 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,6000,4500
-demo_divers_05,Fil à linge plastifié,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,700,450
-demo_divers_06,Bâche plastique largeur 4 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,12000,9200
-demo_divers_07,Film polyane de chantier largeur 3 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,4500,3300
-demo_divers_08,Fil barbelé (rouleau de 200 m),quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,145000,118000
-demo_divers_09,Colle contact néoprène 250 ml,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,8000
-demo_divers_10,Colle à bois vinylique 750 g,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,15000,11200
-demo_divers_11,Mastic silicone transparent 280 ml,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10200
-demo_divers_12,Pistolet à cartouche,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,12000,8500
-demo_divers_13,Gants de travail enduits (la paire),quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000
-demo_divers_14,Lunettes de protection,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4000
-demo_divers_15,Casque de chantier,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000
-demo_divers_16,Seau de maçon 11 L,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200
-demo_divers_17,Bassine de gâchage 40 L,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16500
-demo_divers_18,Lampe torche LED rechargeable,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,25000,18000
-demo_divers_19,Graisse multi-usage 500 g,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,12000,8800
-demo_divers_20,Balai cantonnier avec manche,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,8000
+id,name,categ_id/id,type,is_storable,available_in_pos,uom_id/id,uom_po_id/id,list_price,standard_price,pos_categ_ids/id
+demo_visserie_01,Vis à bois tête fraisée 3 x 20 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,60,40,quincaillerie.pos_categ_visserie
+demo_visserie_02,Vis à bois tête fraisée 4 x 40 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,100,70,quincaillerie.pos_categ_visserie
+demo_visserie_03,Vis à bois tête fraisée 5 x 60 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,180,130,quincaillerie.pos_categ_visserie
+demo_visserie_04,"Vis à placo phosphatée 3,5 x 35 mm",quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,80,55,quincaillerie.pos_categ_visserie
+demo_visserie_05,"Vis autoforeuse pour tôle 5,5 x 25 mm avec rondelle",quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,250,180,quincaillerie.pos_categ_visserie
+demo_visserie_06,Tirefond galvanisé 8 x 80 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,600,430,quincaillerie.pos_categ_visserie
+demo_visserie_07,Boulon à tête hexagonale M8 x 50 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,700,500,quincaillerie.pos_categ_visserie
+demo_visserie_08,Boulon à tête hexagonale M10 x 80 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,880,quincaillerie.pos_categ_visserie
+demo_visserie_09,Boulon poêlier M6 x 30 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,300,210,quincaillerie.pos_categ_visserie
+demo_visserie_10,Écrou hexagonal M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,150,100,quincaillerie.pos_categ_visserie
+demo_visserie_11,Écrou hexagonal M10,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,250,170,quincaillerie.pos_categ_visserie
+demo_visserie_12,Rondelle plate M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,80,50,quincaillerie.pos_categ_visserie
+demo_visserie_13,Cheville nylon 6 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,100,65,quincaillerie.pos_categ_visserie
+demo_visserie_14,Cheville nylon 8 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,150,100,quincaillerie.pos_categ_visserie
+demo_visserie_15,Cheville métallique à expansion M8,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,1100,quincaillerie.pos_categ_visserie
+demo_visserie_16,Tige filetée zinguée M10 x 1 m,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6800,quincaillerie.pos_categ_visserie
+demo_visserie_17,Pointes à tête plate 40 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8500,6800,quincaillerie.pos_categ_visserie
+demo_visserie_18,Pointes à tête plate 70 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8000,6400,quincaillerie.pos_categ_visserie
+demo_visserie_19,Pointes à tête plate 100 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,8000,6400,quincaillerie.pos_categ_visserie
+demo_visserie_20,Pointes à tôle avec rondelle 70 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,11000,8700,quincaillerie.pos_categ_visserie
+demo_visserie_21,Pointes sans tête 30 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,10000,7800,quincaillerie.pos_categ_visserie
+demo_visserie_22,Clous cavaliers 25 mm,quincaillerie.categ_visserie,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,10500,8200,quincaillerie.pos_categ_visserie
+demo_visserie_23,Rivets aluminium 4 x 10 mm (boîte de 100),quincaillerie.categ_visserie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6500,quincaillerie.pos_categ_visserie
+demo_outillage_01,Marteau de coffreur 600 g,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16500,quincaillerie.pos_categ_outillage
+demo_outillage_02,Marteau arrache-clou manche bois 500 g,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000,quincaillerie.pos_categ_outillage
+demo_outillage_03,"Massette 1,25 kg",quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,24000,18000,quincaillerie.pos_categ_outillage
+demo_outillage_04,Tournevis plat 6 x 150 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3500,quincaillerie.pos_categ_outillage
+demo_outillage_05,Tournevis cruciforme PH2,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3900,quincaillerie.pos_categ_outillage
+demo_outillage_06,Pince universelle 180 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11500,quincaillerie.pos_categ_outillage
+demo_outillage_07,Pince coupante diagonale 160 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,15000,10800,quincaillerie.pos_categ_outillage
+demo_outillage_08,Pince multiprise 250 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,21000,15500,quincaillerie.pos_categ_outillage
+demo_outillage_09,Tenaille de coffreur 220 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,17000,12500,quincaillerie.pos_categ_outillage
+demo_outillage_10,Clé à molette 250 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,23000,17000,quincaillerie.pos_categ_outillage
+demo_outillage_11,Jeu de clés plates 8 à 22 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,55000,41000,quincaillerie.pos_categ_outillage
+demo_outillage_12,Mètre ruban 5 m,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6200,quincaillerie.pos_categ_outillage
+demo_outillage_13,Niveau à bulle 60 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,14000,quincaillerie.pos_categ_outillage
+demo_outillage_14,Scie à bois égoïne 450 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13200,quincaillerie.pos_categ_outillage
+demo_outillage_15,Scie à métaux avec monture,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11800,quincaillerie.pos_categ_outillage
+demo_outillage_16,Lame de scie à métaux,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1700,quincaillerie.pos_categ_outillage
+demo_outillage_17,Truelle de maçon ronde 22 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9500,6800,quincaillerie.pos_categ_outillage
+demo_outillage_18,Taloche plastique 28 x 18 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8000,5600,quincaillerie.pos_categ_outillage
+demo_outillage_19,Pelle carrée avec manche,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,21000,quincaillerie.pos_categ_outillage
+demo_outillage_20,Pioche avec manche,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,24000,quincaillerie.pos_categ_outillage
+demo_outillage_21,Brouette de chantier 90 L,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,165000,128000,quincaillerie.pos_categ_outillage
+demo_outillage_22,Machette lame 45 cm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10000,quincaillerie.pos_categ_outillage
+demo_outillage_23,Jeu de forets béton 5-6-8-10 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,12500,quincaillerie.pos_categ_outillage
+demo_outillage_24,Disque à tronçonner métal 125 mm,quincaillerie.categ_outillage,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4000,2700,quincaillerie.pos_categ_outillage
+demo_plomberie_01,Tube PVC pression diamètre 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,3500,2600,quincaillerie.pos_categ_plomberie
+demo_plomberie_02,Tube PVC pression diamètre 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,4500,3400,quincaillerie.pos_categ_plomberie
+demo_plomberie_03,Tube PVC pression diamètre 32 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,6500,5000,quincaillerie.pos_categ_plomberie
+demo_plomberie_04,Tube PVC évacuation diamètre 100 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,14000,10800,quincaillerie.pos_categ_plomberie
+demo_plomberie_05,Tuyau polyéthylène eau diamètre 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,2800,2000,quincaillerie.pos_categ_plomberie
+demo_plomberie_06,Tuyau d'arrosage renforcé 15 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,3200,2300,quincaillerie.pos_categ_plomberie
+demo_plomberie_07,Tube galvanisé 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,11000,8600,quincaillerie.pos_categ_plomberie
+demo_plomberie_08,Tube galvanisé 3/4 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,15000,11800,quincaillerie.pos_categ_plomberie
+demo_plomberie_09,Coude PVC pression 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,900,600,quincaillerie.pos_categ_plomberie
+demo_plomberie_10,Coude PVC pression 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,850,quincaillerie.pos_categ_plomberie
+demo_plomberie_11,Té PVC pression 20 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,850,quincaillerie.pos_categ_plomberie
+demo_plomberie_12,Manchon PVC pression 25 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1000,700,quincaillerie.pos_categ_plomberie
+demo_plomberie_13,Coude PVC évacuation 100 mm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7000,5100,quincaillerie.pos_categ_plomberie
+demo_plomberie_14,Robinet de puisage laiton 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10200,quincaillerie.pos_categ_plomberie
+demo_plomberie_15,Robinet d'arrêt à boisseau 1/2 pouce,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,17000,12500,quincaillerie.pos_categ_plomberie
+demo_plomberie_16,Mitigeur de lavabo chromé,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,85000,63000,quincaillerie.pos_categ_plomberie
+demo_plomberie_17,Flexible de raccordement 40 cm,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6500,4500,quincaillerie.pos_categ_plomberie
+demo_plomberie_18,Siphon de lavabo PVC,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8500,6000,quincaillerie.pos_categ_plomberie
+demo_plomberie_19,Pomme de douche avec flexible,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16000,quincaillerie.pos_categ_plomberie
+demo_plomberie_20,Ruban téflon d'étanchéité,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1000,600,quincaillerie.pos_categ_plomberie
+demo_plomberie_21,Filasse de chanvre 100 g,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3500,2400,quincaillerie.pos_categ_plomberie
+demo_plomberie_22,Colle PVC tube 125 ml,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7500,5300,quincaillerie.pos_categ_plomberie
+demo_plomberie_23,WC à l'anglaise complet avec réservoir,quincaillerie.categ_plomberie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,420000,335000,quincaillerie.pos_categ_plomberie
+demo_electricite_01,"Câble électrique souple 2 x 1,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,2800,2100,quincaillerie.pos_categ_electricite
+demo_electricite_02,"Câble électrique souple 2 x 2,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,4200,3200,quincaillerie.pos_categ_electricite
+demo_electricite_03,"Câble rigide 3 x 2,5 mm²",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,6500,5000,quincaillerie.pos_categ_electricite
+demo_electricite_04,"Fil électrique H07V-U 1,5 mm² rouge",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1100,780,quincaillerie.pos_categ_electricite
+demo_electricite_05,"Fil électrique H07V-U 1,5 mm² bleu",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1100,780,quincaillerie.pos_categ_electricite
+demo_electricite_06,"Fil électrique H07V-U 2,5 mm² vert-jaune",quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1600,1180,quincaillerie.pos_categ_electricite
+demo_electricite_07,Gaine annelée diamètre 16 mm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,900,620,quincaillerie.pos_categ_electricite
+demo_electricite_08,Câble coaxial antenne TV,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1500,1050,quincaillerie.pos_categ_electricite
+demo_electricite_09,Interrupteur simple en saillie,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3100,quincaillerie.pos_categ_electricite
+demo_electricite_10,Interrupteur va-et-vient encastré,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6500,4600,quincaillerie.pos_categ_electricite
+demo_electricite_11,Prise de courant 2P+T en saillie,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200,quincaillerie.pos_categ_electricite
+demo_electricite_12,Prise multiple 4 postes avec cordon,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000,quincaillerie.pos_categ_electricite
+demo_electricite_13,Fiche mâle 16 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1700,quincaillerie.pos_categ_electricite
+demo_electricite_14,Douille à baïonnette B22,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2000,1300,quincaillerie.pos_categ_electricite
+demo_electricite_15,Ampoule LED 9 W culot B22,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200,quincaillerie.pos_categ_electricite
+demo_electricite_16,Ampoule LED 15 W culot E27,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6500,quincaillerie.pos_categ_electricite
+demo_electricite_17,Réglette LED 120 cm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,25000,18500,quincaillerie.pos_categ_electricite
+demo_electricite_18,Disjoncteur modulaire 16 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,16000,11800,quincaillerie.pos_categ_electricite
+demo_electricite_19,Disjoncteur modulaire 32 A,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,14000,quincaillerie.pos_categ_electricite
+demo_electricite_20,Coffret électrique 8 modules,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,38000,29000,quincaillerie.pos_categ_electricite
+demo_electricite_21,Boîte d'encastrement ronde,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1200,750,quincaillerie.pos_categ_electricite
+demo_electricite_22,Ruban isolant noir 15 mm,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950,quincaillerie.pos_categ_electricite
+demo_electricite_23,Domino de raccordement 12 bornes,quincaillerie.categ_electricite,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2000,1300,quincaillerie.pos_categ_electricite
+demo_peinture_01,"Peinture à eau blanche intérieure, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,52000,40000,quincaillerie.pos_categ_peinture
+demo_peinture_02,"Peinture à eau blanche intérieure, seau de 20 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,215000,170000,quincaillerie.pos_categ_peinture
+demo_peinture_03,"Peinture façade blanc cassé, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,68000,52000,quincaillerie.pos_categ_peinture
+demo_peinture_04,"Peinture glycéro blanche brillante, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,21000,quincaillerie.pos_categ_peinture
+demo_peinture_05,"Peinture glycéro verte, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,22000,quincaillerie.pos_categ_peinture
+demo_peinture_06,"Peinture glycéro bleue, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,22000,quincaillerie.pos_categ_peinture
+demo_peinture_07,"Peinture antirouille grise, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,26000,19500,quincaillerie.pos_categ_peinture
+demo_peinture_08,"Vernis bois brillant, pot de 1 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,27000,20500,quincaillerie.pos_categ_peinture
+demo_peinture_09,"Sous-couche universelle, pot de 4 L",quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,58000,45000,quincaillerie.pos_categ_peinture
+demo_peinture_10,White spirit au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,12000,9000,quincaillerie.pos_categ_peinture
+demo_peinture_11,Diluant cellulosique au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,14000,10800,quincaillerie.pos_categ_peinture
+demo_peinture_12,Pétrole lampant au détail,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_litre,uom.product_uom_litre,6500,5400,quincaillerie.pos_categ_peinture
+demo_peinture_13,Chaux éteinte en poudre,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,2000,1400,quincaillerie.pos_categ_peinture
+demo_peinture_14,Enduit de rebouchage en poudre,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,7000,5000,quincaillerie.pos_categ_peinture
+demo_peinture_15,Colorant universel rouge 100 ml,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3800,quincaillerie.pos_categ_peinture
+demo_peinture_16,Colorant universel jaune 100 ml,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5500,3800,quincaillerie.pos_categ_peinture
+demo_peinture_17,Pinceau plat 40 mm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3000,1900,quincaillerie.pos_categ_peinture
+demo_peinture_18,Pinceau plat 70 mm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3300,quincaillerie.pos_categ_peinture
+demo_peinture_19,Rouleau à peinture 180 mm avec manche,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,7800,quincaillerie.pos_categ_peinture
+demo_peinture_20,Bac à peinture,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4000,quincaillerie.pos_categ_peinture
+demo_peinture_21,Papier abrasif grain 120 (feuille),quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950,quincaillerie.pos_categ_peinture
+demo_peinture_22,Papier abrasif grain 80 (feuille),quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,1500,950,quincaillerie.pos_categ_peinture
+demo_peinture_23,Couteau à enduire 10 cm,quincaillerie.categ_peinture,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000,quincaillerie.pos_categ_peinture
+demo_gros_oeuvre_01,"Ciment CEM II 42,5 (sac de 50 kg)",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,36000,32000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_02,"Ciment CEM I 52,5 (sac de 50 kg)",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,42000,37500,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_03,Ciment au détail,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,quincaillerie.uom_sac_50kg,900,680,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_04,Plâtre de construction au détail,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,quincaillerie.uom_sac_50kg,1800,1300,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_05,Colle carrelage (sac de 25 kg),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,34000,27000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_06,Fer à béton diamètre 6 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,9200,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_07,Fer à béton diamètre 8 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,19000,16000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_08,Fer à béton diamètre 10 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,29000,24500,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_09,Fer à béton diamètre 12 mm (barre de 12 m),quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,42000,36000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_10,Fer à béton diamètre 8 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_12m,1800,1350,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_11,Fer à béton diamètre 10 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_12m,2700,2050,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_12,Cornière acier 30 x 30 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,9000,6800,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_13,Fer plat 30 x 3 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,6000,4500,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_14,Tube carré acier 40 x 40 mm à la coupe,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_meter,quincaillerie.uom_barre_6m,14000,10800,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_15,Fil de fer recuit à ligaturer,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,9000,7000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_16,Fil de fer galvanisé 2 mm,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_kgm,uom.product_uom_kgm,11000,8600,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_17,Tôle ondulée galvanisée 2 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,27000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_18,Tôle ondulée galvanisée 3 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,48000,41000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_19,Tôle bac prélaquée rouge 3 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,72000,61000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_20,Tôle plane galvanisée 2 x 1 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,55000,46000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_21,Faîtière galvanisée 2 m,quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,14000,quincaillerie.pos_categ_gros_oeuvre
+demo_gros_oeuvre_22,"Treillis soudé 2,4 x 6 m",quincaillerie.categ_gros_oeuvre,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,120000,99000,quincaillerie.pos_categ_gros_oeuvre
+demo_serrurerie_01,Cadenas laiton 30 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,7000,4800,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_02,Cadenas laiton 50 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_03,Cadenas blindé à anse protégée 70 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,38000,28000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_04,Serrure à encastrer avec 3 clés,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,32000,23500,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_05,Serrure en applique pour porte métallique,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,48000,36000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_06,Serrure de meuble à came,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,5000,3200,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_07,Cylindre européen 30 x 30 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_08,Poignée de porte sur plaque (la paire),quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,28000,20500,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_09,Verrou à targette 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_10,Verrou à targette 200 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,8000,5500,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_11,Verrou de sûreté en applique,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,26000,19000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_12,Porte-cadenas acier 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3500,2300,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_13,Charnière acier 80 mm (la paire),quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,3000,2000,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_14,Paumelle à souder 100 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4000,2700,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_15,Crochet de volet 150 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,2500,1600,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_16,Chaîne galvanisée maillon 5 mm,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,7500,5600,quincaillerie.pos_categ_serrurerie
+demo_serrurerie_17,Judas de porte grand angle,quincaillerie.categ_serrurerie,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,9000,6000,quincaillerie.pos_categ_serrurerie
+demo_divers_01,Corde nylon diamètre 6 mm,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,800,520,quincaillerie.pos_categ_divers
+demo_divers_02,Corde nylon diamètre 10 mm,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,1800,1250,quincaillerie.pos_categ_divers
+demo_divers_03,Grillage à poule hauteur 1 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,7000,5400,quincaillerie.pos_categ_divers
+demo_divers_04,Grillage moustiquaire hauteur 1 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,6000,4500,quincaillerie.pos_categ_divers
+demo_divers_05,Fil à linge plastifié,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,quincaillerie.uom_rouleau_100m,700,450,quincaillerie.pos_categ_divers
+demo_divers_06,Bâche plastique largeur 4 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,12000,9200,quincaillerie.pos_categ_divers
+demo_divers_07,Film polyane de chantier largeur 3 m,quincaillerie.categ_divers,consu,1,1,uom.product_uom_meter,uom.product_uom_meter,4500,3300,quincaillerie.pos_categ_divers
+demo_divers_08,Fil barbelé (rouleau de 200 m),quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,145000,118000,quincaillerie.pos_categ_divers
+demo_divers_09,Colle contact néoprène 250 ml,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,8000,quincaillerie.pos_categ_divers
+demo_divers_10,Colle à bois vinylique 750 g,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,15000,11200,quincaillerie.pos_categ_divers
+demo_divers_11,Mastic silicone transparent 280 ml,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,14000,10200,quincaillerie.pos_categ_divers
+demo_divers_12,Pistolet à cartouche,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,12000,8500,quincaillerie.pos_categ_divers
+demo_divers_13,Gants de travail enduits (la paire),quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,4500,3000,quincaillerie.pos_categ_divers
+demo_divers_14,Lunettes de protection,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4000,quincaillerie.pos_categ_divers
+demo_divers_15,Casque de chantier,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,18000,13000,quincaillerie.pos_categ_divers
+demo_divers_16,Seau de maçon 11 L,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,6000,4200,quincaillerie.pos_categ_divers
+demo_divers_17,Bassine de gâchage 40 L,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,22000,16500,quincaillerie.pos_categ_divers
+demo_divers_18,Lampe torche LED rechargeable,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,25000,18000,quincaillerie.pos_categ_divers
+demo_divers_19,Graisse multi-usage 500 g,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,12000,8800,quincaillerie.pos_categ_divers
+demo_divers_20,Balai cantonnier avec manche,quincaillerie.categ_divers,consu,1,1,uom.product_uom_unit,uom.product_uom_unit,11000,8000,quincaillerie.pos_categ_divers
