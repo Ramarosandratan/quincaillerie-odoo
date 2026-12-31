@@ -20,6 +20,15 @@ class StockWarehouseOrderpoint(models.Model):
     # « Auto » passerait commande au fournisseur sans que personne ne le demande.
     trigger = fields.Selection(default="manual")
 
+    def _quinc_hors_de_ses_magasins(self):
+        """Ceux de ces seuils qui portent sur le stock d'un autre magasin."""
+        user = self.env.user
+        if not any(user.has_group(groupe) for groupe in GROUPES_CLOISONNES):
+            return self.browse()
+        return self.filtered(
+            lambda s: s.warehouse_id not in user.quinc_warehouse_ids
+            or s.location_id.warehouse_id != s.warehouse_id)
+
     def _quinc_verifie_seuils(self):
         """Hors propriétaire : ni seuil automatique, ni seuil d'un autre magasin.
         Une règle d'accès ne voit que les anciennes valeurs d'une écriture."""
@@ -27,9 +36,7 @@ class StockWarehouseOrderpoint(models.Model):
         if self.env.su or user.has_group(GROUPE_PROPRIETAIRE):
             return
         seuils = self.sudo()
-        if any(user.has_group(groupe) for groupe in GROUPES_CLOISONNES) and seuils.filtered(
-                lambda s: s.warehouse_id not in user.quinc_warehouse_ids
-                or s.location_id.warehouse_id != s.warehouse_id):
+        if seuils._quinc_hors_de_ses_magasins():
             raise AccessError(_("Un seuil minimum ne porte que sur le stock de votre magasin."))
         if "auto" in seuils.mapped("trigger"):
             raise AccessError(_(

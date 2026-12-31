@@ -11,14 +11,16 @@ from .res_company import QUINC_SHOPS
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
 
-def _verifie_archivage(articles, vals):
-    """Un article ou sa fiche ne s'archive ni ne revient sans le propriétaire.
+def _decide_seul(env):
+    """Vrai pour le propriétaire et pour Odoo. Odoo archive ou supprime en `sudo()`
+    la variante dont on retire l'attribut : c'est l'utilisateur qui compte, et non
+    le mode superutilisateur."""
+    return env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE)
 
-    Odoo archive en `sudo()` la variante dont on retire l'attribut : c'est
-    l'utilisateur qui compte, et non le mode superutilisateur.
-    """
-    if ("active" not in vals or articles.env.uid == SUPERUSER_ID
-            or articles.env.user.has_group(GROUPE_PROPRIETAIRE)):
+
+def _verifie_archivage(articles, vals):
+    """Un article ou sa fiche ne s'archive ni ne revient sans le propriétaire."""
+    if "active" not in vals or _decide_seul(articles.env):
         return
     if articles.filtered(lambda a: a.active != bool(vals["active"])):
         raise AccessError(articles.env._(
@@ -33,6 +35,11 @@ class ProductTemplate(models.Model):
     def write(self, vals):
         _verifie_archivage(self, vals)
         return super().write(vals)
+
+    def unlink(self):
+        # La base supprime les variantes avec leur fiche, sans passer par leur `unlink`.
+        self.with_context(active_test=False).product_variant_ids._quinc_verifie_suppression()
+        return super().unlink()
 
     def action_quinc_generate_barcode(self):
         self.product_variant_ids.action_quinc_generate_barcode()
@@ -52,6 +59,30 @@ class ProductProduct(models.Model):
         if "active" in vals and not vals["active"]:
             self._quinc_archive_seuils()
         return resultat
+
+    def unlink(self):
+        self._quinc_verifie_suppression()
+        return super().unlink()
+
+    def _unlink_or_archive(self, check_access=True):
+        # Odoo avale l'erreur de `unlink`, puis tenterait d'archiver. Les variantes déjà
+        # archivées, qu'il réessaie de supprimer à chaque fois, restent alors en place.
+        self.filtered("active")._quinc_verifie_suppression()
+        return super()._unlink_or_archive(check_access=check_access)
+
+    def _quinc_verifie_suppression(self):
+        """Supprimer un article supprime ses seuils, archivés compris : il ne faut pas
+        en perdre un que l'utilisateur ne pourrait pas supprimer lui-même."""
+        if _decide_seul(self.env):
+            return
+        self.check_access("unlink")
+        seuils = self.env["stock.warehouse.orderpoint"].sudo().with_context(
+            active_test=False).search([("product_id", "in", self.ids)])
+        if (seuils._quinc_hors_de_ses_magasins()
+                or seuils.filtered(lambda s: s.trigger == "auto")):
+            raise AccessError(self.env._(
+                "Cet article a un seuil dans un autre magasin (ou un seuil automatique) : "
+                "seul le propriétaire le supprime."))
 
     def _quinc_archive_seuils(self):
         """Dans tous les magasins, même si l'article était déjà archivé. Odoo ne le

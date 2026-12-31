@@ -8,6 +8,9 @@ from .test_transfert import QuincTransfertCommon
 
 REFUS_D_ACHAT = "Seul le propriétaire commande aux fournisseurs"
 REFUS_D_ARCHIVER = "Seul le propriétaire archive un article"
+REFUS_DE_SUPPRIMER = (
+    "Cet article a un seuil dans un autre magasin (ou un seuil automatique) : "
+    "seul le propriétaire le supprime.")
 
 
 class QuincSeuilsCommon(QuincTransfertCommon):
@@ -574,18 +577,87 @@ class TestArchivageDesArticles(QuincSeuilsCommon):
         self._comme(self.article, self.responsable1).write({"active": True, "list_price": 700})
         self.assertEqual(self.article.list_price, 700)
 
-    def test_variante_retiree_par_ses_attributs(self):
-        """Retirer une valeur d'attribut archive la variante déjà utilisée."""
+    def _gant(self):
+        """Un article en tailles S et L : la variante L, la ligne d'attribut, et ce
+        qu'il faut y écrire pour retirer L."""
         attribut = self.env["product.attribute"].create({
             "name": "Taille", "value_ids": [Command.create({"name": "S"}),
                                             Command.create({"name": "L"})]})
         fiche = self.env["product.template"].create({
             "name": "Gant", "is_storable": True, "attribute_line_ids": [Command.create({
                 "attribute_id": attribut.id, "value_ids": [Command.set(attribut.value_ids.ids)]})]})
-        variante = fiche.product_variant_ids[1]
+        return (fiche.product_variant_ids[1], fiche.attribute_line_ids,
+                {"value_ids": [Command.unlink(attribut.value_ids[1].id)]})
+
+    def _seuils_intouchables(self):
+        """Ceux que le responsable de MAG1 ne peut pas supprimer lui-même."""
+        return {
+            "autre magasin": {"magasin": self.mag2},
+            "autre magasin, automatique": {"magasin": self.mag2, "trigger": "auto"},
+            "autre magasin, archivé": {"magasin": self.mag2, "active": False},
+            "le sien, automatique": {"trigger": "auto"},
+        }
+
+    def test_suppression_refusee_avec_un_seuil_intouchable(self):
+        for cas, valeurs in self._seuils_intouchables().items():
+            for champ in ("id", "product_tmpl_id"):
+                with self.subTest(cas=cas, champ=champ):
+                    article = self._cree_article("Écrou test")
+                    seuil = self._seuil(article=article, **valeurs)
+                    fiche = article if champ == "id" else article.product_tmpl_id
+                    with self._refus(REFUS_DE_SUPPRIMER):
+                        self._comme(fiche, self.responsable1).unlink()
+                    self.assertTrue(seuil.exists() and article.exists())
+                    self._comme(fiche, self.patron).unlink()
+                    self.assertFalse(seuil.exists() or article.exists())
+
+    def test_suppression_d_un_article_neuf(self):
+        """Sans seuil, ou avec le seul seuil manuel de son magasin."""
+        for avec_seuil in (False, True):
+            for champ in ("id", "product_tmpl_id"):
+                with self.subTest(avec_seuil=avec_seuil, champ=champ):
+                    article = self._cree_article("Écrou test")
+                    if avec_seuil:
+                        self._seuil(article=article)
+                    fiche = article if champ == "id" else article.product_tmpl_id
+                    self._comme(fiche, self.responsable1).unlink()
+                    self.assertFalse(article.exists())
+
+    def test_attribut_retire_d_une_variante_neuve(self):
+        for cas, valeurs in self._seuils_intouchables().items():
+            with self.subTest(cas=cas):
+                variante, ligne, retrait = self._gant()
+                seuil = self._seuil(article=variante, **valeurs)
+                with self._refus(REFUS_DE_SUPPRIMER):
+                    self._comme(ligne, self.responsable1).write(retrait)
+                self.assertTrue(seuil.exists() and variante.exists().active)
+                self._comme(ligne, self.patron).write(retrait)
+                self.assertFalse(seuil.exists() or variante.exists())
+        for avec_seuil in (False, True):
+            with self.subTest(avec_seuil=avec_seuil):
+                variante, ligne, retrait = self._gant()
+                if avec_seuil:
+                    self._seuil(article=variante)
+                self._comme(ligne, self.responsable1).write(retrait)
+                self.assertFalse(variante.exists())
+
+    def test_variante_archivee_ne_bloque_pas_les_attributs(self):
+        """Odoo réessaie de supprimer les variantes archivées à chaque changement."""
+        variante, ligne, retrait = self._gant()
+        seuil = self._seuil(self.mag2, article=variante)
+        self._comme(variante, self.patron).action_archive()
+        moyen = self.env["product.attribute.value"].create(
+            {"name": "M", "attribute_id": ligne.attribute_id.id})
+        self._comme(ligne, self.responsable1).write(
+            {"value_ids": [*retrait["value_ids"], Command.link(moyen.id)]})
+        self.assertEqual(len(ligne.product_tmpl_id.product_variant_ids), 2)
+        self.assertTrue(variante.exists() and seuil.exists())
+        self.assertFalse(variante.active or seuil.active)
+
+    def test_variante_retiree_par_ses_attributs(self):
+        """Retirer une valeur d'attribut archive la variante déjà utilisée."""
+        variante, ligne, retrait = self._gant()
         self._sortir(variante, self.mag1, 1, self.unite)
-        ligne = fiche.attribute_line_ids
-        retrait = {"value_ids": [Command.unlink(attribut.value_ids[1].id)]}
         with self._refus(REFUS_D_ARCHIVER):
             self._comme(ligne, self.responsable1).write(retrait)
         self.assertTrue(variante.active)

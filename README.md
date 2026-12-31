@@ -169,7 +169,13 @@ Limites :
   ventes de la caisse, cela se fait à la clôture de la session. Les autres ne modifient plus ce
   seuil ;
 - **archiver ou désarchiver un article est réservé au propriétaire** : l'article est commun aux
-  deux magasins. L'archiver archive aussi ses seuils, dans les deux magasins ;
+  deux magasins. L'archiver archive aussi ses seuils, dans les deux magasins. Pour la même
+  raison, un responsable ne peut ni retirer une valeur d'attribut dont la variante a déjà servi,
+  ni remettre une valeur dont la variante est archivée, ni ajouter un attribut à plusieurs valeurs
+  à un article simple qui a déjà servi : le propriétaire s'en charge ;
+- **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
+  une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
+  propriétaire le fait ;
 - un seuil créé par Odoo lui-même (écran « Réassort » du propriétaire, ou données chargées par un
   module) est supprimé une fois servi ; un seuil saisi par un utilisateur reste ;
 - **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un
