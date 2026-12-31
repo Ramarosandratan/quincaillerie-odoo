@@ -140,8 +140,11 @@ Limites :
 - un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
-- hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
-  transit (flux construit à l'étape 2) ;
+- d'un magasin à l'autre, la marchandise passe par l'emplacement de transit de la société
+  (menu « Stock du magasin », « Demander un transfert ») : un magasin ne reçoit que ce que
+  l'autre a expédié. Annuler l'expédition annule la réception attendue, mais **l'inverse n'est
+  pas vrai** : le magasin qui annule sa réception doit prévenir l'autre, sinon la marchandise
+  expédiée reste en transit et seul le propriétaire peut l'en sortir ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ne peut ni lire ni choisir le prix d'un mouvement de stock, mais peut, par un

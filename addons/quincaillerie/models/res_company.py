@@ -27,6 +27,7 @@ class ResCompany(models.Model):
         journals = company._quinc_setup_journals()
         company._quinc_setup_pos(warehouses, journals)
         company._quinc_setup_valorisation()
+        company._quinc_setup_reassort()
 
     def _quinc_setup_chart(self):
         """Charge le plan générique d'Odoo si la société n'en a aucun.
@@ -174,3 +175,25 @@ class ResCompany(models.Model):
         defaut = self.env["product.template"].default_get(["purchase_method"])
         if defaut.get("purchase_method", "receive") != "receive":
             self.env["ir.default"].set("product.template", "purchase_method", "receive")
+
+    def _quinc_setup_reassort(self):
+        """Chaque magasin peut être réapprovisionné par l'autre, par les routes
+        standard d'Odoo : elles passent par l'emplacement de transit."""
+        self.ensure_one()
+        langue = self.env["res.lang"]._get_code("fr_FR") or "en_US"
+        societe = self.with_company(self).with_context(lang=langue)
+        magasins = self.env["stock.warehouse"].browse()
+        for nom, code in QUINC_SHOPS:
+            magasins += societe._quinc_shop_warehouse(nom, code).filtered("active")
+        for magasin in magasins:
+            manquants = magasins - magasin - magasin.resupply_wh_ids
+            if manquants:
+                magasin.write({"resupply_wh_ids": [Command.link(m.id) for m in manquants]})
+        # Une expédition annulée par le magasin qui donne annule la réception
+        # attendue : sinon celle-ci prendrait la marchandise d'un autre transfert.
+        envois = magasins.resupply_route_ids.rule_ids.filtered(
+            lambda r: r.location_dest_id.usage == "transit" and not r.propagate_cancel)
+        if envois:
+            envois.propagate_cancel = True
+        if langue == "fr_FR":
+            magasins._quinc_nomme_routes()

@@ -1,6 +1,6 @@
 {
     "name": "Quincaillerie",
-    "version": "18.0.1.2.0",
+    "version": "18.0.1.3.0",
     "author": "Projet quincaillerie-odoo",
     "license": "LGPL-3",
     "application": True,
@@ -16,6 +16,7 @@
         "data/ir_sequence_data.xml",
         "views/res_users_views.xml",
         "views/product_views.xml",
+        "wizard/quinc_transfert_views.xml",
         "views/stock_menus.xml",
     ],
     "post_init_hook": "post_init_hook",

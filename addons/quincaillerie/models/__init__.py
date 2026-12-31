@@ -5,6 +5,7 @@ from . import pos_order_line
 from . import pos_session
 from . import product_supplierinfo
 from . import purchase_order
+from . import quinc_transfert
 from . import report_pos_order
 from . import res_company
 from . import res_users
@@ -14,3 +15,4 @@ from . import stock_move
 from . import stock_move_line
 from . import stock_picking
 from . import stock_quant
+from . import stock_warehouse

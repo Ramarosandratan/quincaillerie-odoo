@@ -74,6 +74,9 @@ action["context"] = {}
     <menuitem id="menu_quinc_stock_expeditions" name="Expéditions à faire" sequence="20"
               parent="menu_quinc_stock_racine" action="action_quinc_expeditions"
               groups="group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_transfert" name="Demander un transfert" sequence="25"
+              parent="menu_quinc_stock_racine" action="action_quinc_transfert_demande"
+              groups="group_quinc_magasinier"/>
     <menuitem id="menu_quinc_stock_inventaire" name="Inventaire" sequence="30"
               parent="menu_quinc_stock_racine" action="action_quinc_inventaire"
               groups="group_quinc_magasinier"/>
