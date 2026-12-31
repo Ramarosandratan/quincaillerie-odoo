@@ -797,6 +797,83 @@ class TestEmplacements(QuincSecurityCommon):
         self._valide(reception, self.magasinier1)
         self.assertEqual(envoi.state, "assigned")
 
+    def _envoi_direct_reservant_tout(self, article):
+        """Le propriétaire réserve les dernières unités de MAG1 pour MAG2."""
+        self.env["stock.quant"]._update_available_quantity(article, self.stock1, 5)
+        envoi = self.env["stock.picking"].create({
+            "picking_type_id": self.mag1.int_type_id.id,
+            "location_id": self.stock1.id,
+            "location_dest_id": self.stock2.id,
+            "move_ids": [Command.create(dict(
+                self._valeurs_move(self.stock1, self.stock2),
+                product_id=article.id, product_uom_qty=5))],
+        })
+        self._comme(envoi, self.patron).action_confirm()
+        self._comme(envoi, self.patron).action_assign()
+        self.assertEqual(envoi.sudo().move_ids.quantity, 5)
+        return envoi.sudo()
+
+    def _en_stock(self, article):
+        self.env.invalidate_all()
+        return article.with_context(warehouse_id=self.mag1.id).qty_available
+
+    def test_vente_en_caisse_dun_article_reserve_pour_un_envoi_direct(self):
+        article = self.env["product.product"].create({
+            "name": "Charnière test", "is_storable": True,
+            "available_in_pos": True, "list_price": 500})
+        envoi = self._envoi_direct_reservant_tout(article)
+        caisse = self._caisse("Caisse Magasin 1")
+        session = self.env["pos.session"].create({"config_id": caisse.id})
+        self._comme(session, self.vendeur1).set_opening_control(0, "")
+        especes = caisse.payment_method_ids.filtered("is_cash_count")
+        self._comme(self.env["pos.order"], self.vendeur1).sync_from_ui([{
+            "uuid": "quinc-reserve-1", "name": "Vente réservée",
+            "session_id": session.id, "user_id": self.vendeur1.id, "partner_id": False,
+            "date_order": fields.Datetime.to_string(fields.Datetime.now()),
+            "state": "paid", "amount_tax": 0, "amount_total": 500,
+            "amount_paid": 500, "amount_return": 0,
+            "lines": [Command.create({
+                "product_id": article.id, "qty": 1, "price_unit": 500,
+                "price_subtotal": 500, "price_subtotal_incl": 500})],
+            "payment_ids": [Command.create(
+                {"amount": 500, "payment_method_id": especes.id})],
+        }])
+        vente = session.sudo().order_ids.picking_ids
+        self.assertEqual(vente.mapped("state"), ["done"])
+        self.assertEqual(self._en_stock(article), 4)
+        self.assertEqual(envoi.move_ids.quantity, 4)
+
+    def test_livraison_dun_article_reserve_pour_un_envoi_direct(self):
+        article = self.env["product.product"].create(
+            {"name": "Verrou test", "is_storable": True})
+        envoi = self._envoi_direct_reservant_tout(article)
+        client = self.env.ref("stock.stock_location_customers")
+        livraison = self._comme(self.env["stock.picking"], self.magasinier1).create({
+            "picking_type_id": self.mag1.out_type_id.id,
+            "location_id": self.stock1.id, "location_dest_id": client.id,
+            "move_ids": [Command.create(dict(
+                self._valeurs_move(self.stock1, client), product_id=article.id))],
+        })
+        self._valide(livraison, self.magasinier1)
+        self.assertEqual(self._en_stock(article), 4)
+        self.assertEqual(envoi.move_ids.quantity, 4)
+
+    def test_quant_non_deplacable_vers_lautre_magasin(self):
+        """Hors mode inventaire, Odoo laisse écrire l'emplacement d'un quant :
+        le stock changerait de magasin sans mouvement ni trace."""
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon quant", "usage": "internal", "location_id": self.stock1.id})
+        quant = self.env["stock.quant"].search(
+            [("product_id", "=", self.article.id), ("location_id", "=", self.stock1.id)])
+        for utilisateur in (self.vendeur1, self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login), self.assertRaises(AccessError):
+                self._comme(quant, utilisateur).write({"location_id": self.stock2.id})
+        self.assertEqual(quant.location_id, self.stock1)
+        self._comme(quant, self.magasinier1).write({"location_id": rayon.id})
+        self.assertEqual(quant.sudo().location_id, rayon)
+        self._comme(quant, self.patron).write({"location_id": self.stock2.id})
+        self.assertEqual(quant.sudo().location_id, self.stock2)
+
     def test_ligne_ajoutee_depuis_les_operations_detaillees(self):
         """L'écran crée la ligne avec le transfert, sans mouvement."""
         for code, permis in (("MAG1", True), ("MAG2", False)):
