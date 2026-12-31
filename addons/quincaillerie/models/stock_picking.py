@@ -72,7 +72,12 @@ class StockPicking(models.Model):
     def write(self, vals):
         if vals.keys() == {"partner_id"} and self._quinc_flux_devis_du_vendeur():
             self = self._quinc_livraisons_du_devis()[0]
-        resultat = super().write(vals)
+        if not {"location_id", "location_dest_id", "picking_type_id", "move_ids",
+                "move_ids_without_package"} & vals.keys():
+            return super().write(vals)
+        # Les emplacements du bon se reportent sur ses mouvements.
+        with self.move_ids._quinc_garde_transfert():
+            resultat = super().write(vals)
         if {"location_id", "location_dest_id", "picking_type_id"} & vals.keys():
             self._quinc_verifie_emplacements()
         return resultat

@@ -2,6 +2,8 @@
 il se fait en superutilisateur, pour que le vendeur et le magasinier puissent
 livrer et réceptionner sans voir ce prix. Les droits sur le transfert ont déjà
 été vérifiés à ce stade."""
+from contextlib import contextmanager
+
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import float_compare, float_is_zero
@@ -17,6 +19,10 @@ LIENS_DE_PRIX = {"purchase_line_id", "origin_returned_move_id"}
 
 # Les liens entre l'expédition d'un magasin et la réception de l'autre.
 LIENS_DE_CHAINE = {"move_orig_ids", "move_dest_ids"}
+
+# Ce qui peut changer les emplacements d'un mouvement ou ses liens.
+CHAMPS_DU_TRAJET = LIENS_DE_CHAINE | {
+    "location_id", "location_dest_id", "picking_id", "picking_type_id"}
 
 # Annonce qu'Odoo crée le reliquat d'un transfert. Reconnue par son identité
 # (`is`), comme MARQUE_FLUX_DEVIS : le navigateur ne peut pas l'imiter.
@@ -87,15 +93,18 @@ class StockMove(models.Model):
                         "autre article.", mouvement.product_id.display_name))
 
     def _quinc_verifie_liens_de_prix(self):
-        """Hors propriétaire, un mouvement ne se rattache qu'à l'achat ou au
+        """Hors propriétaire, un mouvement ne se rattache qu'à l'achat confirmé ou au
         mouvement d'un de ses magasins."""
         if not self._quinc_hors_proprietaire():
             return
         mouvements = self.sudo()
         mouvements.origin_returned_move_id.with_env(self.env).check_access("read")
-        magasins = mouvements.purchase_line_id.order_id.picking_type_id.warehouse_id
-        if magasins - self.env.user.quinc_warehouse_ids:
+        commandes = mouvements.purchase_line_id.order_id
+        if commandes.picking_type_id.warehouse_id - self.env.user.quinc_warehouse_ids:
             raise AccessError(_("Cette commande fournisseur est celle d'un autre magasin."))
+        # Le prix d'une commande jamais passée ne vaut rien.
+        if commandes.filtered(lambda c: c.state not in ("purchase", "done")):
+            raise UserError(_("Cette commande fournisseur n'est pas confirmée."))
 
     # --- Transfert entre magasins ---
     #
@@ -136,6 +145,41 @@ class StockMove(models.Model):
         return self.filtered(
             lambda m: m.location_id.usage == "transit" and m.move_orig_ids
             and m.origin_returned_move_id not in m.move_orig_ids)
+
+    @contextmanager
+    def _quinc_garde_transfert(self):
+        """Refuse que ce qui est fait dans ce bloc, hors propriétaire, change les
+        emplacements d'un transfert entre magasins ou rompe ses liens : il
+        échapperait aux règles d'annulation. On compare avant et après, car Odoo
+        recalcule aussi les emplacements d'un mouvement depuis son bon.
+
+        Un « Retour », lui, peut changer de destination (vers un fournisseur)."""
+        if not self._quinc_hors_proprietaire():
+            yield
+            return
+
+        def trajet(mouvement):
+            return (mouvement.location_id, mouvement.location_dest_id,
+                    mouvement.move_orig_ids | mouvement.move_dest_ids)
+
+        avant = {
+            m: trajet(m) for m in self._quinc_par_le_transit()._quinc_chaine_complete()
+            if m.state not in ("done", "cancel") and (m.move_orig_ids or m.move_dest_ids)
+            and m.origin_returned_move_id not in m.move_orig_ids}
+        self._quinc_oublie_chaine()
+        yield
+        self._quinc_oublie_chaine()
+        for mouvement, (source, destination, lies) in avant.items():
+            if not mouvement.exists():
+                continue
+            nouvelle_source, nouvelle_destination, nouveaux = trajet(mouvement)
+            if (nouvelle_source != source or nouvelle_destination != destination
+                    or lies.exists() - nouveaux):
+                raise UserError(_(
+                    "« %s » : l'origine et la destination d'un transfert entre magasins ne se "
+                    "changent pas. Annulez-le, ou faites un « Retour ».",
+                    mouvement.product_id.display_name))
+        self._quinc_oublie_chaine()
 
     def _quinc_transfert_complet(self):
         """Tous les mouvements liés de proche en proche à celui-ci, lui compris."""
@@ -302,6 +346,7 @@ class StockMove(models.Model):
             **{CLE_VALIDATION: MARQUE_VALIDATION}))._action_done(
                 cancel_backorder=cancel_backorder).with_env(self.env)
         faits._quinc_verifie_sorties_du_transit()
+        faits._quinc_verifie_entrees_du_transit()
         par_transit = faits._quinc_par_le_transit()
         if par_transit:
             # L'utilisateur vient de valider ces mouvements avec ses propres droits.
@@ -356,6 +401,27 @@ class StockMove(models.Model):
                     unite=sorti.product_id.uom_id.name))
         sortis._quinc_oublie_chaine()
 
+    def _quinc_verifie_entrees_du_transit(self):
+        """Hors propriétaire, rien n'entre dans le transit que par un transfert entre
+        deux magasins : sinon, personne n'attendrait cette marchandise."""
+        if not self._quinc_hors_proprietaire():
+            return
+        entres = self.sudo().filtered(
+            lambda m: m.state == "done" and
+            m.company_id.internal_transit_location_id in m.move_line_ids.location_dest_id)
+        if not entres:
+            return
+        entres._quinc_oublie_chaine()
+        for entre in entres:
+            # Un utilisateur ne peut pas se rattacher au mouvement d'un magasin qui
+            # n'est pas le sien : la chaîne ne s'imite pas.
+            chaine = entre._quinc_transfert_complet()
+            if len((chaine.location_id | chaine.location_dest_id).warehouse_id) < 2:
+                raise UserError(_(
+                    "« %s » : la marchandise n'entre en transit que par une demande de "
+                    "transfert (« Demander un transfert »).", entre.product_id.display_name))
+        entres._quinc_oublie_chaine()
+
     @api.model_create_multi
     def create(self, vals_list):
         reliquat = self.env.context.get(CLE_RELIQUAT) is MARQUE_RELIQUAT
@@ -399,7 +465,11 @@ class StockMove(models.Model):
             lies = transfert._quinc_mouvements_lies()
         # Avant (un mouvement de l'autre magasin ne se modifie pas) et après.
         self._quinc_verifie_emplacements()
-        resultat = super().write(vals)
+        if CHAMPS_DU_TRAJET & vals.keys():
+            with self._quinc_garde_transfert():
+                resultat = super().write(vals)
+        else:
+            resultat = super().write(vals)
         self._quinc_verifie_emplacements()
         if LIENS_DE_PRIX & vals.keys():
             self._quinc_verifie_liens_de_prix()

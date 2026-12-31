@@ -1,7 +1,7 @@
 from lxml import etree
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tools.safe_eval import safe_eval
 
@@ -380,6 +380,40 @@ class TestCoutNonFalsifiable(QuincAchatsCommon):
             bon = self._bon(self._valeurs())
             with self.subTest(lien=lien, geste="écriture"), self.assertRaises(AccessError):
                 self._comme(bon.move_ids, self.magasinier1).write(lien)
+
+    def test_lien_vers_une_commande_non_confirmee(self):
+        """Elle n'a jamais été passée : son prix ne vaut rien."""
+        def brouillon():
+            return self.env["purchase.order"].with_user(self.patron).create({
+                "partner_id": self.fournisseur.id, "picking_type_id": self.mag1.in_type_id.id,
+                "order_line": [Command.create({
+                    "product_id": self.article.id, "product_qty": 10,
+                    "product_uom": self.unite.id, "price_unit": 50000})]})
+        annulee, envoyee, a_approuver = brouillon(), brouillon(), brouillon()
+        annulee.button_cancel()
+        envoyee.state = "sent"
+        a_approuver.state = "to approve"
+        for commande in (brouillon(), annulee, envoyee, a_approuver):
+            lien = {"purchase_line_id": commande.order_line.id}
+            for utilisateur in (self.magasinier1, self.responsable1):
+                Mouvement = self._comme(self.env["stock.move"], utilisateur)
+                infos = {"etat": commande.state, "utilisateur": utilisateur.login}
+                with self.subTest(geste="création", **infos), self.assertRaises(UserError):
+                    Mouvement.create(self._valeurs(**lien))
+                with self.subTest(geste="contexte", **infos), self.assertRaises(UserError):
+                    Mouvement.with_context(default_purchase_line_id=commande.order_line.id).create(
+                        self._valeurs())
+                mouvement = Mouvement.create(self._valeurs())
+                with self.subTest(geste="écriture", **infos), self.assertRaises(UserError):
+                    self._comme(mouvement, utilisateur).write(lien)
+        self._comme(self.env["stock.move"], self.patron).create(
+            self._valeurs(purchase_line_id=annulee.order_line.id))
+        # Une commande verrouillée est une commande confirmée.
+        self.achat.button_done()
+        self.assertEqual(self.achat.state, "done")
+        for utilisateur in (self.magasinier1, self.responsable1):
+            self._comme(self.env["stock.move"], utilisateur).create(
+                self._valeurs(purchase_line_id=self.achat.order_line.id))
 
     def test_retour_et_reliquat_toujours_possibles(self):
         achat = self._commande(

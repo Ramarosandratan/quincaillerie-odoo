@@ -116,8 +116,9 @@ Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
 le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
-le corriger. Les prix d'achat et les marges sont réservés au propriétaire : le magasinier
-reçoit les commandes sans voir leurs prix.
+le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
+par le responsable du magasin ou le propriétaire. Les prix d'achat et les marges sont réservés
+au propriétaire : le magasinier reçoit les commandes sans voir leurs prix.
 
 **Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
 générique par le plan malgache (PCG 2005).
@@ -146,15 +147,23 @@ Limites :
   que rien n'est parti. Une fois la marchandise en transit, la réception ne peut être ni
   annulée ni validée « sans reliquat » : il faut la recevoir, ou demander au magasin qui l'a
   expédiée de la reprendre (« Retour » sur son expédition). Personne d'autre ne peut la sortir
-  du transit, sauf le propriétaire ;
+  du transit, sauf le propriétaire. Lui seul peut aussi changer l'origine ou la destination
+  d'un transfert, ou mettre de la marchandise en transit sans demande de transfert ;
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée ou
-  supprimée). Les autres font un « Retour », ou une correction de stock ;
+  supprimée). Les autres font un « Retour », ou un comptage que le responsable valide ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
-- un magasinier ne peut ni lire ni choisir le prix d'un mouvement de stock, mais peut, par un
-  appel technique (RPC), rattacher une réception à une autre commande, ou à un ancien
-  mouvement, de **son magasin** pour le **même article** : elle est alors valorisée au vrai
-  prix de cette commande ou de ce mouvement ;
+- un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,
+  ni le rattacher à une commande fournisseur non confirmée, à un autre article ou à un autre
+  magasin. Il peut encore, par un appel technique (RPC) et avant de valider une réception, la
+  rattacher à une autre commande **confirmée**, ou à un ancien mouvement, de **son magasin**
+  pour le **même article** : elle est alors valorisée au prix de cette commande ou au coût de ce
+  mouvement, qui peut différer du prix réellement payé, et fausse d'autant le coût moyen et la
+  quantité reçue de cette commande. Une fois la réception validée, seul le propriétaire peut en
+  changer les quantités ;
+- un magasinier peut toujours sortir du stock sans comptage, par une mise au rebut ou un bon
+  de sortie, et en entrer par une réception sans commande : ces opérations laissent un
+  mouvement à son nom, mais ne passent pas par la validation du responsable ;
 - les familles d'articles du module sont au coût moyen ; une famille créée ensuite par le
   propriétaire reste au coût standard tant qu'il n'y choisit pas « Coût moyen » ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne

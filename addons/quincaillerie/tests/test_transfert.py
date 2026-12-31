@@ -13,6 +13,8 @@ class QuincTransfertCommon(QuincAchatsCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.responsable2 = cls._cree_utilisateur(
+            "r2", "quincaillerie.group_quinc_responsable", ["MAG2"])
         cls.transit = cls.company.internal_transit_location_id
         cls.article.standard_price = 1000
         cls.env["stock.quant"]._update_available_quantity(
@@ -600,6 +602,138 @@ class TestTransitProtege(QuincTransfertCommon):
         self.assertEqual(self._stocks(), (17, 0, 3))
         self.assertFalse(self._en_cours(self.expedition))
 
+    def test_entree_dans_le_transit_hors_transfert(self):
+        """Personne n'attendrait cette marchandise."""
+        clients = self.env.ref("stock.stock_location_customers")
+        for utilisateur in (self.magasinier2, self.responsable2):
+            with self.subTest(geste="bon", utilisateur=utilisateur.login), self._refus("transit"):
+                self._saisit(self._bon(
+                    self.mag2, self.mag2.lot_stock_id, self.transit, utilisateur), 5, utilisateur)
+            with self.subTest(geste="ligne", utilisateur=utilisateur.login), self._refus("transit"):
+                bon = self._bon(self.mag2, self.mag2.lot_stock_id, clients, utilisateur)
+                self._comme(bon.move_line_ids, utilisateur).write(
+                    {"location_dest_id": self.transit.id})
+                self._saisit(bon, 5, utilisateur)
+            with self.subTest(geste="chaîne", utilisateur=utilisateur.login), \
+                    self._refus("transit"):
+                # Rattaché à un autre mouvement de son propre magasin.
+                suite = self._bon(self.mag2, self.mag2.lot_stock_id, clients, utilisateur)
+                self._saisit(self._bon(
+                    self.mag2, self.mag2.lot_stock_id, self.transit, utilisateur,
+                    move_dest_ids=[Command.link(suite.move_ids.id)]), 5, utilisateur)
+            # Du stock, puis depuis un bon déjà validé.
+            for bon in (self.env["stock.picking"], self.expedition):
+                with self.subTest(geste="rebut", bon=bon.name, utilisateur=utilisateur.login), \
+                        self._refus("transit"):
+                    self._comme(self.env["stock.scrap"], utilisateur).create({
+                        "product_id": self.article.id, "scrap_qty": 2, "picking_id": bon.id,
+                        "location_id": self.mag2.lot_stock_id.id,
+                        "scrap_location_id": self.transit.id}).action_validate()
+        self._verifie_intact()
+
+    def test_le_proprietaire_met_en_transit(self):
+        self._saisit(self._bon(
+            self.mag2, self.mag2.lot_stock_id, self.transit, self.patron), 5, self.patron)
+        self.assertEqual(self._stocks(), (10, 10, 0))
+
+
+@tagged("post_install", "-at_install")
+class TestEmplacementsDuTransfert(QuincTransfertCommon):
+    """Changer d'où vient ou où va un transfert en contournerait les règles."""
+
+    def _gestes(self, bon, champ, emplacement):
+        magasin = bon.picking_type_id.warehouse_id
+        autre_bon = self.env["stock.picking"].create({
+            "picking_type_id": magasin.in_type_id.id,
+            "location_id": self.env.ref("stock.stock_location_suppliers").id,
+            "location_dest_id": magasin.lot_stock_id.id})
+        gestes = {
+            "mouvement": lambda u: self._comme(bon.move_ids, u).write({champ: emplacement.id}),
+            "bon": lambda u: self._comme(bon, u).write({champ: emplacement.id}),
+            "mouvement du bon": lambda u: self._comme(bon, u).write({"move_ids": [
+                Command.update(bon.move_ids.id, {champ: emplacement.id})]}),
+        }
+        if champ == "location_dest_id":
+            # Odoo reprend la destination du bon, pas son origine.
+            autre_bon.location_dest_id = emplacement
+            gestes["autre bon"] = lambda u: self._comme(bon.move_ids, u).write(
+                {"picking_id": autre_bon.id})
+        return gestes
+
+    def _verifie_refus(self, bon, champ, emplacement, utilisateurs):
+        avant = (bon.move_ids.location_id, bon.move_ids.location_dest_id,
+                 bon.move_ids.move_orig_ids, bon.move_ids.move_dest_ids)
+        for utilisateur in utilisateurs:
+            for geste, action in self._gestes(bon, champ, emplacement).items():
+                with self.subTest(geste=geste, champ=champ, utilisateur=utilisateur.login), \
+                        self._refus("transfert entre magasins"):
+                    action(utilisateur)
+        self.env.invalidate_all()
+        self.assertEqual(avant, (bon.move_ids.location_id, bon.move_ids.location_dest_id,
+                                 bon.move_ids.move_orig_ids, bon.move_ids.move_dest_ids))
+
+    def test_emplacements_verrouilles(self):
+        expedition, reception = self._demande()
+        fournisseurs = self.env.ref("stock.stock_location_suppliers")
+        clients = self.env.ref("stock.stock_location_customers")
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": self.mag1.lot_stock_id.id})
+        receveurs = (self.magasinier1, self.responsable1)
+        donneurs = (self.magasinier2, self.responsable2)
+        self._verifie_refus(expedition, "location_dest_id", clients, donneurs)
+        self._verifie_refus(reception, "location_id", fournisseurs, receveurs)
+        self._recoit(expedition, self.magasinier2)
+        self._verifie_refus(reception, "location_id", fournisseurs, receveurs)
+        self._verifie_refus(reception, "location_dest_id", rayon, receveurs)
+        # La réception reste impossible à abandonner, et possible à valider.
+        with self._refus("transit"):
+            self._comme(reception, self.magasinier1).action_cancel()
+        # Enregistrer sans rien changer reste possible.
+        self._comme(reception, self.magasinier1).write({"location_id": self.transit.id})
+        self._comme(reception.move_ids, self.magasinier1).write(
+            {"location_id": self.transit.id})
+        self._recoit(reception, self.magasinier1)
+        self.assertEqual(self._stocks(), (15, 0, 5))
+
+    def test_liens_verrouilles(self):
+        """Une réception détachée de son expédition s'annulerait comme une autre."""
+        polyvalent = self._cree_utilisateur(
+            "m12", "quincaillerie.group_quinc_magasinier", ["MAG1", "MAG2"])
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2)
+        # Odoo ne touche pas aux liens que l'utilisateur ne voit pas.
+        for commande in (Command.clear(), Command.unlink(expedition.move_ids.id)):
+            self._comme(reception.move_ids, self.magasinier1).write({"move_orig_ids": [commande]})
+            self.env.invalidate_all()
+            self.assertEqual(reception.move_ids.move_orig_ids, expedition.move_ids)
+            with self._refus("transfert entre magasins"):
+                self._comme(reception.move_ids, polyvalent).write({"move_orig_ids": [commande]})
+        with self._refus("transit"):
+            self._comme(reception, self.magasinier1).action_cancel()
+
+    def test_reliquat_verrouille(self):
+        expedition, reception = self._demande()
+        self._recoit(expedition, self.magasinier2)
+        self._recoit(reception, self.magasinier1, {self.article: 3})
+        self._verifie_refus(
+            self._en_cours(expedition), "location_id",
+            self.env.ref("stock.stock_location_suppliers"),
+            (self.magasinier1, self.responsable1))
+
+    def test_le_proprietaire_les_change(self):
+        _expedition, reception = self._demande()
+        fournisseurs = self.env.ref("stock.stock_location_suppliers")
+        self._comme(reception.move_ids, self.patron).write({"location_id": fournisseurs.id})
+        self.assertEqual(reception.move_ids.location_id, fournisseurs)
+
+    def test_reception_ordinaire_modifiable(self):
+        achat = self._commande(self.fournisseur, self.mag1, [(self.article, 2, self.unite, 1000)])
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": self.mag1.lot_stock_id.id})
+        self._comme(achat.picking_ids.move_ids, self.magasinier1).write(
+            {"location_dest_id": rayon.id})
+        self.assertEqual(achat.picking_ids.move_ids.location_dest_id, rayon)
+
 
 @tagged("post_install", "-at_install")
 class TestTransfertJamaisPerdu(QuincTransfertCommon):
@@ -737,12 +871,6 @@ class TestTransfertJamaisPerdu(QuincTransfertCommon):
 @tagged("post_install", "-at_install")
 class TestMouvementValide(QuincTransfertCommon):
     """Seul le propriétaire corrige un mouvement déjà validé."""
-
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        cls.responsable2 = cls._cree_utilisateur(
-            "r2", "quincaillerie.group_quinc_responsable", ["MAG2"])
 
     def _gestes(self, bon):
         mouvement, ligne = bon.move_ids, bon.move_line_ids

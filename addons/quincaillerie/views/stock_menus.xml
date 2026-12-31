@@ -25,7 +25,21 @@
         <field name="state">code</field>
         <field name="code">
 action = model.action_view_inventory()
+action["name"] = "Inventaire"
+action["view_mode"] = "list,form"
+action["views"] = [
+    (env.ref("quincaillerie.view_quinc_inventaire").id, "list"),
+    (env.ref("quincaillerie.view_quinc_inventaire_fiche").id, "form")]
 action["domain"] = action["domain"] + env.user._quinc_domaine_magasins("location_id.warehouse_id")
+contexte = dict(action["context"], hide_location=False, search_default_productcategorygroup=1)
+# Odoo ne montre au magasinier que ce qui lui est attribué...
+contexte.pop("search_default_my_count", None)
+# ... et propose toujours le stock du premier magasin.
+contexte.pop("default_location_id", None)
+magasins = env.user.quinc_warehouse_ids
+if len(magasins) == 1:
+    contexte["default_location_id"] = magasins.lot_stock_id.id
+action["context"] = contexte
         </field>
     </record>
     <record id="action_quinc_a_recommander" model="ir.actions.server">

@@ -12,6 +12,7 @@ from .product import GROUPE_PROPRIETAIRE
 
 GROUPE_VENDEUR = "quincaillerie.group_quinc_vendeur"
 GROUPE_MAGASINIER = "quincaillerie.group_quinc_magasinier"
+GROUPE_RESPONSABLE = "quincaillerie.group_quinc_responsable"
 
 # Le responsable de magasin a ces deux rôles.
 GROUPES_CLOISONNES = (GROUPE_VENDEUR, GROUPE_MAGASINIER)

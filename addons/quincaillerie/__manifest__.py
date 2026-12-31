@@ -17,6 +17,7 @@
         "views/res_users_views.xml",
         "views/product_views.xml",
         "wizard/quinc_transfert_views.xml",
+        "views/stock_quant_views.xml",
         "views/stock_menus.xml",
     ],
     "post_init_hook": "post_init_hook",

@@ -339,14 +339,15 @@ class TestFluxSansPrixDachat(QuincSecurityCommon):
         self._comme(livraison, self.magasinier1).button_validate()
         self.assertEqual(livraison.state, "done")
 
-    def test_inventaire_par_le_magasinier(self):
+    def test_inventaire_saisi_par_le_magasinier(self):
+        """Il compte ; le responsable applique les écarts."""
         quants = self.env["stock.quant"].search([
             ("product_id", "in", self.articles.ids),
             ("location_id", "=", self.mag1.lot_stock_id.id)])
         for quantite in (8, 12):  # un manquant puis un surplus
             vus = self._comme(quants, self.magasinier1)
             vus.with_context(inventory_mode=True).write({"inventory_quantity": quantite})
-            self._comme(quants, self.magasinier1).action_apply_inventory()
+            self._comme(quants, self.responsable1).action_apply_inventory()
             self.assertEqual(set(quants.mapped("quantity")), {quantite})
 
     def _commande_achat(self, prix):
@@ -585,7 +586,7 @@ class TestCloisonnementOperations(QuincSecurityCommon):
 
     def test_comptage_par_creation_dans_son_magasin(self):
         emplacement = self._magasin("MAG1").lot_stock_id
-        quant = self._comme(self.env["stock.quant"], self.magasinier1).with_context(
+        quant = self._comme(self.env["stock.quant"], self.responsable1).with_context(
             inventory_mode=True).create({
                 "product_id": self.article.id, "location_id": emplacement.id,
                 "inventory_quantity_auto_apply": 3})
