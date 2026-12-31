@@ -1,7 +1,7 @@
 from lxml import etree
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
 from odoo.tools.safe_eval import safe_eval
 
@@ -242,6 +242,167 @@ class TestAchats(QuincAchatsCommon):
         facture.action_post()
         self.assertEqual(facture.state, "posted")
         self.assertEqual(facture.amount_total, 6000)
+
+
+@tagged("post_install", "-at_install")
+class TestCoutNonFalsifiable(QuincAchatsCommon):
+    """Le magasinier reçoit, mais ne choisit pas le coût d'un article et ne peut
+    pas deviner un prix d'achat, même par un appel technique (RPC)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cher = cls._cree_article("Article cher")
+        cls.fournisseurs = cls.env.ref("stock.stock_location_suppliers")
+
+    def setUp(self):
+        super().setUp()
+        self.achat = self._commande(
+            self.fournisseur, self.mag1, [(self.article, 10, self.unite, 1000)])
+        self._recoit(self.achat.picking_ids, self.magasinier1)
+        self.assertEqual(self.article.standard_price, 1000)
+
+    def _valeurs(self, **valeurs):
+        return {
+            "name": "Boulon", "product_id": self.article.id, "product_uom_qty": 10,
+            "location_id": self.fournisseurs.id,
+            "location_dest_id": self.mag1.lot_stock_id.id, **valeurs}
+
+    def _bon(self, *mouvements, **contexte):
+        """Une réception sans commande, créée par le magasinier de MAG1."""
+        return self._comme(self.env["stock.picking"], self.magasinier1).with_context(
+            **contexte).create({
+                "picking_type_id": self.mag1.in_type_id.id,
+                "location_id": self.fournisseurs.id,
+                "location_dest_id": self.mag1.lot_stock_id.id,
+                "move_ids": [Command.create(valeurs) for valeurs in mouvements]})
+
+    def _recoit_bon(self, bon):
+        self._comme(bon, self.magasinier1).action_confirm()
+        self._recoit(bon, self.magasinier1)
+        return self.article.standard_price
+
+    def test_prix_impose_a_la_creation(self):
+        self.assertEqual(self._recoit_bon(self._bon(self._valeurs(price_unit=9000))), 1000)
+        bon = self._bon()
+        self._comme(self.env["stock.move"], self.magasinier1).create(
+            self._valeurs(price_unit=9000, picking_id=bon.id))
+        self.assertEqual(self._recoit_bon(bon), 1000)
+        # Une valeur par défaut du contexte, ou une copie, n'y changent rien.
+        # Odoo retire ces défauts d'une création imbriquée, pas d'une création directe.
+        bon = self._bon()
+        mouvement = self._comme(self.env["stock.move"], self.magasinier1).with_context(
+            default_price_unit=9000).create(self._valeurs(picking_id=bon.id))
+        self.assertEqual(mouvement.sudo().price_unit, 0)
+        self.assertEqual(self._recoit_bon(bon), 1000)
+        bon = self._bon()
+        self._comme(self.achat.picking_ids.move_ids, self.magasinier1).copy(
+            {"picking_id": bon.id, "purchase_line_id": False, "price_unit": 9000})
+        self.assertEqual(self._recoit_bon(bon), 1000)
+
+    def test_marque_du_reliquat_non_imitable(self):
+        mouvement = self._comme(self.env["stock.move"], self.magasinier1).with_context(
+            quinc_flux_reliquat="-".join(["flux", "reliquat"])).create(
+                self._valeurs(price_unit=9000))
+        self.assertEqual(mouvement.sudo().price_unit, 0)
+
+    def test_proprietaire_choisit_le_prix(self):
+        mouvement = self._comme(self.env["stock.move"], self.patron).create(
+            self._valeurs(price_unit=9000))
+        self.assertEqual(mouvement.price_unit, 9000)
+
+    def test_prix_d_achat_non_devinable(self):
+        """Odoo fusionne deux mouvements de même prix : un prix deviné ne doit pas
+        se distinguer d'un prix faux."""
+        resultats = []
+        for devine in (2000, 2001):
+            achat = self._commande(
+                self.fournisseur, self.mag1, [(self.article, 10, self.unite, 2000)])
+            reception = achat.picking_ids
+            self._comme(reception, self.magasinier1).write({"move_ids": [Command.create(
+                self._valeurs(price_unit=devine, purchase_line_id=achat.order_line.id,
+                              description_picking=reception.move_ids.description_picking,
+                              location_final_id=reception.move_ids.location_final_id.id,
+                              date_deadline=reception.move_ids.date_deadline,
+                              propagate_cancel=reception.move_ids.propagate_cancel))]})
+            self._comme(reception, self.magasinier1).action_confirm()
+            resultats.append(len(reception.move_ids))
+        self.assertEqual(resultats, [2, 2])
+
+    def test_prix_non_cherchable(self):
+        """Un filtre sur le prix le ferait deviner aussi bien qu'une lecture."""
+        reception = self.achat.picking_ids
+        for modele, champ in (
+                ("stock.move", "price_unit"), ("stock.picking", "move_ids.price_unit"),
+                ("stock.move", "purchase_line_id.price_unit"),
+                ("stock.picking", "purchase_id.amount_total")):
+            with self.subTest(modele=modele, champ=champ):
+                vus = self._comme(self.env[modele], self.magasinier1)
+                try:
+                    trouves = vus.search([(champ, ">", 0)])
+                except AccessError:
+                    continue
+                cible = reception if modele == "stock.picking" else reception.move_ids
+                self.assertFalse(trouves & cible)
+
+    def test_lien_vers_l_achat_d_un_autre_article(self):
+        achat = self._commande(
+            self.fournisseur, self.mag1, [(self.cher, 10, self.unite, 50000)])
+        self._recoit(achat.picking_ids, self.magasinier1)
+        ligne, recu = achat.order_line, achat.picking_ids.move_ids
+        for lien in ({"purchase_line_id": ligne.id}, {"origin_returned_move_id": recu.id}):
+            with self.subTest(lien=lien, geste="création"), self.assertRaises(ValidationError):
+                self._bon(self._valeurs(**lien))
+            with self.subTest(lien=lien, geste="contexte"), self.assertRaises(ValidationError):
+                self._comme(self.env["stock.move"], self.magasinier1).with_context(
+                    **{f"default_{c}": v for c, v in lien.items()}).create(self._valeurs())
+            bon = self._bon(self._valeurs())
+            with self.subTest(lien=lien, geste="écriture"), self.assertRaises(ValidationError):
+                self._comme(bon.move_ids, self.magasinier1).write(lien)
+        bon = self._bon(self._valeurs())
+        with self.assertRaises(ValidationError):
+            self._comme(recu, self.magasinier1).write(
+                {"returned_move_ids": [Command.link(bon.move_ids.id)]})
+        # Lier d'abord au bon article, puis changer d'article.
+        bon = self._bon(self._valeurs(product_id=self.cher.id, purchase_line_id=ligne.id))
+        with self.assertRaises(ValidationError):
+            self._comme(bon.move_ids, self.magasinier1).write({"product_id": self.article.id})
+        self.assertEqual(self.article.standard_price, 1000)
+
+    def test_lien_vers_l_achat_de_l_autre_magasin(self):
+        achat = self._commande(
+            self.fournisseur, self.mag2, [(self.article, 10, self.unite, 50000)])
+        self._recoit(achat.picking_ids, self.magasinier2)
+        for lien in ({"purchase_line_id": achat.order_line.id},
+                     {"origin_returned_move_id": achat.picking_ids.move_ids.id}):
+            with self.subTest(lien=lien, geste="création"), self.assertRaises(AccessError):
+                self._bon(self._valeurs(**lien))
+            bon = self._bon(self._valeurs())
+            with self.subTest(lien=lien, geste="écriture"), self.assertRaises(AccessError):
+                self._comme(bon.move_ids, self.magasinier1).write(lien)
+
+    def test_retour_et_reliquat_toujours_possibles(self):
+        achat = self._commande(
+            self.fournisseur, self.mag1, [(self.article, 10, self.unite, 4000)])
+        reception = self._recoit(achat.picking_ids, self.magasinier1, {self.article: 5})
+        # (10 × 1 000 + 5 × 4 000) / 15
+        self.assertEqual(self.article.standard_price, 2000)
+        reliquat = achat.picking_ids - reception
+        self.assertEqual(reliquat.sudo().move_ids.price_unit, 4000)
+        self._recoit(reliquat, self.magasinier1)
+        # (10 × 1 000 + 10 × 4 000) / 20
+        self.assertEqual(self.article.standard_price, 2500)
+        self.assertEqual(achat.order_line.qty_received, 10)
+
+        assistant = self._comme(self.env["stock.return.picking"], self.magasinier1).with_context(
+            active_id=reception.id, active_model="stock.picking").create({})
+        assistant.product_return_moves.quantity = 2
+        retour = self.env["stock.picking"].browse(assistant.action_create_returns()["res_id"])
+        self.assertEqual(retour.sudo().move_ids.origin_returned_move_id, reception.sudo().move_ids)
+        self.assertEqual(retour.sudo().move_ids.purchase_line_id, achat.order_line.sudo())
+        self._recoit(retour, self.magasinier1)
+        self.assertEqual(self._stock(self.article, self.mag1), 18)
+        self.assertEqual(achat.order_line.qty_received, 8)
 
 
 @tagged("post_install", "-at_install")

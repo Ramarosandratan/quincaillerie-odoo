@@ -144,9 +144,12 @@ Limites :
   transit (flux construit à l'étape 2) ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
-- un magasinier ne peut ni lire ni modifier le prix d'un mouvement de stock, mais peut, par un
-  appel technique (RPC), en donner un à un mouvement qu'il **crée** : reçu sans commande
-  fournisseur, ce mouvement change le coût moyen de l'article ;
+- un magasinier ne peut ni lire ni choisir le prix d'un mouvement de stock, mais peut, par un
+  appel technique (RPC), rattacher une réception à une autre commande, ou à un ancien
+  mouvement, de **son magasin** pour le **même article** : elle est alors valorisée au vrai
+  prix de cette commande ou de ce mouvement ;
+- les familles d'articles du module sont au coût moyen ; une famille créée ensuite par le
+  propriétaire reste au coût standard tant qu'il n'y choisit pas « Coût moyen » ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
   sont pas utilisés) ;
 - une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
