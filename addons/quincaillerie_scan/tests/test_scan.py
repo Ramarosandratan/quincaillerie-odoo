@@ -158,6 +158,36 @@ class TestScan(QuincInventaireCommon):
             lambda t: t.product_id == self.article), self.magasinier1).action_reset_lines()
         self.assertEqual(sum(lignes.mapped("qty_picked")), 0)
 
+    def test_corbeille_des_operations_detaillees(self):
+        """Un article entièrement lu quitte la liste à faire : cette corbeille est alors
+        le seul moyen de corriger une lecture en trop."""
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                reception = self._reception()
+                mouvement = reception.move_ids.filtered(lambda m: m.product_id == self.article)
+                ecran = self._scanner(reception, utilisateur)
+                self._lit(ecran, self.article.barcode, 3)
+                self.assertNotIn(self.article, ecran.pending_move_ids.product_id)
+                self._comme(mouvement.move_line_ids, utilisateur).with_context(
+                    wiz_barcode_id=ecran.id).action_barcode_detailed_operation_unlink()
+                self.env.flush_all()
+                self.env.invalidate_all()
+                self.assertEqual(sum(mouvement.move_line_ids.mapped("qty_picked")), 0)
+                self.assertIn(self.article, ecran.pending_move_ids.product_id)
+                self.assertEqual((mouvement.product_uom_qty, mouvement.state), (3, "assigned"))
+                # La lecture reprend, et la réception ne compte que la dernière.
+                self._lit(ecran, self.article.barcode, 2)
+                self._valide(ecran).process()
+                self.assertEqual(mouvement.quantity, 2)
+
+    def test_corbeille_refusee_sur_l_autre_magasin(self):
+        reception = self._reception(self.mag2)
+        lignes = reception.move_line_ids
+        for utilisateur in (self.magasinier1, self.responsable1, self.vendeur1):
+            with self.subTest(utilisateur=utilisateur.login), self.assertRaises(AccessError):
+                self._comme(lignes, utilisateur).action_barcode_detailed_operation_unlink()
+        self.assertEqual(reception.move_line_ids, lignes)
+
     def test_quantite_en_trop_a_confirmer(self):
         reception = self._reception()
         ecran = self._scanner(reception, self.magasinier1)

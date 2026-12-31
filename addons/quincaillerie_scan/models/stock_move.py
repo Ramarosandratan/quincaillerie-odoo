@@ -1,8 +1,19 @@
 from odoo import models
 
+from odoo.addons.quincaillerie.models.ecriture_directe import ecriture_directe
+
 
 class StockMove(models.Model):
     _inherit = "stock.move"
+
+    def write(self, vals):
+        # La corbeille des opérations détaillées réécrit « à faire » sur le mouvement, le
+        # plus souvent sans rien changer : seule une vraie modification est refusée.
+        champ = "barcode_backorder_action"
+        if (champ in vals and ecriture_directe(self)
+                and set(self.mapped(champ)) <= {vals[champ]}):
+            vals = {cle: valeur for cle, valeur in vals.items() if cle != champ}
+        return super().write(vals)
 
     def _set_quantity(self):
         # Appelée quand la quantité d'un mouvement est saisie, pas par une réservation.
