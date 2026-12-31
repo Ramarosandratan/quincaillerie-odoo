@@ -83,6 +83,22 @@ class TestTarifs(TarifsCommon):
             self.env["product.pricelist"].with_context(active_test=False).search([]), avant)
         self.assertEqual(self.pro.item_ids.price_discount, 8)
 
+    def test_mise_a_jour_garde_les_remises_en_place(self):
+        """Les devis d'avant le contrôle gardent leur remise."""
+        devis = self._devis(self.responsable1, ligne={"discount": 10})
+        self.env.flush_all()
+        self.env.cr.execute("UPDATE sale_order_line SET quinc_prix_verifie = NULL")
+        self.env.invalidate_all()
+        ligne = self._comme(devis.order_line, self.vendeur1)
+        self._refuse(lambda: ligne.write({"product_uom_qty": 5}))
+        spec = spec_from_file_location("quinc_post_migration_prix", file_path(
+            "quincaillerie/migrations/18.0.1.4.0/post-migration.py"))
+        script = module_from_spec(spec)
+        spec.loader.exec_module(script)
+        script._note_les_prix_en_place(self.env)
+        ligne.write({"product_uom_qty": 5})
+        self.assertEqual(devis.amount_total, 45000)
+
     # --- Le tarif du client ---
 
     def test_prix_du_tarif_du_client(self):
@@ -172,7 +188,6 @@ class TestTarifs(TarifsCommon):
                     **defauts).create(neuve),
                 "marque imitée": lambda: vu.with_context(**{
                     sale_order.CLE_PRIX: str(sale_order.MARQUE_PRIX),
-                    sale_order.CLE_CAISSE: str(sale_order.MARQUE_CAISSE),
                     "sale_write_from_compute": True}).write(champs),
                 "copie de ligne": lambda: vu.copy({**neuve, **champs}),
                 "copie de devis": lambda: self._comme(devis, self.vendeur1).copy(
@@ -365,12 +380,196 @@ class TestTarifs(TarifsCommon):
                 self._comme(devis, self.vendeur1).action_update_prices()
                 self.assertEqual(devis.amount_total, 24000)
 
+    # --- Les acomptes et le prix « déjà accordé » ---
+
+    def test_acompte_transforme_en_article(self):
+        """L'article à 1 Ar posé en acompte, puis changé en ligne ordinaire."""
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(self.vendeur1)
+            Ligne = self._comme(self.env["sale.order.line"], utilisateur)
+            piege = {"order_id": devis.id, "product_id": self.article.id,
+                     "is_downpayment": True, "product_uom_qty": 0, "price_unit": 1,
+                     "technical_price_unit": 77}
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: Ligne.create(piege), "acomptes")
+                # Même si une telle ligne existe déjà, elle ne devient pas un article.
+                ligne = self._comme(self.env["sale.order.line"].create(piege), utilisateur)
+                self._refuse(lambda: ligne.write({"product_uom_qty": 10}), "acomptes")
+                self._refuse(lambda: ligne.write({"is_downpayment": False}), "acomptes")
+                # Ni par une écriture du système : son prix n'a été accordé par personne.
+                self.env.cr.execute(
+                    "UPDATE sale_order_line SET is_downpayment = false WHERE id = %s",
+                    [ligne.id])
+                self.env.invalidate_all()
+                self.assertFalse(ligne.sudo().quinc_prix_verifie)
+                self._refuse(lambda: ligne.write({"product_uom_qty": 10}), "tarif")
+
+    def test_ligne_sans_article(self):
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(self.vendeur1)
+            Ligne = self._comme(self.env["sale.order.line"], utilisateur)
+            for montants in ({"product_uom_qty": 1, "price_unit": -15000},
+                             {"product_uom_qty": 1, "price_unit": 500}, {}):
+                valeurs = {"is_downpayment": True, "name": "Acompte", **montants}
+                with self.subTest(utilisateur=utilisateur.login, montants=montants):
+                    self._refuse(lambda: Ligne.create({"order_id": devis.id, **valeurs}),
+                                 "acomptes")
+                    self._refuse(lambda: self._comme(devis, utilisateur).write(
+                        {"order_line": [Command.create(valeurs)]}), "acomptes")
+            self.assertEqual(devis.amount_total, 20000)
+            Ligne.create({"order_id": devis.id, "display_type": "line_note", "name": "Note"})
+
+    def test_acompte_reserve_au_proprietaire(self):
+        """Rôles × création, écriture, copie, valeur par défaut."""
+        devis = self._devis(self.vendeur1)
+        ligne = devis.order_line
+        acompte = self.env["sale.order.line"].create({
+            "order_id": devis.id, "name": "Acompte", "is_downpayment": True,
+            "product_uom_qty": 0, "price_unit": 3000})
+        neuve = {"order_id": devis.id, "product_id": self.article.id}
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            Ligne = self._comme(self.env["sale.order.line"], utilisateur)
+            for geste, action in {
+                "création": lambda: Ligne.create({**neuve, "is_downpayment": True}),
+                "écriture": lambda: self._comme(ligne, utilisateur).write(
+                    {"is_downpayment": True}),
+                "à travers le devis": lambda: self._comme(devis, utilisateur).write(
+                    {"order_line": [Command.update(ligne.id, {"is_downpayment": True})]}),
+                "copie": lambda: self._comme(ligne, utilisateur).copy(
+                    {**neuve, "is_downpayment": True}),
+                "copie d'un acompte": lambda: self._comme(acompte, utilisateur).copy(
+                    {"order_id": devis.id}),
+                "contexte": lambda: Ligne.with_context(
+                    default_is_downpayment=True).create(neuve),
+                "montant": lambda: self._comme(acompte, utilisateur).write(
+                    {"price_unit": -15000}),
+                "quantité": lambda: self._comme(acompte, utilisateur).write(
+                    {"product_uom_qty": -1}),
+                "livré": lambda: self._comme(acompte, utilisateur).write(
+                    {"qty_delivered": 1}),
+            }.items():
+                with self.subTest(utilisateur=utilisateur.login, geste=geste):
+                    self._refuse(action)
+        self.env["ir.default"].with_user(self.vendeur1).set(
+            "sale.order.line", "is_downpayment", True, user_id=True)
+        self._refuse(lambda: self._devis(self.vendeur1), "acomptes")
+
+    def test_assistant_d_acompte(self):
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(self.vendeur1)
+            self._comme(devis, self.vendeur1).action_confirm()
+            Assistant = self._comme(
+                self.env["sale.advance.payment.inv"], utilisateur).with_context(
+                    active_model="sale.order", active_ids=devis.ids, active_id=devis.id)
+            for mode, valeurs in (("percentage", {"amount": 50}),
+                                  ("fixed", {"fixed_amount": 500})):
+                with self.subTest(utilisateur=utilisateur.login, mode=mode):
+                    self._refuse(lambda: Assistant.create(
+                        {"advance_payment_method": mode, **valeurs}).create_invoices(),
+                        "Les acomptes se font avec le propriétaire")
+            self.assertFalse(devis.invoice_ids)
+        self._comme(self.env["sale.advance.payment.inv"], self.patron).with_context(
+            active_model="sale.order", active_ids=devis.ids, active_id=devis.id).create(
+                {"advance_payment_method": "percentage", "amount": 50}).create_invoices()
+        self.assertEqual(devis.invoice_ids.amount_total, 10000)
+
+    def test_note_du_prix_reservee_au_serveur(self):
+        """C'est elle qui dit qu'un prix a été accordé, et par qui."""
+        devis = self._devis(self.responsable1, ligne={"discount": 10})
+        ligne = devis.order_line
+        self.assertEqual(ligne.quinc_prix_verifie["par"], self.responsable1.id)
+        self._comme(ligne, self.vendeur1).write({"product_uom_qty": 5})
+        self.assertEqual(ligne.quinc_prix_verifie["par"], self.responsable1.id)
+        note = {**ligne.quinc_prix_verifie, "prix": 1}
+        option = self._comme(self.env["sale.order.option"], self.vendeur1).create(
+            {"order_id": devis.id, "product_id": self.article.id})
+        neuve = {"order_id": devis.id, "product_id": self.article.id}
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            for vu in (self._comme(ligne, utilisateur), self._comme(option, utilisateur)):
+                with self.subTest(utilisateur=utilisateur.login, modele=vu._name):
+                    self._refuse(lambda: vu.write({"quinc_prix_verifie": note}))
+                    self._refuse(lambda: vu.create({**neuve, "quinc_prix_verifie": note}))
+                    self._refuse(lambda: vu.copy({**neuve, "quinc_prix_verifie": note}))
+        for vu in (self._comme(ligne, self.vendeur1), self._comme(option, self.vendeur1)):
+            creee = vu.with_context(default_quinc_prix_verifie=note).create(neuve).sudo()
+            self.assertEqual(creee.quinc_prix_verifie["prix"], 10000)
+        # Un prix posé sans contrôle, même en superutilisateur, n'est accordé par personne.
+        neuf = self._devis(self.vendeur1).order_line
+        neuf.with_user(self.vendeur1).sudo().write({"price_unit": 1})
+        self._refuse(lambda: self._comme(neuf, self.vendeur1).write({"product_uom_qty": 9}))
+
+    def test_ligne_remisee_vers_un_autre_devis(self):
+        remisee = self._devis(self.responsable1, ligne={"discount": 10}).order_line
+        autre = self._devis(self.vendeur1, self.env["res.partner"].create({"name": "Autre"}))
+        self._refuse(lambda: self._comme(remisee, self.vendeur1).write({"order_id": autre.id}))
+        option = self._comme(self.env["sale.order.option"], self.responsable1).create({
+            "order_id": remisee.order_id.id, "product_id": self.article.id, "discount": 10})
+        self._refuse(lambda: self._comme(option, self.vendeur1).write({"order_id": autre.id}))
+        self.assertEqual(autre.amount_total, 20000)
+
+    def test_quantite_negative_sur_un_devis(self):
+        devis = self._devis(self.vendeur1)
+        for utilisateur in (self.vendeur1, self.responsable1):
+            self._refuse(lambda: self._comme(devis.order_line, utilisateur).write(
+                {"product_uom_qty": -1}), "négative")
+            self._refuse(lambda: self._comme(devis.order_line, utilisateur).create({
+                "order_id": devis.id, "product_id": self.article.id, "product_uom_qty": -1}),
+                "négative")
+
+    def test_date_d_un_devis(self):
+        """Une promotion terminée ne revient pas en changeant la date."""
+        hier = fields.Datetime.subtract(fields.Datetime.now(), days=1)
+        self.env["product.pricelist.item"].create({
+            "pricelist_id": self.public.id, "compute_price": "fixed", "fixed_price": 6000,
+            "date_end": fields.Datetime.subtract(hier, hours=1)})
+        ancienne = fields.Datetime.subtract(hier, days=1)
+        devis = self._devis(self.vendeur1)
+        for utilisateur in (self.vendeur1, self.responsable1):
+            vu = self._comme(devis, utilisateur)
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: vu.write({"date_order": ancienne}), "date")
+                self._refuse(lambda: vu.copy({"date_order": ancienne}), "date")
+                self._refuse(lambda: self._devis(utilisateur, date_order=ancienne), "date")
+                self._refuse(lambda: vu.with_context(
+                    default_date_order=ancienne).create(self._valeurs()), "date")
+        self._comme(devis, self.vendeur1).write({"date_order": devis.date_order})
+        self._comme(devis, self.vendeur1).action_confirm()
+        self.assertEqual(self._devis(
+            self.patron, date_order=ancienne, warehouse_id=self.mag1.id
+        ).order_line.price_unit, 6000)
+
+    def test_article_d_un_menu_remplace(self):
+        """Une ligne de menu composé dont on change l'article perd le prix du menu."""
+        vis = self._cree_article("Vis", list_price=500)
+        lot = self.env["product.combo"].create({
+            "name": "Vis", "combo_item_ids": [Command.create({"product_id": vis.id})]})
+        panier = self._cree_article("Panier", type="combo", is_storable=False, list_price=500,
+                                    combo_ids=[Command.set(lot.ids)])
+        devis = self._devis(self.vendeur1, ligne={"product_id": panier.id})
+        enfant = self._comme(self.env["sale.order.line"], self.vendeur1).create({
+            "order_id": devis.id, "product_id": vis.id, "product_uom_qty": 2,
+            "combo_item_id": lot.combo_item_ids.id, "linked_line_id": devis.order_line.id})
+        self.assertEqual(devis.amount_total, 1000)
+        self._refuse(lambda: enfant.write({"product_id": self.article.id}), "tarif")
+
     # --- Le plafond ---
 
     def test_plafond_regle_par_le_proprietaire(self):
         self.assertEqual(self.company.quinc_remise_max_responsable, 10)
-        self._comme(self.company, self.patron).write({"quinc_remise_max_responsable": 20})
+        assistant = self._comme(self.env["quinc.remise.maximum"], self.patron).create({})
+        self.assertEqual((assistant.company_id.id, assistant.remise), (self.company.id, 10))
+        assistant.remise = 20
+        assistant.action_enregistrer()
+        self.assertEqual(self.company.quinc_remise_max_responsable, 20)
         self._devis(self.responsable1, ligne={"discount": 20})
+        # Il ne reçoit pas pour autant toute la fiche de la société.
+        for valeurs in ({"quinc_remise_max_responsable": 30}, {"name": "x"}):
+            self._refuse(lambda: self._comme(self.company, self.patron).write(valeurs))
+        for utilisateur in (self.responsable1, self.vendeur1, self.magasinier1):
+            self._refuse(lambda: self._comme(
+                self.env["quinc.remise.maximum"], utilisateur).create({"remise": 90}))
+            self._refuse(lambda: self._comme(
+                self.company, utilisateur)._quinc_change_plafond(90))
         self.responsable1.groups_id += self.env.ref("base.group_erp_manager")
         for utilisateur in (self.responsable1, self.vendeur1):
             self._refuse(lambda: self._comme(self.company, utilisateur).write(
@@ -390,6 +589,11 @@ class TestTarifs(TarifsCommon):
             arch = vu.get_views([(False, "form")])["views"]["form"]["arch"]
             self.assertIn('name="discount"', arch)
             self.assertIn("quinc_prix_reserves", arch)
+        action = self.env["ir.actions.act_window"]._for_xml_id(
+            "quincaillerie.action_quinc_remise_maximum")
+        ecran = self._comme(self.env[action["res_model"]], self.patron).get_views(
+            action["views"])["views"]["form"]["arch"]
+        self.assertIn("action_enregistrer", ecran)
         menu = self.env.ref("quincaillerie.menu_quinc_ventes_remise")
         for utilisateur, visible in ((self.patron, True), (self.responsable1, False)):
             self.assertEqual(menu.id in self._comme(
@@ -564,25 +768,187 @@ class TestRemisesCaisse(TarifsCommon):
         self._envoie(self.vendeur1, self._commande(
             self._ligne(10000, -1, remise=10, **lien)))
 
-    def test_acompte(self):
-        """Le montant d'un acompte est libre ; il ne se déduit qu'une fois encaissé."""
+    def _lien_d_acompte(self):
         acompte = self._cree_article("Acompte", type="service", is_storable=False, list_price=0)
-        self.config.down_payment_product_id = acompte
+        self.config.sudo().down_payment_product_id = acompte
         devis = self._devis(self.vendeur1)
-        lien = {"product_id": acompte.id, "sale_order_origin_id": devis.id}
-        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(-3000, **lien)))
-        self._envoie(self.vendeur1, self._commande(self._ligne(3000, **lien)))
+        return {"product_id": acompte.id, "sale_order_origin_id": devis.id}
+
+    def test_acompte(self):
+        """Il se prend, se déduit et se rend avec le propriétaire."""
+        lien = self._lien_d_acompte()
+        devis = self.env["sale.order"].browse(lien["sale_order_origin_id"])
+        self._envoie(self.patron, self._commande(self._ligne(3000, **lien)))
         ligne = devis.order_line.filtered("is_downpayment").filtered("product_id")
         self.assertEqual(ligne.price_unit, 3000)
-        self._refuse(lambda: self._comme(ligne, self.vendeur1).write({"price_unit": 9000}))
-        lien["sale_order_line_id"] = ligne.id
+        deduit = {**lien, "sale_order_line_id": ligne.id}
         vente = self._ligne(quantite=2, sale_order_origin_id=devis.id,
-                            sale_order_line_id=(devis.order_line - ligne).filtered(
-                                "product_id").id)
-        self._refuse_envoi(self.vendeur1, self._commande(vente, self._ligne(9000, -1, **lien)))
-        self._envoie(self.vendeur1, self._commande(vente, self._ligne(3000, -1, **lien)))
+                            sale_order_line_id=devis.order_line[0].id)
+        for utilisateur in (self.vendeur1, self.responsable1):
+            for commande in (
+                    self._commande(self._ligne(3000, **lien)),
+                    self._commande(self._ligne(3000, **lien), etat="draft"),
+                    self._commande(self._ligne(-3000, **lien)),
+                    self._commande(vente, self._ligne(3000, -1, **deduit)),
+                    # Un article ordinaire rattaché à l'acompte.
+                    self._commande(self._ligne(sale_order_line_id=ligne.id))):
+                self._refuse_envoi(utilisateur, commande,
+                                   "Les acomptes se font avec le propriétaire")
+        self._envoie(self.patron, self._commande(vente, self._ligne(3000, -1, **deduit)))
+
+    # --- Les réglages de la caisse et la session ---
+
+    def test_reglages_de_caisse_reserves(self):
+        """Les réglages dont dépendent les prix, puis tous les autres."""
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            Config = self._comme(self.env["pos.config"], utilisateur)
+            vue = self._comme(self.config, utilisateur)
+            for champs in ({"down_payment_product_id": self.article.id},
+                           {"tip_product_id": self.article.id}, {"iface_tipproduct": True},
+                           {"pricelist_id": self.pro.id}, {"restrict_price_control": False},
+                           {"use_pricelist": False}, {"cash_rounding": True}, {"name": "x"},
+                           {"active": False},
+                           {"available_pricelist_ids": [Command.clear()]},
+                           {"session_ids": [Command.update(
+                               self.session.id, {"start_at": "2020-01-01 00:00:00"})]}):
+                with self.subTest(utilisateur=utilisateur.login, champs=champs):
+                    self._refuse(lambda: vue.write(champs))
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: Config.create({"name": "Caisse pirate"}))
+                self._refuse(lambda: Config.with_context(
+                    default_restrict_price_control=False).create({"name": "Caisse pirate"}))
+                self._refuse(vue.copy)
+                self._refuse(vue.unlink)
+        # Donc l'article à 1 Ar « d'acompte » et le professionnel d'office restent refusés.
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(1)))
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9500)))
+        self._comme(self.config, self.patron).write({"name": "Comptoir"})
+
+    def test_caisse_sans_jeton(self):
+        """Odoo en donne un à l'usage, quel que soit le vendeur."""
+        self.env.cr.execute("UPDATE pos_config SET access_token = NULL")
+        self.env.invalidate_all()
+        self._comme(self.config, self.vendeur1)._notify("STATUS", {})
+        self.assertTrue(self.config.access_token)
+
+    def test_session_reservee_aux_boutons(self):
+        pro = {"partner_id": self.client_pro.id, "pricelist_id": self.pro.id}
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            vue = self._comme(self.session, utilisateur)
+            Session = self._comme(self.env["pos.session"], utilisateur)
+            for champs in ({"start_at": "2020-01-01 00:00:00"}, {"state": "closed"},
+                           {"config_id": self._caisse("Caisse Magasin 2").id},
+                           {"stop_at": "2020-01-01 00:00:00"}, {"name": "x"},
+                           {"user_id": self.patron.id}, {"cash_register_balance_start": 5}):
+                with self.subTest(utilisateur=utilisateur.login, champs=champs):
+                    self._refuse(lambda: vue.write(champs))
+                    if "config_id" not in champs and "user_id" not in champs:
+                        self._refuse(lambda: Session.create(
+                            {"config_id": self.config.id, **champs}))
+                    self._refuse(lambda: vue.copy(champs))
+        self.assertGreater(self.session.start_at.year, 2020)
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(1), **pro))
+
+    def test_session_sans_valeur_par_defaut_du_client(self):
+        self.session.sudo().action_pos_session_closing_control()
+        self.assertEqual(self.session.state, "closed")
+        self.env["ir.default"].with_user(self.vendeur1).set(
+            "pos.session", "start_at", "2020-01-01 00:00:00", user_id=True)
+        session = self._comme(self.env["pos.session"], self.vendeur1).with_context(
+            default_start_at="2020-01-01 00:00:00", default_state="opened").create(
+                {"config_id": self.config.id})
+        self.assertEqual((session.state, session.start_at), ("opening_control", False))
+
+    def test_ouverture_et_cloture(self):
+        """Par les boutons, chaque rôle de vente ouvre, vend et clôture."""
+        self.session.sudo().action_pos_session_closing_control()
+        for utilisateur in (self.vendeur1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                self._comme(self.config, utilisateur).open_ui()
+                self.session = self.config.current_session_id
+                vue = self._comme(self.session, utilisateur)
+                vue.set_opening_control(0, "Fond de caisse")
+                self.assertEqual(
+                    (vue.state, vue.opening_notes), ("opened", "Fond de caisse"))
+                self._envoie(utilisateur, self._commande(self._ligne()))
+                vue.post_closing_cash_details(vue.cash_register_balance_end)
+                vue.update_closing_control_state_session("Rien à signaler")
+                self.assertTrue(vue.close_session_from_ui()["successful"])
+                self.assertEqual(self.session.state, "closed")
+
+    def test_ventes_dans_une_session_cloturee(self):
+        """Une vieille session donnerait ses vieux prix."""
+        vieille = self.session
+        vieille.sudo().action_pos_session_closing_control()
+        valeurs = {"session_id": vieille.id, "company_id": self.company.id, "amount_tax": 0,
+                   "amount_total": 10000, "amount_paid": 10000, "amount_return": 0,
+                   "state": "paid", "lines": [Command.create(self._ligne())]}
+        self._refuse(lambda: self._comme(
+            self.env["pos.order"], self.vendeur1).create(valeurs), "clôturée")
+
+    def test_pourboire(self):
+        """Ce projet n'en a pas : la ligne se contrôle comme une autre."""
+        pourboire = self._cree_article(
+            "Pourboire", type="service", is_storable=False, list_price=0)
+        self.config.sudo().write(
+            {"iface_tipproduct": True, "tip_product_id": pourboire.id})
+        for utilisateur in (self.vendeur1, self.responsable1):
+            for prix, quantite in ((9000, -1), (-9000, 1)):
+                self._refuse_envoi(utilisateur, self._commande(
+                    self._ligne(), self._ligne(prix, quantite, product_id=pourboire.id)))
         self._refuse_envoi(self.vendeur1, self._commande(
-            self._ligne(), self._ligne(3000, -1, **lien)))
+            self._ligne(), self._ligne(500, product_id=pourboire.id)))
+
+    def test_retour_d_un_service_sans_ticket(self):
+        """Rien ne le montrerait dans le stock."""
+        livraison = self._cree_article(
+            "Livraison", type="service", is_storable=False, list_price=8000)
+        for utilisateur in (self.vendeur1, self.responsable1):
+            self._refuse_envoi(utilisateur, self._commande(
+                self._ligne(), self._ligne(8000, -1, product_id=livraison.id)), "ticket")
+        vente = self._envoie(self.vendeur1, self._commande(
+            self._ligne(8000, product_id=livraison.id)))
+        self._envoie(self.vendeur1, self._commande(self._ligne(
+            8000, -1, product_id=livraison.id, refunded_orderline_id=vente.lines.id)))
+
+    def test_retour_sur_un_faux_ticket(self):
+        """Le prix payé vient d'une vente encaissée, et ne se rembourse qu'une fois."""
+        Commande = self._comme(self.env["pos.order"], self.vendeur1)
+        cher = self._commande(self._ligne(900000), etat="draft", payment_ids=[], amount_paid=0)
+        Commande.sync_from_ui([cher])
+        fausse = self.env["pos.order"].search([("uuid", "=", cher["uuid"])])
+        self.assertEqual(fausse.state, "draft")
+        self._refuse_envoi(self.vendeur1, self._commande(
+            self._ligne(900000, -1, refunded_orderline_id=fausse.lines.id)))
+        chere = self._envoie(self.patron, self._commande(self._ligne(20000)))
+        rendu = {"refunded_orderline_id": chere.lines.id}
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(20000, -2, **rendu)))
+        retour = self._envoie(self.vendeur1, self._commande(self._ligne(20000, -1, **rendu)))
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(20000, -1, **rendu)))
+        self._refuse(lambda: self._comme(retour.lines, self.vendeur1).write(
+            {"refunded_orderline_id": False}), "ticket")
+
+    def test_devis_detache_apres_l_encaissement(self):
+        """Il servirait une seconde fois."""
+        devis = self._devis(self.responsable1, ligne={"discount": 10, "product_uom_qty": 1})
+        vente = self._envoie(self.vendeur1, self._commande(self._ligne(
+            remise=10, sale_order_origin_id=devis.id, sale_order_line_id=devis.order_line.id)))
+        for champ in ("sale_order_line_id", "sale_order_origin_id"):
+            self._refuse(lambda: self._comme(vente.lines, self.vendeur1).write({champ: False}))
+        self._refuse(lambda: self._comme(vente, self.vendeur1).write({"amount_total": 1}))
+
+    def test_devis_au_prix_non_controle(self):
+        devis = self._devis(self.vendeur1, ligne={"product_uom_qty": 1})
+        self.env.cr.execute("UPDATE sale_order_line SET price_unit = 1 WHERE id = %s",
+                            [devis.order_line.id])
+        self.env.invalidate_all()
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(
+            1, sale_order_origin_id=devis.id, sale_order_line_id=devis.order_line.id)))
+
+    def test_vendeur_au_prix_juste(self):
+        """Ni moins cher, ni plus cher."""
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(12000)))
+        self._envoie(self.responsable1, self._commande(self._ligne(12000)))
 
     def test_prix_change_pendant_la_session(self):
         """La caisse garde les prix de son ouverture : la vente est acceptée et signalée."""
@@ -603,27 +969,118 @@ class TestRemisesCaisse(TarifsCommon):
             len(vente.message_ids.filtered(lambda m: "ancien prix" in m.body)), 1)
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9000)))
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne(remise=20)))
+        # Le nouveau prix vaut aussi, pour une caisse rechargée depuis.
+        vente = self._envoie(self.vendeur1, self._commande(self._ligne(14000)))
+        self.assertFalse(vente.message_ids.filtered(lambda m: "ancien prix" in m.body))
         # Une session ouverte après le changement n'a plus d'excuse.
         self.session.start_at = fields.Datetime.add(fields.Datetime.now(), hours=2)
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne()))
 
-    def test_tarif_change_pendant_la_session(self):
-        """Odoo ne garde pas l'ancien prix d'une règle : celui de la caisse est admis et
-        signalé, mais seulement pour un client qui a ce tarif, et sans remise."""
-        hier = fields.Datetime.subtract(fields.Datetime.now(), days=1)
+    def _recule_l_ouverture(self):
+        """La session a ouvert il y a deux heures, après la création des tarifs."""
         self.session.start_at = fields.Datetime.subtract(fields.Datetime.now(), hours=2)
-        self.env.cr.execute("UPDATE product_pricelist_item SET write_date = %s", [hier])
+        self.env.cr.execute("UPDATE product_pricelist_item SET create_date = %s",
+                            [fields.Datetime.subtract(fields.Datetime.now(), days=1)])
         self.env.invalidate_all()
+
+    def test_tarif_change_pendant_la_session(self):
+        """Le prix de l'ouverture est admis et signalé, le nouveau aussi, et aucun autre."""
+        self._recule_l_ouverture()
         pro = {"partner_id": self.client_pro.id, "pricelist_id": self.pro.id}
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9300), **pro))
-        self._comme(self.pro.item_ids, self.patron).write({"price_discount": 3})
-        self.env.flush_all()
-        self.env.cr.execute("UPDATE product_pricelist_item SET write_date = now()")
-        self.env.invalidate_all()
+        # Deux changements : c'est l'état à l'ouverture qui compte, pas l'intermédiaire.
+        for remise in (50, 3):
+            self._comme(self.pro.item_ids, self.patron).write({"price_discount": remise})
+        for prix in (1, 5000, 9499, 9600):
+            for client in (pro, {}):
+                with self.subTest(prix=prix, client=client):
+                    self._refuse_envoi(self.vendeur1, self._commande(
+                        self._ligne(prix), **client))
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9500)))
-        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(remise=5), **pro))
-        vente = self._envoie(self.vendeur1, self._commande(self._ligne(9500), **pro))
-        self.assertTrue(vente.message_ids.filtered(lambda m: "ancien prix" in m.body))
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(remise=6), **pro))
+        self._refuse_envoi(self.responsable1, self._commande(self._ligne(8500), **pro))
+        for prix, ancien in ((9500, 1), (9700, 0)):
+            vente = self._envoie(self.vendeur1, self._commande(self._ligne(prix), **pro))
+            self.assertEqual(len(vente.message_ids.filtered(
+                lambda m: "ancien prix" in m.body)), ancien)
+        # La session suivante ne connaît plus que le nouveau.
+        self.session.start_at = fields.Datetime.add(fields.Datetime.now(), hours=2)
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9500), **pro))
+
+    def test_regle_ajoutee_ou_supprimee_pendant_la_session(self):
+        self._recule_l_ouverture()
+        pro = {"partner_id": self.client_pro.id, "pricelist_id": self.pro.id}
+        self._comme(self.pro.item_ids, self.patron).unlink()
+        self._comme(self.env["product.pricelist.item"], self.patron).create({
+            "pricelist_id": self.pro.id, "compute_price": "fixed", "fixed_price": 8000,
+            "applied_on": "1_product", "product_tmpl_id": self.article.product_tmpl_id.id})
+        for prix in (8000, 9500):
+            self._envoie(self.vendeur1, self._commande(self._ligne(prix), **pro))
+        for prix in (1, 7600, 9000):
+            self._refuse_envoi(self.vendeur1, self._commande(self._ligne(prix), **pro))
+
+    def test_prix_et_tarif_changes_ensemble(self):
+        """Les deux retrouvent leur valeur de l'ouverture."""
+        self._recule_l_ouverture()
+        self.env.flush_all()
+        self.env.cr.precommit.run()
+        self._comme(self.article, self.patron).write({"list_price": 20000})
+        self._comme(self.pro.item_ids, self.patron).write({"price_discount": 10})
+        self.env.flush_all()
+        self.env.cr.precommit.run()
+        pro = {"partner_id": self.client_pro.id, "pricelist_id": self.pro.id}
+        for prix in (9500, 18000):
+            self._envoie(self.vendeur1, self._commande(self._ligne(prix), **pro))
+        self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9000), **pro))
+
+    def test_promotion_finie_et_date_de_vente(self):
+        """La date que la caisse met sur la vente ne rouvre pas une promotion."""
+        self._recule_l_ouverture()
+        fin = fields.Datetime.subtract(fields.Datetime.now(), hours=5)
+        promotion = self.env["product.pricelist.item"].create({
+            "pricelist_id": self.public.id, "compute_price": "fixed", "fixed_price": 6000,
+            "date_end": fin})
+        self.env.cr.execute("UPDATE product_pricelist_item SET create_date = %s WHERE id = %s",
+                            [fields.Datetime.subtract(fin, days=9), promotion.id])
+        self.env.invalidate_all()
+        self._refuse_envoi(self.vendeur1, self._commande(
+            self._ligne(6000), date_order=fields.Datetime.to_string(
+                fields.Datetime.subtract(fin, hours=1))))
+
+    def test_historique_des_regles_ferme(self):
+        self._comme(self.pro.item_ids, self.patron).write({"price_discount": 3})
+        garde = self.env["quinc.regle.ancienne"].search([("regle", "=", self.pro.item_ids.id)])
+        self.assertEqual(
+            (garde[-1].valeurs["price_discount"], garde[-1].create_uid), (5, self.patron))
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1, self.patron):
+            vue = self._comme(garde, utilisateur)
+            self._refuse(lambda: vue.write({"valeurs": {}}))
+            self._refuse(lambda: vue.create(
+                {"regle": 1, "pricelist_id": self.pro.id, "valeurs": {}}))
+            self._refuse(vue.unlink)
+
+    def test_supplement_d_un_menu_compose(self):
+        """L'article à supplément ne se glisse pas dans un menu au prix de base."""
+        vis = self._cree_article("Vis", list_price=6000)
+        lot = self.env["product.combo"].create({
+            "name": "Vis", "combo_item_ids": [
+                Command.create({"product_id": vis.id}),
+                Command.create({"product_id": self.article.id, "extra_price": 4000})]})
+        panier = self._cree_article(
+            "Panier", type="combo", is_storable=False, list_price=5000,
+            combo_ids=[Command.set(lot.ids)])
+        for article, prix, admis in ((vis, 5000, True), (self.article, 5000, False),
+                                     (self.article, 9000, True)):
+            cle = f"{article.id}-{prix}"
+            commande = self._commande(
+                {**self._ligne(0), "product_id": panier.id, "uuid": f"lot-{cle}",
+                 "id": f"lot-{cle}", "combo_line_ids": [prix]},
+                {**self._ligne(prix), "product_id": article.id, "uuid": f"art-{cle}",
+                 "id": prix})
+            if admis:
+                self.assertEqual(self._envoie(self.vendeur1, commande).state, "paid")
+            else:
+                self._refuse_envoi(self.vendeur1, commande)
 
     def test_menu_compose(self):
         """Le prix d'un lot est réparti sur ses articles : c'est leur somme qui compte."""

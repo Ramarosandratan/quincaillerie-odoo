@@ -4,7 +4,9 @@ La caisse (`point_of_sale`) donne au responsable tous les droits sur les unités
 mesure, les familles, les attributs, les listes de prix et les menus composés. Or changer
 une unité déjà utilisée change le stock qu'elle fait entrer et le coût moyen, dans les deux
 magasins ; une liste de prix ou un supplément change ce que paie le client."""
-from odoo import api, models
+from datetime import datetime
+
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import clean_context
 
@@ -130,8 +132,93 @@ class ProductTemplateAttributeValue(models.Model):
         return super().write(vals)
 
 
+# Tout ce dont dépend le prix que donne une règle de tarif.
+CHAMPS_DE_REGLE = (
+    "pricelist_id", "date_start", "date_end", "min_quantity", "applied_on", "categ_id",
+    "product_tmpl_id", "product_id", "base", "base_pricelist_id", "compute_price",
+    "fixed_price", "percent_price", "price_discount", "price_round", "price_surcharge",
+    "price_markup", "price_min_margin", "price_max_margin")
+
+CLE_TARIF_AU = "quinc_tarif_au"
+
+
+class TarifAu:
+    """Posé dans le contexte pour lire les tarifs et les prix de vente tels qu'ils étaient à
+    ce moment. Le navigateur ne peut pas envoyer un tel objet."""
+    __slots__ = ("moment",)
+
+    def __init__(self, moment):
+        self.moment = moment
+
+    @classmethod
+    def lu(cls, env):
+        objet = env.context.get(CLE_TARIF_AU)
+        return objet.moment if isinstance(objet, cls) else None
+
+
+class QuincRegleAncienne(models.Model):
+    """Ce qu'était une règle de tarif avant chaque modification. Odoo ne le garde pas ; une
+    caisse ouverte avant vend encore à ce prix. Écrit par le serveur seul."""
+    _name = "quinc.regle.ancienne"
+    _description = "Ancienne valeur d'une règle de tarif"
+    _order = "id"
+
+    # Un nombre et non un lien : la règle a pu être supprimée.
+    regle = fields.Integer("Règle", required=True, index=True)
+    pricelist_id = fields.Many2one(
+        "product.pricelist", string="Tarif", required=True, index=True, ondelete="cascade")
+    remplacee_le = fields.Datetime(
+        "Remplacée le", required=True, index=True, default=fields.Datetime.now)
+    creee_le = fields.Datetime("Créée le")
+    valeurs = fields.Json("Anciennes valeurs", required=True)
+
+    @api.model
+    def _quinc_garde(self, regles):
+        """L'appelant vient de vérifier le droit de changer ces règles."""
+        self.sudo().create([{
+            "regle": regle.id, "pricelist_id": regle.pricelist_id.id,
+            "creee_le": regle.create_date,
+            "valeurs": {
+                nom: fields.Datetime.to_string(valeur) if isinstance(valeur, datetime) else valeur
+                for nom, valeur in regle.read(CHAMPS_DE_REGLE, load="")[0].items()
+                if nom != "id"},
+        } for regle in regles.sudo()])
+
+
 class ProductPricelist(models.Model):
     _inherit = "product.pricelist"
+
+    def _get_applicable_rules(self, products, date, **kwargs):
+        regles = super()._get_applicable_rules(products, date, **kwargs)
+        moment = TarifAu.lu(self.env)
+        return self._quinc_regles_au(moment, date) if self and moment else regles
+
+    def _quinc_regles_au(self, moment, date):
+        """Les règles de ce tarif telles qu'elles étaient à ce moment, dans l'ordre d'Odoo."""
+        Regle = self.env["product.pricelist.item"].with_context(active_test=False)
+        # Une règle a pu venir d'un autre tarif : on part de tout ce qui a changé depuis.
+        anciennes = {}
+        for ancienne in self.env["quinc.regle.ancienne"].sudo().search(
+                [("remplacee_le", ">=", moment)]):
+            anciennes.setdefault(ancienne.regle, ancienne)
+        etat = [
+            (regle.id, regle) for regle in Regle.search(
+                [("pricelist_id", "=", self.id), ("id", "not in", list(anciennes))])
+            if regle.create_date.replace(microsecond=0) <= moment]
+        for numero, ancienne in anciennes.items():
+            valeurs = ancienne.valeurs
+            if valeurs["pricelist_id"] == self.id and (
+                    not ancienne.creee_le
+                    or ancienne.creee_le.replace(microsecond=0) <= moment):
+                etat.append((numero, Regle.new(valeurs)))
+        etat = [(numero, regle) for numero, regle in etat
+                if (not regle.date_start or regle.date_start <= date)
+                and (not regle.date_end or regle.date_end >= date)]
+        # « applied_on, min_quantity desc, categ_id desc, id desc »
+        etat.sort(key=lambda r: r[0], reverse=True)
+        etat.sort(key=lambda r: r[1].categ_id.complete_name or "", reverse=True)
+        etat.sort(key=lambda r: (r[1].applied_on, -r[1].min_quantity))
+        return Regle.concat(*(regle for _numero, regle in etat)).with_context(self.env.context)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -145,6 +232,43 @@ class ProductPricelist(models.Model):
     def unlink(self):
         _verifie_prix(self)
         return super().unlink()
+
+
+class ProductTemplate(models.Model):
+    _inherit = "product.template"
+
+    def _quinc_prix_de_vente_au(self, moment):
+        """Le prix de la fiche à ce moment : celui qu'a remplacé le premier changement
+        depuis, dans le suivi d'Odoo."""
+        self.ensure_one()
+        suivi = self.env["mail.tracking.value"].sudo().search([
+            ("mail_message_id.model", "=", "product.template"),
+            ("mail_message_id.res_id", "=", self.id),
+            ("field_id.name", "=", "list_price"),
+            ("create_date", ">=", moment),
+        ], order="id", limit=1)
+        return suivi.old_value_float if suivi else self.list_price
+
+
+class ProductProduct(models.Model):
+    _inherit = "product.product"
+
+    def _price_compute(self, price_type, uom=None, currency=None, company=None, date=False):
+        prix = super()._price_compute(
+            price_type, uom=uom, currency=currency, company=company, date=date)
+        moment = TarifAu.lu(self.env)
+        if moment and price_type == "list_price":
+            for article in self:
+                fiche = article.product_tmpl_id
+                ecart = fiche._quinc_prix_de_vente_au(moment) - fiche.list_price
+                if uom:
+                    ecart = article.uom_id._compute_price(ecart, uom)
+                if currency:
+                    ecart = article.currency_id._convert(
+                        ecart, currency, company or self.env.company,
+                        date or fields.Date.context_today(self), round=False)
+                prix[article.id] += ecart
+        return prix
 
 
 class ProductPricelistItem(models.Model):
@@ -165,10 +289,13 @@ class ProductPricelistItem(models.Model):
 
     def write(self, vals):
         _verifie_prix_inchanges(self, vals)
+        if set(CHAMPS_DE_REGLE) & vals.keys():
+            self.env["quinc.regle.ancienne"]._quinc_garde(self)
         return super().write(vals)
 
     def unlink(self):
         _verifie_prix(self)
+        self.env["quinc.regle.ancienne"]._quinc_garde(self)
         return super().unlink()
 
 

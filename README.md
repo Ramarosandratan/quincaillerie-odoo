@@ -291,21 +291,29 @@ Limites :
   responsable accorde jusqu'à 10 % sous le tarif (menu « Ventes du magasin », « Remise maximum du
   responsable », réservé au propriétaire) ; au-delà, c'est le propriétaire. La limite porte sur le
   prix payé, qu'on baisse le prix ou qu'on saisisse une remise. Un vendeur garde une remise déjà
-  accordée en changeant la quantité ; une copie, ou un changement de client, reprend le tarif ;
+  accordée en changeant la quantité ; une copie, ou un changement de client, reprend le tarif.
+  Hors propriétaire, un devis porte la date du jour et n'a pas de quantité négative ;
+- **les acomptes se font avec le propriétaire**, sur un devis, sur une facture ou à la caisse. Lui
+  seul encaisse donc à la caisse un devis qui a déjà un acompte ;
+- **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, matériel…) : les autres
+  rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs réglages ;
 - **un tarif ne se calcule jamais sur le coût**, même par le propriétaire : le prix annoncé au
   client laisserait deviner le coût. Un nouveau tarif doit être ajouté aux tarifs proposés dans les
   réglages de chaque caisse ; sinon la caisse vend au prix public à ses clients ;
 - **à la caisse, le serveur contrôle chaque vente** selon l'utilisateur connecté. Un prix convenu
-  sur un devis ou payé à l'achat (retour) est admis. Une vente faite hors connexion n'est contrôlée
+  sur un devis ou payé à l'achat (retour) est admis. Un article suivi en stock peut être repris sans
+  son ticket, au plus au prix du tarif ; un service, seulement à partir de son ticket. Il n'y a pas
+  de pourboire. Une vente faite hors connexion n'est contrôlée
   qu'au retour du réseau : si elle est refusée, elle **reste sur l'appareil**, un message le dit, et
   la caisse ne se clôture pas depuis cet appareil. Le responsable ou le propriétaire se connecte sur
   ce même appareil et ouvre la caisse : la vente part alors à son nom. Ne pas vider les données du
   navigateur avant, et ne pas clôturer depuis un autre appareil ;
 - **un prix changé pendant qu'une caisse est ouverte** ne bloque pas les ventes faites à l'ancien
-  prix : elles sont acceptées et signalées dans l'historique de la commande de caisse. Quand c'est
-  une règle de tarif qui a changé, Odoo ne garde pas son ancien prix : jusqu'à la clôture, tout prix
-  sans remise est admis, et signalé, pour les clients de ce tarif. Changer les tarifs caisses
-  fermées ;
+  prix : elles sont acceptées et signalées dans l'historique de la commande de caisse. Deux prix sont
+  admis, celui du moment et celui de l'ouverture de la caisse, que ce soit la fiche de l'article ou
+  une règle de tarif qui a changé (le module garde toutes les anciennes valeurs des règles). Un prix
+  changé deux fois dans la journée n'est donc plus admis à sa valeur intermédiaire, ni les anciens
+  suppléments d'une variante ou d'un menu composé : changer les prix caisses fermées ;
 - les taxes d'une ligne de devis restent modifiables par le vendeur (sans effet tant qu'aucune TVA
   n'est en place, à revoir à l'étape 4) ;
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;

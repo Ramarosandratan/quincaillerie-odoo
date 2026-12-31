@@ -4,8 +4,8 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
 from .ecriture_directe import Marque, sans_defauts
-from .product import GROUPE_PROPRIETAIRE
-from .sale_order import CLE_CAISSE, CLE_FLUX_DEVIS, MARQUE_CAISSE, MARQUE_FLUX_DEVIS
+from .product import GROUPE_PROPRIETAIRE, _change
+from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS, _appel_du_client
 
 _logger = logging.getLogger(__name__)
 
@@ -46,8 +46,7 @@ class PosOrder(models.Model):
     def sync_from_ui(self, orders):
         # Encaisser un devis réduit ou annule sa livraison (voir sale_order.py).
         return super(PosOrder, self.with_context(
-            **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS,
-               CLE_CAISSE: MARQUE_CAISSE})).sync_from_ui(orders)
+            **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).sync_from_ui(orders)
 
     # --- Les prix et les remises ---
 
@@ -69,6 +68,11 @@ class PosOrder(models.Model):
     def write(self, vals):
         en_cours = (self.filtered(lambda vente: vente.state in EN_COURS)
                     if vals.get("state") else self.browse())
+        if "amount_total" in vals and _appel_du_client(self.env):
+            # Le total d'une vente déjà encaissée.
+            en_cours |= self.filtered(
+                lambda vente: vente.state not in EN_COURS
+                and _change(vente.sudo(), "amount_total", vals["amount_total"]))
         resultat = super().write(vals)
         en_cours.filtered(lambda vente: vente.state not in EN_COURS)._quinc_verifie_vente()
         return resultat
@@ -81,9 +85,16 @@ class PosOrder(models.Model):
             return
         self.check_access("write")
         for vente in self.sudo():
-            plafond = self.env.user._quinc_remise_permise(vente.company_id)
+            # Tout ce qui décide du prix part de la session : le reste de la commande vient
+            # de la caisse (voir pos_session.py et pos_config.py).
+            plafond = self.env.user._quinc_remise_permise(
+                vente.session_id.config_id.company_id)
             if plafond is None:
                 continue
+            if vente.session_id.state == "closed":
+                raise AccessError(self.env._(
+                    "La caisse de cette vente est clôturée : seul le propriétaire en change "
+                    "encore les montants."))
             perimees = vente.lines.browse()
             for ligne in vente.lines:
                 if ligne._quinc_verifie_prix(plafond):
@@ -97,8 +108,9 @@ class PosOrder(models.Model):
         self.ensure_one()
         ecart = abs(self.amount_total - sum(self.lines.mapped("price_subtotal_incl")))
         marge = self.currency_id.rounding * (len(self.lines) + 1)
-        if self.config_id.cash_rounding:
-            marge += self.config_id.rounding_method.rounding
+        caisse = self.session_id.config_id
+        if caisse.cash_rounding:
+            marge += caisse.rounding_method.rounding
         if ecart > marge:
             raise AccessError(self.env._(
                 "Le total de la vente ne correspond pas à ses articles."))
@@ -115,10 +127,8 @@ class PosOrder(models.Model):
             "la caisse était ouverte. Rechargez la page de la caisse pour qu'elle prenne le "
             "nouveau.", articles))
 
-    def _quinc_dates_des_prix(self):
-        """La caisse a chargé ses prix à l'ouverture. La date de la vente vient d'elle : on ne
-        la croit qu'entre l'ouverture et maintenant."""
+    def _quinc_ouverture(self):
+        """Quand la caisse a chargé ses prix. La date de la vente, elle, vient du navigateur :
+        elle ne compte pas."""
         self.ensure_one()
-        ouverture = self.session_id.start_at or self.session_id.create_date
-        maintenant = fields.Datetime.now()
-        return ouverture, max(ouverture, min(self.date_order or maintenant, maintenant))
+        return self.session_id.start_at or self.session_id.create_date

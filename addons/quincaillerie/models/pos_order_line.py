@@ -1,13 +1,25 @@
+from itertools import permutations
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from .product import GROUPE_PROPRIETAIRE
-from .sale_order import _marge_d_arrondi, _prix_net, _verifie_devis_accessibles
+from .decisions_proprietaire import CLE_TARIF_AU, TarifAu
+from .product import GROUPE_PROPRIETAIRE, _change
+from .sale_order import (
+    _appel_du_client, _marge_d_arrondi, _prix_net, _refuse_les_acomptes,
+    _verifie_devis_accessibles)
 
 # Ce que paie le client. Une fois la vente encaissée, l'écrire la fait contrôler de nouveau.
 CHAMPS_DU_PRIX = {
     "product_id", "qty", "price_unit", "discount", "price_subtotal", "price_subtotal_incl",
     "tax_ids", "order_id", "refunded_orderline_id", "combo_parent_id", "combo_line_ids"}
+
+# Ce qui justifie le prix d'une vente encaissée : les détacher permettrait de se servir
+# deux fois du même devis ou du même ticket.
+LIENS_DU_PRIX = {
+    "order_id", "sale_order_origin_id", "sale_order_line_id", "refunded_orderline_id"}
+
+ENCAISSEES = ("paid", "done", "invoiced")
 
 
 class PosOrderLine(models.Model):
@@ -39,6 +51,12 @@ class PosOrderLine(models.Model):
         return lignes
 
     def write(self, vals):
+        liens = LIENS_DU_PRIX & vals.keys()
+        if liens and _appel_du_client(self.env):
+            for ligne in self.sudo().filtered(lambda l: l.order_id.state in ENCAISSEES):
+                if any(_change(ligne, lien, vals[lien]) for lien in liens):
+                    raise AccessError(self.env._(
+                        "Une vente encaissée garde son devis et son ticket d'origine."))
         resultat = super().write(vals)
         if CHAMPS_DU_PRIX & vals.keys():
             self._quinc_ventes_encaissees()._quinc_verifie_vente()
@@ -48,44 +66,63 @@ class PosOrderLine(models.Model):
         return self.order_id.filtered(lambda vente: vente.state not in ("draft", "cancel"))
 
     def _quinc_verifie_prix(self, plafond):
-        """Refuse la ligne si son prix net dépasse ce que permet ce plafond. Renvoie vrai si
-        elle n'est admise qu'à un prix changé depuis l'ouverture de la caisse.
+        """Refuse la ligne si son prix net n'est pas celui que permet ce plafond. Renvoie
+        vrai si elle n'est admise qu'au prix qu'avait l'article à l'ouverture de la caisse.
 
-        Un prix plus haut que le tarif est admis : ce n'est pas une remise. Un retour, lui,
-        ne se rembourse pas plus cher que l'article n'a été vendu."""
+        Aucun article n'y échappe, pourboire compris : ce projet n'en a pas."""
         self.ensure_one()
+        if (self.sale_order_line_id.is_downpayment or self.product_id
+                and self.product_id == self.order_id.session_id.config_id.down_payment_product_id):
+            _refuse_les_acomptes(self.env)
         self._quinc_verifie_montant()
         if not self.qty:
             return False
-        config = self.order_id.config_id
         net = _prix_net(self)
-        if self.product_id == config.down_payment_product_id:
-            self._quinc_verifie_acompte(net)
-            return False
-        if config.iface_tipproduct and self.product_id == config.tip_product_id and net >= 0:
-            return False
-        if self._quinc_est_dans_un_lot():
-            return False
-        if self.combo_line_ids:
-            # Le prix d'un lot est réparti sur ses articles.
-            net += sum(_prix_net(ligne) for ligne in self.combo_line_ids
-                       if ligne._quinc_est_dans_un_lot())
-            net += self.currency_id.rounding * len(self.combo_line_ids)
-        convenu = self._quinc_prix_convenu()
-        tarifs = self._quinc_prix_des_tarifs(plafond)
         if self.qty < 0:
-            plus_haut = max(tarifs) if convenu is None else convenu
-            if net <= plus_haut + _marge_d_arrondi(plus_haut):
+            return self._quinc_verifie_retour(net, plafond)
+        lot = self.combo_parent_id
+        if lot and lot._quinc_supplement_du_lot() is not None:
+            return False  # Son prix se juge avec celui du lot.
+        supplement = 0
+        if self.combo_line_ids:
+            supplement = self._quinc_supplement_du_lot()
+            if supplement is not None:
+                # Le prix d'un lot est réparti sur ses articles, arrondi pour chacun.
+                net += sum(map(_prix_net, self.combo_line_ids))
+        marge = self.currency_id.rounding * len(self.combo_line_ids)
+        convenu = self._quinc_prix_convenu()
+        for perime in (False, True):
+            tarifs = [prix + (supplement or 0)
+                      for prix in self._quinc_prix_des_tarifs(plafond, perime)]
+            admis = [prix * (1 - plafond / 100) for prix in tarifs]
+            if not perime:
+                actuel = min(tarifs)
+                if convenu is not None:
+                    admis.append(convenu)
+            ecarts = [(net - prix, _marge_d_arrondi(prix) + marge) for prix in admis]
+            # Le responsable peut aussi vendre plus cher ; le vendeur, au prix juste.
+            if any(abs(ecart) <= tolere or plafond and ecart > 0 for ecart, tolere in ecarts):
+                return perime
+        self._quinc_refuse_le_prix(plafond, actuel)
+
+    def _quinc_verifie_retour(self, net, plafond):
+        """Un retour ne se rembourse pas plus cher que l'article n'a été vendu. Sans son
+        ticket, au plus au tarif, et seulement pour un article qui revient en stock : sinon
+        ce serait une remise que rien ne montre."""
+        paye = self._quinc_prix_paye()
+        if paye is not None:
+            if net <= paye + _marge_d_arrondi(paye):
                 return False
+        elif not self.product_id.is_storable:
+            raise AccessError(self.env._(
+                "« %s » n'est pas suivi en stock : il se rembourse à partir de son ticket.",
+                self.product_id.display_name))
         else:
-            plus_bas = min(tarifs) * (1 - plafond / 100)
-            if convenu is not None:
-                plus_bas = min(plus_bas, convenu)
-            if net >= plus_bas - _marge_d_arrondi(plus_bas):
-                return False
-            if self._quinc_est_un_ancien_prix(net, min(tarifs), plafond):
-                return True
-        self._quinc_refuse_le_prix(plafond, max(tarifs) if self.qty < 0 else min(tarifs))
+            for perime in (False, True):
+                paye = max(self._quinc_prix_des_tarifs(plafond, perime))
+                if net <= paye + _marge_d_arrondi(paye):
+                    return perime
+        self._quinc_refuse_le_prix(plafond, paye)
 
     def _quinc_refuse_le_prix(self, plafond, tarif):
         valeurs = {"article": self.product_id.display_name, "plafond": plafond,
@@ -113,34 +150,52 @@ class PosOrderLine(models.Model):
                     "« %s » : le montant de la ligne ne correspond pas à son prix.",
                     self.product_id.display_name))
 
-    def _quinc_est_dans_un_lot(self):
-        """Vrai pour l'article d'un menu composé : son prix se juge avec celui du lot."""
-        lot = self.combo_parent_id
-        choix = lot.product_id.product_tmpl_id.combo_ids
-        return bool(
-            lot and lot.order_id == self.order_id and lot.qty == self.qty
-            and self.product_id in choix.combo_item_ids.product_id
-            and len(lot.combo_line_ids) <= len(choix))
+    def _quinc_supplement_du_lot(self):
+        """Pour la ligne d'un menu composé : le supplément des articles choisis, ou `None`
+        s'ils ne sont pas chacun l'un de ses choix, en même quantité que lui."""
+        articles = self.combo_line_ids
+        choix = self.product_id.product_tmpl_id.combo_ids
+        if (not articles or len(articles) > len(choix)
+                or any(ligne.order_id != self.order_id or ligne.qty != self.qty
+                       for ligne in articles)):
+            return None
+        supplements = []
+        for ordre in permutations(choix, len(articles)):
+            retenus = [
+                lot.combo_item_ids.filtered(lambda c, a=ligne.product_id: c.product_id == a)[:1]
+                for lot, ligne in zip(ordre, articles)]
+            if all(retenus):
+                supplements.append(sum(article.extra_price for article in retenus))
+        return min(supplements) if supplements else None
 
     def _quinc_tarifs_permis(self, plafond):
         """Les tarifs auxquels ce client a droit, celui de la caisse d'abord (peut-être vide :
         c'est alors le prix de la fiche)."""
         vente = self.order_id
-        config = vente.config_id
+        config = vente.session_id.config_id
         tarifs = config.pricelist_id if config.use_pricelist else vente.pricelist_id.browse()
         proposes = config.available_pricelist_ids if config.use_pricelist else tarifs
-        client = vente.partner_id.with_company(vente.company_id)
+        client = vente.partner_id.with_company(config.company_id)
         choisis = client.property_product_pricelist
         if plafond:
             # Choisir un autre tarif est réservé au responsable.
             choisis |= vente.pricelist_id
         return [tarifs, *(choisis & proposes - tarifs)]
 
-    def _quinc_prix_des_tarifs(self, plafond):
-        """Le prix de l'article selon chacun d'eux."""
+    def _quinc_prix_des_tarifs(self, plafond, a_l_ouverture=False):
+        """Le prix de l'article selon chacun d'eux, maintenant ou tel qu'il était quand la
+        caisse a ouvert. Rien d'autre n'est admis entre les deux."""
         vente = self.order_id
-        article = self.product_id.with_context(**self.product_id._get_product_price_context(
-            self.attribute_value_ids))
+        article = self.product_id
+        date = fields.Datetime.now()
+        listes = self._quinc_tarifs_permis(plafond)
+        if a_l_ouverture:
+            date = vente._quinc_ouverture()
+            avant = {CLE_TARIF_AU: TarifAu(date)}
+            article = article.with_context(**avant)
+            listes = [liste.with_context(**avant) for liste in listes]
+        article = article.with_context(
+            **article._get_product_price_context(self.attribute_value_ids))
         # Le prix par quantité se compte sur toute la vente, ou sur la ligne seule.
         meme_article = vente.lines.filtered(
             lambda ligne: ligne.product_id == self.product_id and ligne.qty * self.qty > 0)
@@ -148,77 +203,36 @@ class PosOrderLine(models.Model):
         return [
             liste._get_product_price(
                 article, quantite, currency=vente.currency_id, date=date)
-            for liste in self._quinc_tarifs_permis(plafond) for quantite in quantites
-            for date in set(vente._quinc_dates_des_prix())]
+            for liste in listes for quantite in quantites]
+
+    def _quinc_prix_paye(self):
+        """Le prix payé pour l'article que l'on rend, dans la limite de ce qui a été vendu."""
+        vendue = self.refunded_orderline_id
+        if (vendue.product_id != self.product_id or vendue.qty <= 0
+                or vendue.order_id.state not in ENCAISSEES):
+            return None
+        rendues = vendue.refund_orderline_ids.filtered(
+            lambda ligne: ligne.order_id == self.order_id
+            or ligne.order_id.state in ENCAISSEES)
+        if vendue.qty + sum(rendues.mapped("qty")) < -self.product_id.uom_id.rounding:
+            return None
+        return _prix_net(vendue)
 
     def _quinc_prix_convenu(self):
-        """Le prix déjà accordé pour cet article : celui de la vente que l'on rembourse, ou du
-        devis que l'on encaisse, dans la limite des quantités du devis."""
-        if self.qty < 0:
-            vendue = self.refunded_orderline_id
-            return _prix_net(vendue) if vendue.product_id == self.product_id else None
+        """Le prix du devis que l'on encaisse, si le serveur l'a contrôlé, et dans la limite
+        des quantités du devis."""
         devis = self.sale_order_line_id
         if (not devis or devis.product_id != self.product_id or devis.state == "cancel"
-                or devis.is_downpayment):
+                or not devis._quinc_prix_est_verifie()):
             return None
         unite = self.product_id.uom_id
         prevue = devis.product_uom._compute_quantity(
             devis.product_uom_qty, unite, round=False)
         encaissees = devis.pos_order_line_ids.filtered(
             lambda ligne: ligne.order_id == self.order_id
-            or ligne.order_id.state not in ("draft", "cancel"))
+            or ligne.order_id.state in ENCAISSEES)
         rendues = encaissees.refund_orderline_ids.filtered(
-            lambda ligne: ligne.order_id.state not in ("draft", "cancel"))
+            lambda ligne: ligne.order_id.state in ENCAISSEES)
         if sum((encaissees | rendues).mapped("qty")) > prevue + unite.rounding:
             return None
         return devis.product_uom._compute_price(_prix_net(devis), unite)
-
-    def _quinc_verifie_acompte(self, net):
-        """Le montant d'un acompte est libre. Sa déduction ne dépasse pas ce qui a été
-        encaissé, à la caisse ou sur facture."""
-        montant = net * self.qty
-        if montant >= 0:
-            return
-        if self.refunded_orderline_id:
-            vendue = self.refunded_orderline_id
-            encaisse = _prix_net(vendue) * vendue.qty
-        else:
-            devis = self.sale_order_line_id
-            lignes = (devis.pos_order_line_ids | devis.pos_order_line_ids.refund_orderline_ids
-                      ).filtered(lambda ligne: ligne.order_id != self.order_id
-                                 and ligne.order_id.state not in ("draft", "cancel"))
-            factures = devis.invoice_lines.filtered(
-                lambda ligne: ligne.move_id.state == "posted")
-            encaisse = (sum(lignes.mapped("price_subtotal"))
-                        - sum(factures.mapped("amount_currency"))) if devis.is_downpayment else 0
-        if -montant > encaisse + self.currency_id.rounding:
-            raise AccessError(self.env._(
-                "L'acompte à déduire dépasse celui qui a été encaissé (%s).",
-                self.currency_id.format(max(encaisse, 0))))
-
-    def _quinc_est_un_ancien_prix(self, net, tarif, plafond):
-        """Vrai si le prix a pu être celui de l'article quand la caisse a chargé ses prix :
-        la vente est faite, et le client est parti avec sa marchandise."""
-        vente = self.order_id
-        ouverture = vente._quinc_dates_des_prix()[0]
-        fiche = self.product_id.product_tmpl_id
-        anciens = self.env["mail.tracking.value"].search([
-            ("mail_message_id.model", "=", "product.template"),
-            ("mail_message_id.res_id", "=", fiche.id),
-            ("field_id.name", "=", "list_price"),
-            ("create_date", ">=", ouverture),
-        ]).mapped("old_value_float")
-        for ancien in anciens:
-            # Le tarif suit le prix de la fiche.
-            avant = tarif * ancien / fiche.list_price if fiche.list_price else ancien
-            plus_bas = avant * (1 - plafond / 100)
-            # L'arrondi d'un tarif à l'ariary, fait sur un autre prix.
-            if net >= plus_bas - _marge_d_arrondi(plus_bas) - self.currency_id.rounding:
-                return True
-        # Une règle de tarif changée depuis : son ancien prix n'est pas gardé par Odoo.
-        if self.discount:
-            return False
-        return any(
-            regle.write_date >= ouverture and regle._is_applicable_for(
-                self.product_id, max(abs(self.qty), regle.min_quantity))
-            for liste in self._quinc_tarifs_permis(plafond) for regle in liste.item_ids)

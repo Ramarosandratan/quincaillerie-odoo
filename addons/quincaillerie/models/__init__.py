@@ -8,6 +8,7 @@ from . import pos_session
 from . import procurement_group
 from . import product_supplierinfo
 from . import purchase_order
+from . import quinc_remise_maximum
 from . import quinc_transfert
 from . import report_pos_order
 from . import res_company

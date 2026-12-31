@@ -10,10 +10,14 @@ méthodes ci-dessous l'annoncent dans le contexte, et stock.picking et stock.mov
 l'appliquent (voir `_quinc_livraisons_du_devis`). Un appel direct sur la
 livraison reste refusé.
 """
+from datetime import timedelta
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
+from odoo.tools import float_round
 
-from .ecriture_directe import Marque
+from .ecriture_directe import Marque, sans_defauts
+from .product import _change, _decide_seul
 
 # Le contexte peut venir du navigateur. La marque est donc reconnue par son
 # identité (`is`) : aucune valeur reçue de l'extérieur n'est cet objet.
@@ -23,9 +27,10 @@ MARQUE_FLUX_DEVIS = Marque("flux-devis")
 # Pendant qu'Odoo remet lui-même les prix au tarif, ou reprend un prix déjà accordé.
 CLE_PRIX = "quinc_prix_du_tarif"
 MARQUE_PRIX = Marque("prix-du-tarif")
-# Pendant que la caisse enregistre une vente : elle écrit les acomptes sur le devis.
-CLE_CAISSE = "quinc_caisse"
-MARQUE_CAISSE = Marque("caisse")
+
+# La date d'un devis choisit les périodes d'un tarif : hors propriétaire, c'est maintenant,
+# au temps près de remplir l'écran.
+TOLERANCE_DATE = timedelta(hours=1)
 
 # Ce dont dépend le prix d'une ligne de devis ou d'un article optionnel. Les écrire
 # déclenche le contrôle ; les autres champs ne changent pas ce que paie le client.
@@ -40,8 +45,16 @@ def _marge_d_arrondi(prix):
     return max(0.01, abs(prix) / 10000)
 
 
+def _appel_du_client(env):
+    """Vrai si un autre que le propriétaire écrit avec ses propres droits."""
+    return not env.su and not _decide_seul(env)
+
+
 def _prix_controles(env):
-    return not env.su and env.context.get(CLE_PRIX) is not MARQUE_PRIX
+    """Faux pendant qu'Odoo remet lui-même les prix au tarif, ou qu'il écrit en
+    superutilisateur pour quelqu'un d'autre que le propriétaire."""
+    return (env.context.get(CLE_PRIX) is not MARQUE_PRIX
+            and (not env.su or _decide_seul(env)))
 
 
 def _prix_net(ligne):
@@ -65,19 +78,21 @@ def _releve_les_prix(lignes, vals):
         return None
     releve = {}
     for ligne in lignes.sudo():
-        if ligne._quinc_a_un_prix():
-            tarif = ligne._quinc_prix_du_tarif()[0]
+        # Seul un prix que le serveur a contrôlé peut être repris ensuite.
+        if ligne._quinc_a_un_prix() and ligne._quinc_prix_est_verifie():
             releve[ligne.id] = {
-                "article": ligne.product_id, "unite": ligne[ligne._quinc_unite],
-                "prix": ligne.price_unit, "remise": ligne.discount, "tarif": tarif,
-                "net": _prix_net(ligne)}
+                "devis": ligne.order_id, "article": ligne.product_id,
+                "unite": ligne[ligne._quinc_unite], "prix": ligne.price_unit,
+                "remise": ligne.discount, "tarif": ligne._quinc_prix_du_tarif()[0],
+                "net": _prix_net(ligne), "par": ligne.quinc_prix_verifie["par"]}
     return releve
 
 
 def _prix_deja_accorde(ligne, avant, tarif, affiche):
     """Vrai si la ligne garde la remise qu'un autre lui avait accordée : le vendeur change
     la quantité d'une ligne remisée sans perdre ni étendre la remise."""
-    if (not avant or avant["article"] != ligne.product_id
+    if (not avant or avant["devis"] != ligne.order_id
+            or avant["article"] != ligne.product_id
             or avant["unite"] != ligne[ligne._quinc_unite]
             or avant["remise"] != ligne.discount):
         return False
@@ -90,18 +105,30 @@ def _prix_deja_accorde(ligne, avant, tarif, affiche):
 
 
 def _verifie_les_prix(lignes, avant=None):
-    """Refuse, après l'écriture, un prix que l'utilisateur ne peut pas accorder."""
+    """Refuse, après l'écriture, un prix que l'utilisateur ne peut pas accorder ; note les
+    autres, avec celui qui les a accordés."""
     env = lignes.env
     if not _prix_controles(env):
         return
     for ligne in lignes.sudo():
-        plafond = env.user._quinc_remise_permise(ligne.order_id.company_id)
-        if (plafond is None or not ligne._quinc_a_un_prix()
-                or not avant and ligne._quinc_acompte_neuf()):
+        if not ligne._quinc_a_un_prix():
+            ligne._quinc_note_le_prix(False)
             continue
+        plafond = env.user._quinc_remise_permise(ligne.order_id.company_id)
+        if plafond is None:
+            ligne._quinc_note_le_prix(env.uid)
+            continue
+        if ligne[ligne._quinc_quantite] < 0:
+            raise AccessError(env._(
+                "« %s » : une quantité négative revient à une remise. Un retour se fait à la "
+                "caisse ; sinon, demandez au propriétaire.", ligne.product_id.display_name))
         tarif, affiche = ligne._quinc_prix_du_tarif()
-        if (_net_permis(_prix_net(ligne), tarif, plafond)
-                or _prix_deja_accorde(ligne, (avant or {}).get(ligne.id), tarif, affiche)):
+        if _net_permis(_prix_net(ligne), tarif, plafond):
+            ligne._quinc_note_le_prix(env.uid)
+            continue
+        releve = (avant or {}).get(ligne.id)
+        if _prix_deja_accorde(ligne, releve, tarif, affiche):
+            ligne._quinc_note_le_prix(releve["par"])
             continue
         article = ligne.product_id.display_name
         if plafond:
@@ -113,6 +140,15 @@ def _verifie_les_prix(lignes, avant=None):
             "« %(article)s » : le prix est celui du tarif du client (%(tarif)s). Seul un "
             "responsable le change ou accorde une remise.",
             article=article, tarif=ligne.order_id.currency_id.format(tarif)))
+
+
+def _refuse_les_acomptes(env):
+    raise AccessError(env._("Les acomptes se font avec le propriétaire."))
+
+
+def _verifie_la_note(modele, vals_list):
+    if not modele.env.su and any("quinc_prix_verifie" in vals for vals in vals_list):
+        raise AccessError(modele.env._("Seul le serveur note les prix qu'il a contrôlés."))
 
 
 def _sans_les_prix(lignes, vals_list, default):
@@ -139,6 +175,44 @@ def _magasins_proposes(modele):
     utilisateur = modele.env.user
     return ([("id", "in", utilisateur.quinc_warehouse_ids.ids)]
             if utilisateur._quinc_est_cloisonne() else [])
+
+
+class QuincPrixVerifie(models.AbstractModel):
+    """Le dernier prix que le serveur a contrôlé sur une ligne de devis ou un article
+    optionnel. Un prix « déjà accordé » se juge sur cette note, jamais sur la seule valeur
+    de la ligne : l'utilisateur a pu l'y mettre par un autre chemin."""
+    _name = "quinc.prix.verifie"
+    _description = "Prix contrôlé par le serveur"
+
+    # L'état contrôlé, et l'utilisateur qui l'a accordé (`par`). Écrit par le serveur seul.
+    quinc_prix_verifie = fields.Json("Prix contrôlé", copy=False, readonly=True)
+
+    def _quinc_etat_du_prix(self):
+        return {"devis": self.order_id.id, "article": self.product_id.id,
+                "unite": self[self._quinc_unite].id,
+                "prix": float_round(self.price_unit, precision_digits=2),
+                "remise": float_round(self.discount, precision_digits=2)}
+
+    def _quinc_prix_est_verifie(self):
+        note = self.quinc_prix_verifie
+        return bool(note) and self._quinc_etat_du_prix() == {
+            cle: valeur for cle, valeur in note.items() if cle != "par"}
+
+    def _quinc_note_le_prix(self, par):
+        """`par` : qui a accordé ce prix ; faux s'il n'y a pas de prix à noter. L'appelant
+        vient de le contrôler."""
+        self.ensure_one()
+        note = {**self._quinc_etat_du_prix(), "par": par} if par else False
+        if (self.quinc_prix_verifie or False) != note:
+            self.sudo().write({"quinc_prix_verifie": note})
+
+    def _quinc_note_les_prix_du_tarif(self):
+        """Après qu'Odoo a remis ces lignes au tarif. Celles qu'il a laissées, parce que
+        facturées, gardent leur note."""
+        for ligne in self.sudo():
+            if ligne._quinc_a_un_prix() and _net_permis(
+                    _prix_net(ligne), ligne._quinc_prix_du_tarif()[0], 0):
+                ligne._quinc_note_le_prix(self.env.uid)
 
 
 class SaleOrder(models.Model):
@@ -215,6 +289,9 @@ class SaleOrder(models.Model):
         avant = {}
         if _prix_controles(self.env) and {"partner_id", "pricelist_id"} & values.keys():
             avant = {devis.id: (devis.partner_id, devis.pricelist_id) for devis in self.sudo()}
+        if "date_order" in values and any(
+                _change(devis, "date_order", values["date_order"]) for devis in self.sudo()):
+            self._quinc_verifie_la_date(fields.Datetime.to_datetime(values["date_order"]))
         resultat = super(SaleOrder, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).write(values)
         for devis in self.browse(avant):
@@ -229,8 +306,16 @@ class SaleOrder(models.Model):
         commandes = super().create(vals_list)
         if _prix_controles(self.env):
             for devis in commandes:
+                devis._quinc_verifie_la_date(devis.date_order)
                 devis._quinc_verifie_le_tarif()
         return commandes
+
+    def _quinc_verifie_la_date(self, date):
+        if _appel_du_client(self.env) and (
+                not date or abs(date - fields.Datetime.now()) > TOLERANCE_DATE):
+            raise AccessError(self.env._(
+                "La date d'un devis est celle du jour : elle peut changer les prix. Seul le "
+                "propriétaire en choisit une autre."))
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)
@@ -268,8 +353,8 @@ class SaleOrder(models.Model):
             devis.pricelist_id = self._quinc_tarif_du_client()
         for lignes in (devis.order_line, devis.sale_order_option_ids):
             for ligne in lignes:
-                if ligne._quinc_a_un_prix() and not ligne._quinc_acompte_neuf() and not (
-                        _net_permis(_prix_net(ligne), ligne._quinc_prix_du_tarif()[0], plafond)):
+                if ligne._quinc_a_un_prix() and not _net_permis(
+                        _prix_net(ligne), ligne._quinc_prix_du_tarif()[0], plafond):
                     if devis.state == "sale":
                         raise AccessError(self.env._(
                             "Les prix de cette commande confirmée ont été accordés à son "
@@ -277,8 +362,10 @@ class SaleOrder(models.Model):
                     ligne._quinc_remet_au_tarif()
 
     def _recompute_prices(self):
-        return super(SaleOrder, self.with_context(
+        resultat = super(SaleOrder, self.with_context(
             **{CLE_PRIX: MARQUE_PRIX}))._recompute_prices()
+        self.order_line._quinc_note_les_prix_du_tarif()
+        return resultat
 
     def _action_cancel(self):
         return super(SaleOrder, self.with_context(
@@ -286,17 +373,42 @@ class SaleOrder(models.Model):
 
 
 class SaleOrderLine(models.Model):
-    _inherit = "sale.order.line"
+    _name = "sale.order.line"
+    _inherit = ["sale.order.line", "quinc.prix.verifie"]
 
     _quinc_unite = "product_uom"
+    _quinc_quantite = "product_uom_qty"
 
     def _quinc_a_un_prix(self):
-        return bool(self.product_id) and not self.display_type
+        """Une ligne d'acompte n'a pas de tarif : voir `_quinc_verifie_acomptes`."""
+        return bool(self.product_id) and not self.display_type and not self.is_downpayment
 
-    def _quinc_acompte_neuf(self):
-        """Un acompte n'a pas de tarif. Sa ligne ne compte pas dans le total du devis, et ne
-        se déduit qu'une fois encaissée : son montant ne se change plus ensuite."""
-        return self.is_downpayment and not self.product_uom_qty and self.price_unit >= 0
+    def _quinc_verifie_acomptes(self, vals=None):
+        """Hors propriétaire, aucune ligne d'acompte ne se crée ni ne se modifie, et aucune
+        ligne sans article ne porte de montant. `vals` : ce qui va être écrit ; sans lui,
+        les lignes viennent d'être créées, valeurs par défaut comprises."""
+        if not _appel_du_client(self.env):
+            return
+        for ligne in self.sudo():
+            if vals is None:
+                refusee = ligne.is_downpayment or not (ligne.product_id or ligne.display_type)
+            elif ligne.is_downpayment:
+                refusee = any(
+                    self._fields[nom].type == "one2many" or _change(ligne, nom, valeur)
+                    for nom, valeur in vals.items()
+                    if nom in self._fields and nom not in ("name", "sequence"))
+            else:
+                refusee = vals.get("is_downpayment")
+            if refusee:
+                _refuse_les_acomptes(self.env)
+
+    def _quinc_vient_d_un_lot(self):
+        """Vrai si cette ligne est bien l'un des choix du menu composé auquel elle est liée.
+        Odoo ne le vérifie qu'à l'écriture de `combo_item_id`, pas à celle de l'article."""
+        lot = self._get_linked_line()
+        return (lot.order_id == self.order_id
+                and self.combo_item_id.product_id == self.product_id
+                and self.combo_item_id in lot.product_template_id.combo_ids.combo_item_ids)
 
     def _quinc_prix_du_tarif(self):
         """Le prix net que donne le tarif du devis, et celui qu'Odoo met sur la ligne, dont
@@ -305,9 +417,11 @@ class SaleOrderLine(models.Model):
         ligne = self.with_company(self.company_id)
         # Champ non enregistré, qu'Odoo ne recalcule pas quand le devis change de tarif.
         ligne.invalidate_recordset(["pricelist_item_id"], flush=False)
-        affiche = ligne._get_display_price()
-        en_lot = ligne.product_type == "combo" or ligne.combo_item_id
-        net = affiche if en_lot else ligne._get_pricelist_price()
+        if ligne.product_type == "combo" or ligne._quinc_vient_d_un_lot():
+            net = affiche = ligne._get_display_price()
+        else:
+            net = ligne._get_pricelist_price()
+            affiche = ligne._get_display_price_ignore_combo()
         taxes = ligne.product_id.taxes_id._filter_taxes_by_company(ligne.company_id)
         return tuple(
             ligne.product_id._get_tax_included_unit_price_from_price(
@@ -322,10 +436,15 @@ class SaleOrderLine(models.Model):
         ligne._compute_price_unit()
         ligne.discount = 0
         ligne._compute_discount()
+        self._quinc_note_les_prix_du_tarif()
 
     @api.model_create_multi
     def create(self, vals_list):
+        _verifie_la_note(self, vals_list)
         lignes = super().create(vals_list)
+        # Une valeur par défaut du contexte a pu la remplir.
+        lignes.sudo().filtered("quinc_prix_verifie").quinc_prix_verifie = False
+        lignes._quinc_verifie_acomptes()
         _verifie_les_prix(lignes)
         return lignes
 
@@ -363,24 +482,25 @@ class SaleOrderLine(models.Model):
             previous_product_uom_qty=previous_product_uom_qty)
 
     def write(self, values):
+        _verifie_la_note(self, [values])
+        self._quinc_verifie_acomptes(values)
         avant = _releve_les_prix(self, values)
         resultat = super(SaleOrderLine, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).write(values)
-        if avant is not None and self.env.context.get(CLE_CAISSE) is not MARQUE_CAISSE:
+        if avant is not None:
             _verifie_les_prix(self, avant)
         return resultat
 
 
 class SaleOrderOption(models.Model):
-    _inherit = "sale.order.option"
+    _name = "sale.order.option"
+    _inherit = ["sale.order.option", "quinc.prix.verifie"]
 
     _quinc_unite = "uom_id"
+    _quinc_quantite = "quantity"
 
     def _quinc_a_un_prix(self):
         return bool(self.product_id and self.order_id)
-
-    def _quinc_acompte_neuf(self):
-        return False
 
     def _quinc_prix_du_tarif(self):
         """Voir la ligne de devis : c'est ce que l'article optionnel deviendrait."""
@@ -397,14 +517,18 @@ class SaleOrderOption(models.Model):
         option.discount = 0
         option._compute_price_unit()
         option._compute_discount()
+        self._quinc_note_les_prix_du_tarif()
 
     @api.model_create_multi
     def create(self, vals_list):
+        _verifie_la_note(self, vals_list)
         options = super().create(vals_list)
+        options.sudo().filtered("quinc_prix_verifie").quinc_prix_verifie = False
         _verifie_les_prix(options)
         return options
 
     def write(self, vals):
+        _verifie_la_note(self, [vals])
         avant = _releve_les_prix(self, vals)
         resultat = super().write(vals)
         if avant is not None:
@@ -415,11 +539,26 @@ class SaleOrderOption(models.Model):
         return _sans_les_prix(self, super().copy_data(default=default), default)
 
     def add_option_to_order(self):
-        # Son prix a été contrôlé quand on l'a mis au devis.
-        ligne = super(SaleOrderOption, self.with_context(
+        # Son prix a été contrôlé quand on l'a mis au devis : la ligne en reprend la note. Le
+        # contexte du navigateur, lui, ne complète pas la ligne.
+        option = self.sudo()
+        if not option._quinc_prix_est_verifie():
+            return super().add_option_to_order()
+        ligne = super(SaleOrderOption, sans_defauts(self).with_context(
             **{CLE_PRIX: MARQUE_PRIX})).add_option_to_order()
+        ligne.sudo()._quinc_note_le_prix(option.quinc_prix_verifie["par"])
         return ligne.with_env(self.env)
 
     @api.constrains("order_id")
     def _check_quinc_magasin(self):
         _verifie_devis_accessibles(self, self.sudo().order_id)
+
+
+class SaleAdvancePaymentInv(models.TransientModel):
+    _inherit = "sale.advance.payment.inv"
+
+    def _create_invoices(self, sale_orders):
+        # Ses lignes d'acompte seraient refusées de toute façon ; ici, avant la facture.
+        if self.advance_payment_method != "delivered" and not _decide_seul(self.env):
+            _refuse_les_acomptes(self.env)
+        return super()._create_invoices(sale_orders)

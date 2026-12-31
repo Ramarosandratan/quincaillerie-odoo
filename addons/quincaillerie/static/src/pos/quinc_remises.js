@@ -41,8 +41,8 @@ patch(PosStore.prototype, {
         return super.setDiscountFromUI(...arguments);
     },
 
-    /** La première ligne vendue sous ce que permet le plafond. Un devis, un retour, un
-     *  acompte ou un menu composé ont leur propre prix : le serveur les contrôle. */
+    /** La première ligne vendue sous ce que permet le plafond. Un devis, un retour ou un
+     *  menu composé ont leur propre prix : le serveur les contrôle. */
     quincLigneTropRemisee(order) {
         const max = this.quincRemiseMax;
         if (max >= 100) {
@@ -54,9 +54,7 @@ patch(PosStore.prototype, {
                 line.refunded_orderline_id ||
                 line.sale_order_origin_id ||
                 line.combo_parent_id ||
-                line.combo_line_ids?.length ||
-                line.product_id.id === this.config.down_payment_product_id?.id ||
-                line.product_id.id === this.config.tip_product_id?.id
+                line.combo_line_ids?.length
             ) {
                 return false;
             }

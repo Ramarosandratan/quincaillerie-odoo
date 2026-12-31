@@ -8,4 +8,5 @@ access_quinc_inventory_warning_magasinier,Articles déjà comptés : magasinier,
 access_quinc_orderpoint_responsable,Seuils minimum : responsable,stock.model_stock_warehouse_orderpoint,group_quinc_responsable,1,1,1,1
 access_quinc_pos_category_magasinier,Familles de caisse : planche de codes du magasinier,point_of_sale.model_pos_category,group_quinc_magasinier,1,0,0,0
 access_quinc_partner_responsable,Clients et leur tarif : responsable,base.model_res_partner,group_quinc_responsable,1,1,1,0
-access_quinc_company_proprietaire,Remise maximum du responsable : propriétaire,base.model_res_company,group_quinc_proprietaire,1,1,0,0
+access_quinc_remise_maximum_proprietaire,Remise maximum du responsable : propriétaire,model_quinc_remise_maximum,group_quinc_proprietaire,1,1,1,0
+access_quinc_regle_ancienne_proprietaire,Anciennes règles de tarif : propriétaire,model_quinc_regle_ancienne,group_quinc_proprietaire,1,0,0,0

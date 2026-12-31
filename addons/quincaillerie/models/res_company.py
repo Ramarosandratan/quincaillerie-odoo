@@ -49,6 +49,16 @@ class ResCompany(models.Model):
             raise AccessError(self.env._(
                 "Seul le propriétaire fixe la remise maximum du responsable."))
 
+    def _quinc_change_plafond(self, valeur):
+        """Le propriétaire n'a pas de droit d'écriture sur la fiche de la société : il n'en
+        change que ce champ, et dans une société où il travaille."""
+        from .product import _decide_seul
+        self.ensure_one()
+        if not _decide_seul(self.env) or self not in self.env.user.company_ids:
+            raise AccessError(self.env._(
+                "Seul le propriétaire fixe la remise maximum du responsable."))
+        self.sudo().quinc_remise_max_responsable = valeur
+
     @api.model_create_multi
     def create(self, vals_list):
         societes = super().create(vals_list)

@@ -14,6 +14,7 @@ def migrate(cr, version):
     env = api.Environment(cr, SUPERUSER_ID, {})
     _rattache_les_devis(env)
     _installe_les_tarifs(env)
+    _note_les_prix_en_place(env)
 
 
 def _rattache_les_devis(env):
@@ -47,3 +48,12 @@ def _installe_les_tarifs(env):
         _logger.warning(
             "Le tarif « %s » a une règle calculée sur le coût (%s) : à remplacer.",
             regle.pricelist_id.name, regle.id)
+
+
+def _note_les_prix_en_place(env):
+    """Les prix des devis d'avant ce contrôle sont tenus pour accordés : sinon, un vendeur ne
+    pourrait plus changer la quantité d'une ligne déjà remisée."""
+    for modele in ("sale.order.line", "sale.order.option"):
+        for ligne in env[modele].search([("quinc_prix_verifie", "=", False)]):
+            if ligne._quinc_a_un_prix():
+                ligne._quinc_note_le_prix(SUPERUSER_ID)
