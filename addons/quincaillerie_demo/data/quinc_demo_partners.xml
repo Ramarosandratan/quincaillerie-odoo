@@ -3,21 +3,21 @@
 <odoo noupdate="1">
     <!-- Clients particuliers -->
     <record id="demo_client_particulier1" model="res.partner">
-        <field name="name">Hery Rakotondrazaka</field>
+        <field name="name">Hery Rakotondrazaka (fictif)</field>
         <field name="street">Lot II F 14 Andraharo</field>
         <field name="city">Antananarivo</field>
         <field name="country_id" ref="base.mg"/>
         <field name="customer_rank">1</field>
     </record>
     <record id="demo_client_particulier2" model="res.partner">
-        <field name="name">Voahirana Andriamasinoro</field>
+        <field name="name">Voahirana Andriamasinoro (fictif)</field>
         <field name="street">Lot IV C 7 Talatamaty</field>
         <field name="city">Antananarivo</field>
         <field name="country_id" ref="base.mg"/>
         <field name="customer_rank">1</field>
     </record>
     <record id="demo_client_particulier3" model="res.partner">
-        <field name="name">Tojo Ramanantsoa</field>
+        <field name="name">Tojo Ramanantsoa (fictif)</field>
         <field name="street">Lot III G 52 Ambohibao</field>
         <field name="city">Antananarivo</field>
         <field name="country_id" ref="base.mg"/>

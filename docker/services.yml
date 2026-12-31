@@ -11,7 +11,7 @@ x-odoo: &odoo
 x-odoo-env: &odoo-env
   HOST: db
   USER: odoo
-  PASSWORD: ${POSTGRES_PASSWORD}
+  PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
 
 services:
   db:
@@ -19,7 +19,7 @@ services:
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: odoo
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
     volumes:
       - quinc-db:/var/lib/postgresql/data
     healthcheck:
@@ -35,7 +35,7 @@ services:
       - "8069:8069"
     environment:
       <<: *odoo-env
-      ODOO_ADMIN_PASSWD: ${ODOO_ADMIN_PASSWD}
+      ODOO_ADMIN_PASSWD: ${ODOO_ADMIN_PASSWD:?à définir dans .env}
       ODOO_RC: /tmp/odoo.conf
     volumes:
       - ../addons:/mnt/extra-addons
@@ -59,7 +59,7 @@ services:
     profiles: ["test"]
     environment:
       <<: *odoo-env
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
     # Pas de volume de fichiers : la base de test repart toujours de zéro.
     volumes:
       - ../addons:/mnt/extra-addons
@@ -69,11 +69,17 @@ services:
       - bash
       - -c
       - |
-        set -e
+        set -eo pipefail
         dropdb --if-exists --force -h db -U odoo quinc_test
         /entrypoint.sh odoo -d quinc_test -i quincaillerie,quincaillerie_demo \
           --test-tags /quincaillerie,/quincaillerie_demo \
-          --stop-after-init --load-language=fr_FR --without-demo=all
+          --stop-after-init --load-language=fr_FR --without-demo=all \
+          2>&1 | tee /tmp/odoo-test.log
+        # Odoo sort avec le code 0 même si aucun test n'a tourné : on le vérifie.
+        if ! grep -Eq ' of [1-9][0-9]* tests when loading database' /tmp/odoo-test.log; then
+          echo "ERREUR : aucun test exécuté, ou bilan des tests absent du journal." >&2
+          exit 1
+        fi
         # Odoo sort avec le code 0 même si un module est introuvable : on le vérifie.
         for module in quincaillerie quincaillerie_demo; do
           state=$$(psql -h db -U odoo -d quinc_test -tAc "SELECT state FROM ir_module_module WHERE name = '$$module'")

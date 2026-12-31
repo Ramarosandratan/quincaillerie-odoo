@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<odoo noupdate="1">
+<odoo>
+    <!-- Pas de noupdate : une mise à jour du module (-u) doit appliquer les
+         règles modifiées ici. -->
+
     <!-- Les règles de groupe s'additionnent (OU) : celle du propriétaire lève la
          restriction qu'il hérite des autres groupes. -->
 

@@ -1,4 +1,4 @@
-"""Codes-barres et stock de démonstration, posés à l'installation."""
+"""Nom de la société, codes-barres et stock de démonstration, posés à l'installation."""
 
 # Articles en rupture au Magasin 2, pour montrer la différence entre magasins.
 RUPTURES_MAG2 = (
@@ -8,16 +8,24 @@ RUPTURES_MAG2 = (
 
 
 def post_init_hook(env):
+    _nom_de_la_societe(env)
     articles = _articles_demo(env)
-    # Dans l'ordre du catalogue : la séquence donne des codes reproductibles.
+    # Dans l'ordre des identifiants externes : la séquence donne des codes
+    # reproductibles.
     for article in articles.values():
         article.action_quinc_generate_barcode()
     _stock_initial(env, articles)
     _langue_des_comptes(env)
 
 
+def _nom_de_la_societe(env):
+    """Remplace le nom par défaut d'Odoo, imprimé sur les reçus. Un nom choisi reste."""
+    if env.company.name == "My Company":
+        env.company.name = "Quincaillerie Démo (fictif)"
+
+
 def _articles_demo(env):
-    """Les articles de ce module, indexés par identifiant externe."""
+    """Les articles de ce module, indexés et triés par identifiant externe."""
     donnees = env["ir.model.data"].search(
         [("module", "=", "quincaillerie_demo"), ("model", "=", "product.template")],
         order="name")

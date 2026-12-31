@@ -25,6 +25,21 @@ class TestSetup(QuincCommon):
         wh = self.env["stock.warehouse"].search([("company_id", "=", self.company.id)])
         self.assertEqual(sorted(wh.mapped("code")), ["MAG1", "MAG2"])
 
+    def test_types_d_operation_des_deux_magasins(self):
+        """Mêmes noms français et numérotation propre à chaque magasin."""
+        self.assertTrue(self.env["res.lang"]._get_code("fr_FR"))
+        champs = ("in_type_id", "out_type_id", "int_type_id", "pick_type_id", "pack_type_id",
+                  "qc_type_id", "store_type_id", "xdock_type_id", "pos_type_id")
+        magasins = self._entrepots(self.company).with_context(lang="fr_FR")
+        mag1 = magasins.filtered(lambda w: w.code == "MAG1")
+        mag2 = magasins.filtered(lambda w: w.code == "MAG2")
+        self.assertEqual(mag1.in_type_id.name, "Réceptions")
+        for champ in champs:
+            self.assertTrue(mag1[champ], champ)
+            self.assertEqual(mag2[champ].name, mag1[champ].name, champ)
+        self.assertEqual(mag1.pos_type_id.sequence_id.prefix, "MAG1/POS/")
+        self.assertEqual(mag2.pos_type_id.sequence_id.prefix, "MAG2/POS/")
+
     def test_devise_ariary_sans_decimales(self):
         self.assertEqual(self.company.currency_id.name, "MGA")
         self.assertEqual(self.company.currency_id.rounding, 1.0)

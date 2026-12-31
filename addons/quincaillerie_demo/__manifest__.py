@@ -1,5 +1,7 @@
 {
     "name": "Quincaillerie - démonstration",
+    "version": "18.0.1.0.0",
+    "author": "Projet quincaillerie-odoo",
     "summary": "Jeu d'essai fictif. NE JAMAIS INSTALLER EN PRODUCTION.",
     "description": """
 NE JAMAIS INSTALLER EN PRODUCTION.

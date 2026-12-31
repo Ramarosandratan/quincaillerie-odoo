@@ -71,9 +71,16 @@ class ResCompany(models.Model):
                 warehouse = self._quinc_default_warehouse()
                 if warehouse:
                     warehouse.write({"name": name, "code": code})
+                    # Odoo renumérote ses types d'opération, sauf celui de la caisse.
+                    warehouse.pos_type_id.sequence_id.sudo().write(
+                        warehouse._get_sequence_values(name, code)["pos_type_id"])
             if not warehouse:
-                warehouse = Warehouse.create(
-                    {"name": name, "code": code, "company_id": self.id})
+                # En français s'il est installé : Odoo enregistre les noms des
+                # types d'opération et des emplacements dans la langue du contexte.
+                langue = self.env["res.lang"]._get_code("fr_FR") or "en_US"
+                warehouse = Warehouse.with_context(lang=langue).create(
+                    {"name": name, "code": code, "company_id": self.id}
+                ).with_env(Warehouse.env)
             warehouses += warehouse
         return warehouses
 

@@ -1,6 +1,7 @@
 from odoo.tests import tagged
 
 from odoo.addons.quincaillerie.tests.common import QuincCommon
+from odoo.addons.quincaillerie_demo.hooks import _nom_de_la_societe
 
 LOGINS = {
     "demo_user_vendeur1": ("vendeur1", "quincaillerie.group_quinc_vendeur", ["MAG1"]),
@@ -67,6 +68,16 @@ class TestDemo(QuincCommon):
         for produit, quantite in mag1.items():
             self.assertNotEqual(quantite, mag2[produit])
 
+    def test_nom_de_la_societe(self):
+        """Seul le nom par défaut d'Odoo est remplacé."""
+        self.assertEqual(self.company.name, "Quincaillerie Démo (fictif)")
+        self.company.name = "Nom choisi"
+        _nom_de_la_societe(self.env)
+        self.assertEqual(self.company.name, "Nom choisi")
+        self.company.name = "My Company"
+        _nom_de_la_societe(self.env)
+        self.assertEqual(self.company.name, "Quincaillerie Démo (fictif)")
+
     def test_tiers_fictifs(self):
         ids = self.env["ir.model.data"].search(
             [("module", "=", "quincaillerie_demo"), ("model", "=", "res.partner")]).mapped("res_id")
@@ -79,6 +90,7 @@ class TestDemo(QuincCommon):
         self.assertEqual((len(clients), len(fournisseurs)), (6, 4))
         self.assertEqual(len(clients.filtered("is_company")), 3)
         for tiers_ in tiers:
+            self.assertRegex(tiers_.name, r" \(ficti(f|fs|ve)\)$")
             self.assertEqual(tiers_.city, "Antananarivo", tiers_.name)
             self.assertEqual(tiers_.country_id, self.env.ref("base.mg"), tiers_.name)
 
