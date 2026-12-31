@@ -1,0 +1,20 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  odoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Créer le fichier .env
+        run: cp .env.example .env
+      # Échoue si un test échoue, ou si aucun test n'a tourné (voir docker/services.yml).
+      - name: Lancer les tests
+        run: docker compose -f docker/docker-compose.yml run --rm odoo-test
