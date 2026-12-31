@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Fiche article (modèle) : le code-barres n'y existe que s'il n'y a qu'une variante. -->
+    <!-- Fiche article (modèle) : le code-barres n'y existe que s'il n'y a qu'une variante.
+         « Réapprovisionner » est réservé au propriétaire (voir stock_orderpoint.py). -->
     <record id="product_template_only_form_view" model="ir.ui.view">
         <field name="name">product.template.form.quinc</field>
         <field name="model">product.template</field>
@@ -11,6 +12,9 @@
                         string="Générer un code-barres interne"
                         invisible="barcode or product_variant_count != 1"/>
             </header>
+            <button name="%(stock.action_product_replenish)d" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </button>
         </field>
     </record>
 
@@ -24,6 +28,9 @@
                         string="Générer un code-barres interne"
                         invisible="barcode"/>
             </header>
+            <button name="%(stock.action_product_replenish)d" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </button>
         </field>
     </record>
 
@@ -37,6 +44,9 @@
                         string="Générer un code-barres interne"
                         invisible="barcode"/>
             </header>
+            <button name="%(stock.action_product_replenish)d" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </button>
         </field>
     </record>
 

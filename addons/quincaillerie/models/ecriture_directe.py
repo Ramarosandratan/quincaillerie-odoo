@@ -61,6 +61,14 @@ CHAMPS_SAISIS = {
         "product_id", "scrap_qty", "product_uom_id", "location_id", "scrap_location_id",
         "picking_id", "origin", "scrap_reason_tag_ids", "should_replenish",
     },
+    # Le magasin et le déclenchement sont vérifiés par `_quinc_verifie_seuils`.
+    "stock.warehouse.orderpoint": {
+        "product_id", "warehouse_id", "location_id", "route_id", "trigger", "active",
+        "product_min_qty", "product_max_qty", "qty_multiple", "visibility_days",
+        "qty_to_order", "qty_to_order_manual", "snoozed_until",
+        # Calculés : la liste d'Odoo les renvoie, ils ne sont pas enregistrés.
+        "qty_on_hand", "qty_forecast",
+    },
 }
 
 # Ceux qui ne se choisissent qu'à la création : le document auquel on se rattache
@@ -70,6 +78,7 @@ CHAMPS_A_LA_CREATION = {
     "stock.move": {"picking_id", "picking_type_id", "company_id", "additional"},
     "stock.move.line": {"move_id", "picking_id", "product_id", "company_id"},
     "stock.scrap": {"company_id"},
+    "stock.warehouse.orderpoint": {"name", "company_id"},
 }
 
 # Ceux qui ne changent plus une fois le document confirmé.

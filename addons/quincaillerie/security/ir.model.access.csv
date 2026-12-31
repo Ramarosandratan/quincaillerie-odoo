@@ -5,3 +5,4 @@ access_quinc_transfert_demande_magasinier,Demandes de transfert : magasinier,mod
 access_quinc_transfert_demande_ligne_magasinier,Articles demandés : magasinier,model_quinc_transfert_demande_ligne,group_quinc_magasinier,1,1,1,1
 access_quinc_inventory_conflict_magasinier,Stock modifié depuis un comptage : magasinier,stock.model_stock_inventory_conflict,group_quinc_magasinier,1,1,1,0
 access_quinc_inventory_warning_magasinier,Articles déjà comptés : magasinier,stock.model_stock_inventory_warning,group_quinc_magasinier,1,1,1,0
+access_quinc_orderpoint_responsable,Seuils minimum : responsable,stock.model_stock_warehouse_orderpoint,group_quinc_responsable,1,1,1,1

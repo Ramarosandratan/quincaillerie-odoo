@@ -117,8 +117,11 @@ Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérati
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
 le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
 le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
-par le responsable du magasin ou le propriétaire. Les prix d'achat et les marges sont réservés
-au propriétaire : le magasinier reçoit les commandes sans voir leurs prix.
+par le responsable du magasin ou le propriétaire. Le menu « À recommander » montre les articles
+passés sous leur seuil minimum ; le responsable tient les seuils de son magasin (fiche article,
+« Règles de réapprovisionnement ») et peut faire venir la marchandise de l'autre magasin. Les
+prix d'achat et les marges sont réservés au propriétaire : le magasinier reçoit les commandes
+sans voir leurs prix.
 
 **Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
 générique par le plan malgache (PCG 2005).
@@ -135,9 +138,8 @@ Limites :
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : changer la catégorie ou la méthode de coût d'un article en tant que
-  Responsable, un réapprovisionnement (achat ou à la commande) déclenché par un utilisateur,
-  la validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des
-  parcours par rôle après l'ajout de chaque module communautaire ;
+  Responsable, un réapprovisionnement « à la commande » déclenché par un utilisateur, la
+  validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par rôle après l'ajout de chaque module communautaire ;
 - un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
@@ -158,6 +160,12 @@ Limites :
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
   défaut du contexte ou de l'utilisateur sont filtrées de même. Hors propriétaire, on ne peut
   pas enregistrer de valeur par défaut personnelle sur les documents de stock ;
+- **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme depuis
+  le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
+  automatique ; un tel seuil crée ensuite des brouillons de commande dès qu'une sortie, faite par
+  n'importe qui, fait passer l'article sous le minimum. Les autres ne modifient plus ce seuil ;
+- un seuil créé par Odoo lui-même (écran « Réassort » du propriétaire, ou données chargées par un
+  module) est supprimé une fois servi ; un seuil saisi par un utilisateur reste ;
 - **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un
   transfert entre magasins, « Annuler l'ajustement » dans l'historique des mouvements, et
   déplacer un stock sans bon (« Relocaliser », méthode `move_quants` de `stock.quant`) ;

@@ -557,7 +557,7 @@ class TestMenusStock(QuincAchatsCommon):
             self.env["stock.warehouse.orderpoint"].create({
                 "product_id": self.article.id, "warehouse_id": magasin.id,
                 "location_id": magasin.lot_stock_id.id,
-                "product_min_qty": 1, "product_max_qty": 2})
+                "product_min_qty": 10, "product_max_qty": 30})
         for menu in ("inventaire", "a_recommander"):
             for utilisateur, magasins in (
                     (self.magasinier1, self.mag1), (self.responsable1, self.mag1),

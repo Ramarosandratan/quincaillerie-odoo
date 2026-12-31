@@ -47,11 +47,7 @@ action["context"] = contexte
         <field name="model_id" ref="stock.model_stock_warehouse_orderpoint"/>
         <field name="groups_id" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
         <field name="state">code</field>
-        <field name="code">
-action = env["ir.actions.actions"]._for_xml_id("stock.action_orderpoint")
-action["domain"] = env.user._quinc_domaine_magasins("warehouse_id")
-action["context"] = {}
-        </field>
+        <field name="code">action = model._quinc_action_a_recommander()</field>
     </record>
 
     <!-- Lecture seule : ni prix d'achat ni coût, et pas de fiche à ouvrir. -->
