@@ -189,6 +189,42 @@ class TestFicheArticle(QuincDecisionsCommon):
                     "product_tmpl_id": modele.id, champ: 1}),
                     self.env["product.product"], self.responsable1)
 
+    def test_variante_en_stock_reste_sur_sa_fiche(self):
+        """Rattachée à une fiche neuve, elle en prendrait le prix et l'unité, avec son
+        stock et son coût."""
+        cable = self._cree_article(
+            "Câble en stock", uom_id=self.metre.id, uom_po_id=self.metre.id, list_price=1500,
+            standard_price=520)
+        self.env["stock.quant"]._update_available_quantity(cable, self.mag1.lot_stock_id, 324)
+        fiche = cable.product_tmpl_id
+        valeurs = {"name": "Vide", "list_price": 1, "uom_id": self.millimetre.id,
+                   "uom_po_id": self.millimetre.id, "is_storable": True}
+        vide = self._comme(self.env["product.template"], self.responsable1).with_context(
+            create_product_product=False).create(valeurs)
+        self.assertFalse(vide.product_variant_ids)
+
+        self._refuse(lambda v: v.write({"product_tmpl_id": vide.id}), cable)
+        for commande in (Command.link(cable.id), Command.set(cable.ids),
+                         Command.update(cable.id, {"product_tmpl_id": vide.id})):
+            with self.subTest(commande=commande):
+                self._refuse(lambda f, commande=commande: f.write(
+                    {"product_variant_ids": [commande]}), vide)
+                self._refuse(lambda f, commande=commande: f.create(
+                    {**valeurs, "product_variant_ids": [commande]}),
+                    self.env["product.template"])
+                self._refuse(lambda f, commande=commande: f.copy(
+                    {"product_variant_ids": [commande]}), vide)
+        self.env.invalidate_all()
+        self.assertEqual(cable.product_tmpl_id, fiche)
+        self.assertEqual((cable.list_price, cable.uom_id, cable.standard_price),
+                         (1500, self.metre, 520))
+        self.assertEqual(self._stock(cable, self.mag1), 324)
+
+        # Renvoyer la même fiche ne change rien ; le propriétaire, lui, décide.
+        self._comme(cable, self.responsable1).write({"product_tmpl_id": fiche.id})
+        self._comme(cable, self.patron).write({"product_tmpl_id": vide.id})
+        self.assertEqual(cable.product_tmpl_id, vide)
+
     def test_proprietaire_modifie_tout(self):
         for champ, valeur in self.interdits.items():
             # « Suivi par numéro de série » n'a de sens que pour un article stocké.

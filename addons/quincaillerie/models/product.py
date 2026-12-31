@@ -18,7 +18,9 @@ GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 # ou son coût dans les deux magasins.
 CHAMPS_RESERVES = {
     "list_price", "lst_price", "uom_id", "uom_po_id", "tracking", "purchase_method",
-    "route_ids", "is_storable", "type", "categ_id"}
+    "route_ids", "is_storable", "type", "categ_id",
+    # La fiche d'une variante : en changer changerait tout ce qui précède.
+    "product_tmpl_id"}
 
 CLE_ARTICLES_NEUFS = "quinc_articles_neufs"
 
