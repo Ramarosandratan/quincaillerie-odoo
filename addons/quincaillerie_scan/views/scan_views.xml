@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- En dernier : l'application s'ouvre sur sa première entrée, et l'écran de scan,
+         en plein écran, masque les autres. -->
+    <menuitem id="menu_quinc_scan" name="Scanner" sequence="90"
+              parent="quincaillerie.menu_quinc_stock_racine"
+              action="stock_barcodes.action_stock_barcodes_action_client"
+              groups="quincaillerie.group_quinc_magasinier"/>
+    <!-- Le même écran, à la racine des applications. -->
+    <record id="stock_barcodes.stock_barcodes_root" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+
+    <!-- Le vendeur lit les bons de son magasin, sans les traiter. -->
+    <record id="view_picking_form_scan" model="ir.ui.view">
+        <field name="name">stock.picking.form.quinc.scan</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.view_picking_form"/>
+        <field name="arch" type="xml">
+            <button name="action_barcode_scan" position="attributes">
+                <attribute name="groups">stock.group_stock_user</attribute>
+            </button>
+        </field>
+    </record>
+    <!-- « Nouveau » ouvre un écran sans bon, inutilisable avec ces rôles. -->
+    <record id="view_picking_type_kanban_scan" model="ir.ui.view">
+        <field name="name">stock.picking.type.kanban.quinc.scan</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock_barcodes.stock_picking_type_kanban"/>
+        <field name="arch" type="xml">
+            <button name="action_barcode_new_picking" position="replace"/>
+        </field>
+    </record>
+    <record id="view_picking_kanban_scan" model="ir.ui.view">
+        <field name="name">stock.picking.kanban.quinc.scan</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock_barcodes.stock_picking_kanban"/>
+        <field name="arch" type="xml">
+            <button name="action_barcode_scan" position="attributes">
+                <attribute name="groups">stock.group_stock_user</attribute>
+            </button>
+        </field>
+    </record>
+</odoo>

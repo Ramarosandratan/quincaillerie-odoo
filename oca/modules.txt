@@ -1,0 +1,5 @@
+# Une ligne par module : <dépôt OCA> <module> <commit de la branche 18.0>
+# Relancer scripts/oca-fetch.sh après toute modification de ce fichier.
+stock-logistics-barcode stock_barcodes 6be42a49f0768976bd0598329606a63b5cbbca9c
+stock-logistics-workflow stock_move_line_qty_picked d198f0fdc686eb9daf5fc125769b58ad576b188d
+web web_widget_numeric_step 623fd5ea0a689eddef92721582d419ae9ffbfc05

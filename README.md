@@ -35,6 +35,21 @@ docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.c
 docker compose -f docker/docker-compose.yml restart odoo
 ```
 
+### Avec ou sans le scan dans le stock
+
+La commande ci-dessus installe le module **sans** les écrans de scan. Pour les ajouter
+(réceptions, expéditions et inventaire à la douchette) :
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.conf odoo odoo -d quinc -i quincaillerie_scan --stop-after-init --load-language=fr_FR
+docker compose -f docker/docker-compose.yml restart odoo
+```
+
+`quincaillerie_scan` installe aussi `quincaillerie` s'il manque, et peut s'ajouter après la
+démonstration. Ses modules viennent de l'OCA et sont [versionnés dans `oca/`](oca/README.md) :
+rien à télécharger. Sans lui, tout le reste fonctionne ; la réception se fait dans l'écran
+standard. Voir [Scanner dans le stock](#scanner-dans-le-stock).
+
 **À installer sur une base vide**, sans comptabilité déjà en place : les taxes par défaut du
 plan comptable générique ne sont retirées que si c'est ce module qui charge le plan.
 
@@ -66,8 +81,8 @@ ensuite dans `.env` ne suffit pas.
 docker compose -f docker/docker-compose.yml run --rm odoo-test
 ```
 
-La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`
-et `quincaillerie_demo` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
+La commande recrée la base `quinc_test` depuis zéro, installe les modules `quincaillerie`,
+`quincaillerie_demo` et `quincaillerie_scan` et lance leurs tests. Code de sortie 0 : tout passe. Elle échoue
 aussi si l'un des modules n'a pas pu être installé ou si aucun test n'a tourné.
 
 GitHub Actions lance la même commande à chaque envoi et à chaque demande de fusion
@@ -110,6 +125,27 @@ des tarifs du marché.
 Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
 [l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
 [questions pour le propriétaire](docs/questions-proprietaire.md).
+
+## Scanner dans le stock
+
+Menu « Stock du magasin », « Scanner » (magasinier, responsable, propriétaire). Une douchette
+Bluetooth ou USB se comporte comme un clavier : il n'y a pas de champ à toucher avant de lire.
+
+- **Recevoir ou expédier** : choisir « Réceptions » ou « Expéditions », toucher le code-barres du
+  bon, lire les articles, puis « ✓ » en bas et « Ok ». Une lecture compte **une unité de stock** :
+  pour un rouleau de 100 m, utiliser le bouton « + » de la ligne, qui remplit ce qui reste. Le crayon
+  permet de taper la quantité, la corbeille d'annuler ce qui a été lu. Un article qui n'est pas
+  sur le bon est refusé ; s'il en manque, Odoo propose un reliquat.
+- **Compter** : choisir « Inventaire », lire les articles ou taper la quantité au crayon. Le
+  comptage n'est appliqué qu'après l'accord du responsable (menu « Inventaire »).
+
+La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Quelques messages de l'OCA restent en anglais
+(« Product not demanded », « Quantities scanned are higher than necessary »).
+
+Avec ce module, Odoo valide la **quantité lue** d'une ligne (« Quantité lue » dans les opérations
+détaillées). Corriger la quantité d'une ligne déjà cochée corrige aussi la quantité lue. Une seule
+exception : si le propriétaire **augmente** la quantité directement sur une ligne détaillée déjà
+cochée, il doit aussi augmenter la quantité lue.
 
 ## Sécurité : limites connues
 
@@ -201,6 +237,15 @@ Limites :
 - l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
   à fermer avant tout serveur accessible depuis internet.
 
+Avec le scan dans le stock (`quincaillerie_scan`) :
+
+- les écrans de scan agissent avec les droits de l'utilisateur : les limites ci-dessus
+  s'appliquent. Deux champs s'ajoutent à la liste des champs permis sur une ligne de bon, la
+  quantité lue (`qty_picked`) et l'état de lecture (`barcode_scan_state`) ; sur une ligne validée,
+  la quantité lue est réservée au propriétaire ;
+- les options de scan ne se modifient qu'avec le compte administrateur technique : l'une d'elles
+  est du code Python exécuté avec les droits de l'utilisateur qui scanne.
+
 ## Version d'Odoo
 
 **Version retenue : 18.0** (vérifié le 31/12/2026).
@@ -220,7 +265,8 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | Chemin | Contenu |
 |---|---|
 | `addons/` | modules maison (montés sur `/mnt/extra-addons`) |
-| `oca/` | modules de l'OCA (montés sur `/mnt/oca`) |
+| `oca/` | modules de l'OCA (montés sur `/mnt/oca`), [origine et mise à jour](oca/README.md) |
+| `scripts/` | copie des modules de l'OCA aux versions retenues |
 | `docker/` | image, services Compose et configuration d'Odoo |
 | `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
 | `docs/questions-proprietaire.md` | questions à poser au propriétaire |
