@@ -8,10 +8,12 @@ livraison reste refusé.
 """
 from odoo import models
 
+from .ecriture_directe import Marque
+
 # Le contexte peut venir du navigateur. La marque est donc reconnue par son
 # identité (`is`) : aucune valeur reçue de l'extérieur n'est cet objet.
 CLE_FLUX_DEVIS = "quinc_flux_devis"
-MARQUE_FLUX_DEVIS = "".join(["flux", "-", "devis"])
+MARQUE_FLUX_DEVIS = Marque("flux-devis")
 
 
 class SaleOrder(models.Model):

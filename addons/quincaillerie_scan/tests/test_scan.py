@@ -527,6 +527,12 @@ class TestScan(QuincInventaireCommon):
                         self.assertEqual(
                             sum(reception.move_line_ids.mapped("quantity")), attendue)
 
+    def test_quantite_lue_jamais_par_defaut(self):
+        for utilisateur in (self.magasinier1, self.responsable1):
+            Ligne = self._comme(self.env["stock.move.line"], utilisateur).with_context(
+                default_qty_picked=7)
+            self.assertFalse(Ligne.default_get(["qty_picked"]).get("qty_picked"))
+
     def test_quantite_lue_modifiable_dans_le_detail(self):
         """La colonne ajoutée par l'OCA à la fenêtre des opérations détaillées."""
         reception = self._reception(lignes=[(self.article, 3, self.unite, 1000)])

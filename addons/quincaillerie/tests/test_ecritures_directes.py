@@ -4,6 +4,7 @@ from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, tagged
 
+from ..models import sale_order, stock_move
 from .test_transfert import QuincTransfertCommon
 
 CHAMPS_TECHNIQUES = {
@@ -449,6 +450,22 @@ class TestEcrituresDirectes(QuincTransfertCommon):
         action = self._comme(self.reception, self.magasinier1).button_validate()
         self.assertEqual(action["res_model"], "stock.backorder.confirmation")
         self.assertFalse([cle for cle in action["context"] if cle.startswith("quinc_")])
+
+    def test_aucune_marque_ne_s_imite(self):
+        """Odoo réutilise l'environnement d'un contexte égal : une marque qui serait un
+        texte ordinaire serait rendue à celui qui l'imite."""
+        for cle, marque, texte in (
+                (sale_order.CLE_FLUX_DEVIS, sale_order.MARQUE_FLUX_DEVIS, "devis"),
+                (stock_move.CLE_RELIQUAT, stock_move.MARQUE_RELIQUAT, "reliquat"),
+                (stock_move.CLE_VALIDATION, stock_move.MARQUE_VALIDATION, "validation"),
+                (stock_move.CLE_REBUT, stock_move.MARQUE_REBUT, "rebut")):
+            with self.subTest(cle=cle):
+                marques = self._comme(self.env["stock.move"], self.magasinier1).with_context(
+                    **{cle: marque})
+                self.assertIs(marques.env.context[cle], marque)
+                imite = self.env["stock.move"].with_user(self.magasinier1).with_context(
+                    **{cle: "-".join(["flux", texte])})
+                self.assertIsNot(imite.env.context[cle], marque)
 
     def test_bon_de_l_autre_magasin(self):
         autre, _attendu = self._demande(2)

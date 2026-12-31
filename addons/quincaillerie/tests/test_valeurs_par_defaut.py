@@ -171,6 +171,34 @@ class TestValeursParDefaut(QuincInventaireCommon):
                     with self.subTest(geste=nom, qui=utilisateur.login, contexte=list(contexte)):
                         self.assertEqual(self._photo(geste, utilisateur, contexte), temoin)
 
+    def test_reliquat_garde_son_origine_et_son_unite(self):
+        """Odoo recopie dans le reliquat ces deux clés du contexte."""
+        self._stocke(self.mag1, 500)
+        self._stocke(self.mag2, 500)
+        douzaine = self.env.ref("uom.product_uom_dozen")
+        cles = {"source_location_id": self.env.ref("stock.stock_location_suppliers").id,
+                "force_split_uom_id": douzaine.id}
+        for utilisateur in self.utilisateurs:
+            # Reçu ou envoyé par le magasin 1, dont c'est le magasin.
+            for bon in (self._reception(),
+                        self._transfert(self.mag1, self.mag2, self.article, 5, self.patron)[0]):
+                origine = bon.location_id
+                for cle, valeur in cles.items():
+                    with self.subTest(qui=utilisateur.login, bon=bon.name, cle=cle):
+                        mouvement = self._comme(bon.move_ids, utilisateur)
+                        mouvement.write({"quantity": 1, "picked": True})
+                        self._comme(bon, utilisateur).with_context(
+                            skip_backorder=True, **{cle: valeur}).button_validate()
+                        self.assertEqual(bon.state, "done")
+                        reste = bon.move_ids.product_uom_qty
+                        self.env.invalidate_all()
+                        reliquat = bon.backorder_ids
+                        self.assertEqual(len(reliquat.move_ids), 1)
+                        self.assertEqual(reliquat.move_ids.location_id, origine)
+                        self.assertEqual(reliquat.move_ids.product_uom, self.unite)
+                        self.assertEqual(reste, 1)
+                        bon = reliquat
+
     def test_livraison_d_une_vente(self):
         """Odoo y crée le bon en superutilisateur, avec le contexte du vendeur."""
         besoin = self.env["procurement.group"].sudo().with_user(self.vendeur1).sudo()

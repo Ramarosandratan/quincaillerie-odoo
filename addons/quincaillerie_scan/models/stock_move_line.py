@@ -1,6 +1,7 @@
 from odoo import models
 
-from odoo.addons.quincaillerie.models.ecriture_directe import CHAMPS_SAISIS, ecriture_directe
+from odoo.addons.quincaillerie.models.ecriture_directe import (
+    CHAMPS_SAISIS, CHAMPS_SANS_DEFAUT, ecriture_directe)
 from odoo.addons.quincaillerie.models.stock_move_line import CHAMPS_D_UNE_LIGNE_FAITE
 
 # Les deux champs que le scan remplit sur une ligne. La quantité lue a le même sens et
@@ -9,6 +10,7 @@ from odoo.addons.quincaillerie.models.stock_move_line import CHAMPS_D_UNE_LIGNE_
 # qu'à l'écran de scan.
 CHAMPS_SAISIS["stock.move.line"].update({"qty_picked", "barcode_scan_state"})
 CHAMPS_D_UNE_LIGNE_FAITE.add("qty_picked")
+CHAMPS_SANS_DEFAUT["stock.move.line"].add("qty_picked")
 
 
 class StockMoveLine(models.Model):

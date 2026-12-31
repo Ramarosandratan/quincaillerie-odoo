@@ -9,8 +9,8 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tools import float_compare, float_is_zero
 
 from .ecriture_directe import (
-    copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
-    traitement_d_odoo)
+    Marque, copie_directement, cree_directement, defauts_saisis, ecrit_directement,
+    ecriture_directe, traitement_d_odoo)
 from .product import GROUPE_PROPRIETAIRE
 
 # Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
@@ -30,14 +30,14 @@ CHAMPS_DU_TRAJET = LIENS_DE_CHAINE | {
 # Annonce qu'Odoo crée le reliquat d'un transfert. Reconnue par son identité
 # (`is`), comme MARQUE_FLUX_DEVIS : le navigateur ne peut pas l'imiter.
 CLE_RELIQUAT = "quinc_flux_reliquat"
-MARQUE_RELIQUAT = "".join(["flux", "-", "reliquat"])
+MARQUE_RELIQUAT = Marque("flux-reliquat")
 
 # De même pour la validation d'un mouvement et pour la mise au rebut, les deux
 # seuls moments où Odoo déclare de lui-même un mouvement « fait ».
 CLE_VALIDATION = "quinc_flux_validation"
-MARQUE_VALIDATION = "".join(["flux", "-", "validation"])
+MARQUE_VALIDATION = Marque("flux-validation")
 CLE_REBUT = "quinc_flux_rebut"
-MARQUE_REBUT = "".join(["flux", "-", "rebut"])
+MARQUE_REBUT = Marque("flux-rebut")
 
 # Ce qui, sur un mouvement fait, déplace du stock ou change ce qui a été compté.
 CHAMPS_D_UN_MOUVEMENT_FAIT = {

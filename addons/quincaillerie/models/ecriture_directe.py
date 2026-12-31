@@ -98,6 +98,10 @@ CHAMPS_SANS_DEFAUT = {
 
 DOCUMENTS = ("picking_id", "move_id")
 
+# Les deux clés du contexte qu'Odoo recopie dans le reliquat d'un mouvement : son
+# origine et son unité. Odoo pose lui-même la seconde, après l'entrée du traitement.
+CLES_RECOPIEES = {"source_location_id", "force_split_uom_id"}
+
 
 def en_traitement(enregistrements):
     """Vrai pendant un traitement d'Odoo."""
@@ -109,10 +113,12 @@ def pour_odoo(enregistrements):
 
 
 def sans_defauts(enregistrements):
-    """Sans les `default_*` du contexte. Ils viennent du navigateur et vaudraient une
-    écriture sur tout ce qu'Odoo crée ensuite, même en superutilisateur."""
+    """Sans les `default_*` du contexte, ni les clés qu'Odoo recopie. Ils viennent du
+    navigateur et vaudraient une écriture sur tout ce qu'Odoo crée ensuite, même en
+    superutilisateur."""
     contexte = enregistrements.env.context
-    propre = clean_context(contexte)
+    propre = {cle: valeur for cle, valeur in clean_context(contexte).items()
+              if cle not in CLES_RECOPIEES}
     return enregistrements if len(propre) == len(contexte) else (
         enregistrements.with_context(propre))
 
