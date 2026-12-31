@@ -20,6 +20,7 @@
         "views/stock_quant_views.xml",
         "views/stock_orderpoint_views.xml",
         "views/stock_menus.xml",
+        "report/quinc_planche_codes.xml",
     ],
     "post_init_hook": "post_init_hook",
 }

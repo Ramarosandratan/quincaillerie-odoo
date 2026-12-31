@@ -2,6 +2,8 @@
 
 Les prix d'achat et les coûts ne sont visibles que du propriétaire.
 """
+from werkzeug.urls import url_encode
+
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError
 from odoo.tools.barcode import get_barcode_check_digit
@@ -169,3 +171,47 @@ class ProductProduct(models.Model):
             code = code12 + self._quinc_ean13_checksum(code12)
             if not any(u.search_count([("barcode", "=", code)], limit=1) for u in usages):
                 return code
+
+
+class ReportPlancheCodes(models.AbstractModel):
+    _name = "report.quincaillerie.report_planche_codes"
+    _description = "Planche de codes-barres"
+
+    @api.model
+    def _get_report_values(self, docids, data=None):
+        # La route /report mêle au rendu les paramètres de l'adresse (`data`) : la
+        # planche n'en lit aucun, et tout vient des droits de l'utilisateur.
+        fiches = self.env["product.template"].browse(docids)
+        # Une case par variante : c'est elle qui porte le code-barres.
+        articles = fiches.product_variant_ids.with_context(display_default_code=False)
+        return {
+            "doc_ids": docids,
+            "doc_model": "product.template",
+            "docs": fiches,
+            "familles": self._quinc_familles(articles),
+            "devise": self.env.company.currency_id,
+        }
+
+    def _quinc_familles(self, articles):
+        """Les articles par famille de caisse, dans l'ordre de la caisse, en
+        rangées de trois. Les articles sans famille viennent à la fin."""
+        par_famille = {}
+        for article in articles.sorted(lambda a: (a.display_name or "").lower()):
+            # Un article rangé dans plusieurs familles n'est imprimé qu'une fois.
+            famille = article.pos_categ_ids.sorted(lambda f: (f.sequence, f.id))[:1]
+            par_famille.setdefault(famille, []).append(
+                {"article": article, "image": self._quinc_image_code(article.barcode)})
+        ordre = sorted(par_famille, key=lambda f: (not f, f.sequence, f.id))
+        return [{
+            "nom": famille.name or self.env._("Sans famille"),
+            "rangees": [par_famille[famille][i:i + 3]
+                        for i in range(0, len(par_famille[famille]), 3)],
+        } for famille in ordre]
+
+    def _quinc_image_code(self, code):
+        """Adresse de l'image dessinée par Odoo. `auto` donne un EAN-13 (ou un
+        EAN-8) quand le code en est un, et sinon un Code 128 de même valeur."""
+        if not code:
+            return False
+        return "/report/barcode/?" + url_encode(
+            {"barcode_type": "auto", "value": code, "width": 600, "height": 168})

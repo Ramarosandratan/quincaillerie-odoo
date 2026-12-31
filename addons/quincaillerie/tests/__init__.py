@@ -7,3 +7,4 @@ from . import test_transfert
 from . import test_ecritures_directes
 from . import test_inventaire
 from . import test_reassort
+from . import test_etiquettes

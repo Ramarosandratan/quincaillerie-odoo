@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Planche de codes-barres : à afficher au comptoir ou à coller en rayon. On n'y
+     trouve que ce qui est public : nom, unité, prix de vente et code. -->
+<odoo>
+    <record id="paperformat_planche_codes" model="report.paperformat">
+        <field name="name">Planche de codes (A4)</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">10</field>
+        <field name="margin_bottom">10</field>
+        <field name="margin_left">8</field>
+        <field name="margin_right">8</field>
+        <field name="header_spacing">0</field>
+        <field name="header_line" eval="False"/>
+        <field name="dpi">96</field>
+    </record>
+
+    <template id="report_planche_codes">
+        <t t-call="web.basic_layout">
+            <div class="page">
+                <table t-foreach="familles" t-as="famille"
+                       style="width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 4mm;">
+                    <!-- L'en-tête du tableau revient sur chaque page. -->
+                    <thead style="display: table-header-group;">
+                        <tr>
+                            <th colspan="3" style="text-align: left; font-size: 14pt; padding: 1mm 0;">
+                                <t t-out="famille['nom']"/>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="famille['rangees']" t-as="rangee" style="page-break-inside: avoid;">
+                            <t t-foreach="rangee" t-as="case">
+                                <t t-set="article" t-value="case['article']"/>
+                                <td style="width: 33.33%; border: 1px solid #999; padding: 2mm; text-align: center; vertical-align: top;">
+                                    <div style="font-weight: bold; min-height: 11mm; line-height: 1.25;"
+                                         t-out="article.display_name"/>
+                                    <div>
+                                        <span t-out="article.lst_price"
+                                              t-options="{'widget': 'monetary', 'display_currency': devise}"/>
+                                        / <span t-out="article.uom_id.name"/>
+                                    </div>
+                                    <t t-if="case['image']">
+                                        <img t-att-src="case['image']" alt="Code-barres"
+                                             style="width: 58mm; height: 21mm; margin-top: 1mm;"/>
+                                        <div style="font-family: monospace;" t-out="article.barcode"/>
+                                    </t>
+                                    <div t-else="" style="height: 21mm; margin-top: 1mm; line-height: 21mm; font-style: italic;">sans code</div>
+                                </td>
+                            </t>
+                            <!-- Une rangée incomplète garde des cases de la même largeur. -->
+                            <td t-foreach="range(3 - len(rangee))" t-as="vide" style="width: 33.33%;"/>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </t>
+    </template>
+
+    <record id="action_report_planche_codes" model="ir.actions.report">
+        <field name="name">Planche de codes</field>
+        <field name="model">product.template</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">quincaillerie.report_planche_codes</field>
+        <field name="report_file">quincaillerie.report_planche_codes</field>
+        <field name="print_report_name">'Planche de codes'</field>
+        <field name="paperformat_id" ref="paperformat_planche_codes"/>
+        <field name="binding_model_id" ref="product.model_product_template"/>
+        <field name="binding_type">report</field>
+        <field name="binding_view_types">list</field>
+        <field name="groups_id" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+    </record>
+</odoo>
