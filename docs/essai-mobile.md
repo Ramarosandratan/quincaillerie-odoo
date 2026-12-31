@@ -82,6 +82,10 @@ docker compose -f docker/docker-compose.yml run --rm -e ODOO_RC=/etc/odoo/odoo.c
 docker compose -f docker/docker-compose.yml up -d
 ```
 
+Sous Windows, lancer ces commandes dans PowerShell (dans Git Bash, préfixer la troisième
+par `MSYS_NO_PATHCONV=1`). Après avoir recréé la base, le navigateur peut afficher
+« Session expirée » : effacer les cookies du site, puis se reconnecter.
+
 ## Résultats
 
 ### Vente comptant

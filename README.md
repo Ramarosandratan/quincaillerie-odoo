@@ -9,6 +9,10 @@ avec Odoo Community ; les vendeurs encaissent et scannent les articles depuis le
   (`docker compose version`)
 - git
 
+Sous Windows, lancer les commandes de ce document dans **PowerShell**. Dans Git Bash,
+les commandes qui contiennent `-e ODOO_RC=/etc/odoo/odoo.conf` échouent (Git Bash
+transforme ce chemin) : les préfixer par `MSYS_NO_PATHCONV=1`.
+
 ## Démarrer
 
 À la première installation, créer le fichier `.env` puis y remplacer les mots de passe
@@ -49,6 +53,9 @@ docker compose -f docker/docker-compose.yml down
 ```
 
 Ne pas ajouter `-v` : cette option efface la base et les fichiers.
+
+Les noms des volumes Docker sont fixes : un second clone du dépôt sur le même poste
+partage la même base, même avec l'option `-p`.
 
 Le mot de passe de PostgreSQL est fixé à la création du volume `quinc-db` : le changer
 ensuite dans `.env` ne suffit pas.
@@ -143,7 +150,9 @@ Limites :
   sont pas utilisés) ;
 - une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
   propriétaire (aucune n'est configurée) ;
-- l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire.
+- l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
+- l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
+  à fermer avant tout serveur accessible depuis internet.
 
 ## Version d'Odoo
 
