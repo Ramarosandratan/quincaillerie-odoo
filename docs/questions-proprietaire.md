@@ -106,7 +106,8 @@ Réponse :
 
 ## 21. Un vendeur doit-il pouvoir encaisser le devis préparé par un autre vendeur ?
 
-Aujourd'hui la caisse le refuse.
+Aujourd'hui oui, dans le même magasin : chacun y voit, modifie, annule et encaisse les devis de ses
+collègues. Le devis de l'autre magasin reste invisible.
 
 Réponse : 
 

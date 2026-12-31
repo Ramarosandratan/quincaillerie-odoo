@@ -261,7 +261,8 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 
 - un devis qui a un **retour ou un article ajouté en attente** ne peut pas être annulé par vous :
   demandez au magasinier ;
-- à la caisse, vous ne pouvez pas encore encaisser un devis dont le vendeur est un autre vendeur ;
+- vous voyez, modifiez et encaissez à la caisse les devis de tous les vendeurs de votre magasin
+  (menu « Ventes du magasin »), mais pas ceux de l'autre magasin ;
 - si la clôture de la caisse est refusée à cause de la fiche d'un client, prévenez le responsable.
 
 ## Questions au propriétaire

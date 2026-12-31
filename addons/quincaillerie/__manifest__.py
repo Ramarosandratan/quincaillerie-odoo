@@ -1,6 +1,6 @@
 {
     "name": "Quincaillerie",
-    "version": "18.0.1.3.0",
+    "version": "18.0.1.4.0",
     "author": "Projet quincaillerie-odoo",
     "license": "LGPL-3",
     "application": True,
@@ -20,6 +20,7 @@
         "views/stock_quant_views.xml",
         "views/stock_orderpoint_views.xml",
         "views/stock_menus.xml",
+        "views/vente_menus.xml",
         "report/quinc_planche_codes.xml",
     ],
     "assets": {

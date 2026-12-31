@@ -183,7 +183,10 @@ cochée, il doit aussi augmenter la quantité lue.
 ## Sécurité : limites connues
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
-magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les devis et les
+commandes en font partie (menu « Ventes du magasin ») : ceux de tous les vendeurs du magasin se
+voient, se modifient et s'encaissent, ceux de l'autre magasin non. Un devis se fait dans le
+« Magasin par défaut » de l'utilisateur. Les clients et leur dette sont communs. Le vendeur consulte
 le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
 le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
 par le responsable du magasin ou le propriétaire. Le menu « À recommander » montre les articles
@@ -203,13 +206,18 @@ Limites :
   d'autre part aux entrées et sorties d'espèces et aux écarts de clôture
   (`account.bank.statement.line` des sessions). Ces données de l'autre magasin sont lisibles
   par un accès technique (RPC) et ne sont pas encore masquées ; à fermer à l'étape 3, avec
-  l'isolation des devis ;
+  les factures par magasin ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
   validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par
   rôle après l'ajout de chaque module communautaire ;
-- un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
+- **le magasin d'une commande confirmée ne change plus**, sauf par le propriétaire : la livraison
+  part de là. Se tromper de magasin s'annule (« Annuler », puis « Mettre en devis ») tant que
+  rien n'est livré ;
+- **une route choisie sur une ligne de devis** qui ferait partir la marchandise de l'autre magasin
+  est refusée hors propriétaire ;
+- un vendeur peut, par un appel technique (RPC) construit à travers **un devis de son magasin**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
 - d'un magasin à l'autre, la marchandise passe par l'emplacement de transit de la société
