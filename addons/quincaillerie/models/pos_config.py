@@ -5,36 +5,67 @@ from .product import GROUPE_PROPRIETAIRE, _change
 from .sale_order import _appel_du_client
 
 
-class PosConfig(models.Model):
-    _inherit = "pos.config"
+class QuincReglageDeCaisse(models.AbstractModel):
+    """Le propriétaire règle les caisses : lui seul crée, modifie ou supprime ces fiches, y
+    compris par une copie ou à travers une autre fiche.
 
-    # --- Le propriétaire règle les caisses ---
-    # Le tarif par défaut, l'article d'acompte ou de pourboire et le contrôle des prix se
-    # choisissent là. Ouvrir, tenir ou clôturer une caisse n'écrit rien dans ses réglages :
-    # aucun champ n'est donc laissé aux autres rôles.
+    Le tarif par défaut, l'article d'acompte ou de pourboire et le contrôle des prix se
+    choisissent sur la caisse. Un moyen de paiement ou une coupure désigne aussi, de son
+    côté, les caisses où il sert : sans ce contrôle, un responsable y ajouterait un compte
+    client. Ouvrir, tenir ou clôturer une caisse n'écrit rien dans ces réglages : aucun champ
+    n'est donc laissé aux autres rôles."""
+    _name = "quinc.reglage.de.caisse"
+    _description = "Réglage de caisse réservé au propriétaire"
 
-    def _quinc_refuse_reglages(self):
-        raise AccessError(self.env._("Seul le propriétaire règle les caisses."))
+    def _quinc_verifie_reglages(self):
+        if _appel_du_client(self.env):
+            raise AccessError(self.env._(
+                "Seul le propriétaire règle les caisses, leurs moyens de paiement et leur "
+                "matériel."))
 
     @api.model_create_multi
     def create(self, vals_list):
-        if _appel_du_client(self.env):
-            self._quinc_refuse_reglages()
+        self._quinc_verifie_reglages()
         return super().create(vals_list)
 
     def write(self, vals):
-        if _appel_du_client(self.env):
-            for caisse in self.sudo():
-                if any(nom in self._fields and (
-                        self._fields[nom].type == "one2many" or _change(caisse, nom, valeur))
-                       for nom, valeur in vals.items()):
-                    self._quinc_refuse_reglages()
+        # Renvoyer une fiche sans la changer reste permis.
+        if any(nom in self._fields and (
+                self._fields[nom].type == "one2many" or _change(fiche, nom, valeur))
+               for fiche in self.sudo() for nom, valeur in vals.items()):
+            self._quinc_verifie_reglages()
         return super().write(vals)
 
     def unlink(self):
-        if _appel_du_client(self.env):
-            self._quinc_refuse_reglages()
+        self._quinc_verifie_reglages()
         return super().unlink()
+
+
+# Le contrôle vient en premier dans `_inherit` : il passe avant les méthodes d'Odoo.
+class PosPaymentMethod(models.Model):
+    _name = "pos.payment.method"
+    _inherit = ["quinc.reglage.de.caisse", "pos.payment.method"]
+
+
+class PosPrinter(models.Model):
+    _name = "pos.printer"
+    _inherit = ["quinc.reglage.de.caisse", "pos.printer"]
+
+
+class PosBill(models.Model):
+    _name = "pos.bill"
+    _inherit = ["quinc.reglage.de.caisse", "pos.bill"]
+
+    @api.model
+    def name_create(self, name):
+        # Celle d'Odoo n'appelle pas notre `create`.
+        self._quinc_verifie_reglages()
+        return super().name_create(name)
+
+
+class PosConfig(models.Model):
+    _name = "pos.config"
+    _inherit = ["quinc.reglage.de.caisse", "pos.config"]
 
     def _ensure_access_token(self):
         # Odoo donne ce jeton, tiré au hasard, à une caisse qui n'en a pas encore, quand un

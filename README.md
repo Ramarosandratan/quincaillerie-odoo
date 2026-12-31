@@ -295,16 +295,17 @@ Limites :
   Hors propriétaire, un devis porte la date du jour et n'a pas de quantité négative ;
 - **les acomptes se font avec le propriétaire**, sur un devis, sur une facture ou à la caisse. Lui
   seul encaisse donc à la caisse un devis qui a déjà un acompte ;
-- **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, matériel…) : les autres
-  rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs réglages ;
+- **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, coupures de monnaie,
+  imprimantes…) : les autres rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs
+  réglages ;
 - **un tarif ne se calcule jamais sur le coût**, même par le propriétaire : le prix annoncé au
   client laisserait deviner le coût. Un nouveau tarif doit être ajouté aux tarifs proposés dans les
   réglages de chaque caisse ; sinon la caisse vend au prix public à ses clients ;
 - **à la caisse, le serveur contrôle chaque vente** selon l'utilisateur connecté. Un prix convenu
   sur un devis ou payé à l'achat (retour) est admis. Un article suivi en stock peut être repris sans
-  son ticket, au plus au prix du tarif ; un service, seulement à partir de son ticket. Il n'y a pas
-  de pourboire. Une vente faite hors connexion n'est contrôlée
-  qu'au retour du réseau : si elle est refusée, elle **reste sur l'appareil**, un message le dit, et
+  son ticket, au plus au prix du tarif ; un service, seulement à partir de son ticket. Hors
+  propriétaire, un retour sans ticket se fait seul, jamais dans la même commande qu'une vente. Il n'y
+  a pas de pourboire. Une vente faite hors connexion n'est contrôlée qu'au retour du réseau : si elle est refusée, elle **reste sur l'appareil**, un message le dit, et
   la caisse ne se clôture pas depuis cet appareil. Le responsable ou le propriétaire se connecte sur
   ce même appareil et ouvre la caisse : la vente part alors à son nom. Ne pas vider les données du
   navigateur avant, et ne pas clôturer depuis un autre appareil ;

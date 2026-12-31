@@ -68,7 +68,23 @@ patch(PosStore.prototype, {
         });
     },
 
+    /** Un retour sans son ticket, dans la même commande qu'une vente. */
+    quincRetourMelange(order) {
+        return this.quincRemiseMax < 100 && order.lines.some((l) => l.get_quantity() > 0)
+            ? order.lines.find((l) => l.get_quantity() < 0 && !l.refunded_orderline_id)
+            : undefined;
+    },
+
     async pay() {
+        const retour = this.quincRetourMelange(this.get_order());
+        if (retour) {
+            this.quincAlerte(
+                "Retour sans ticket",
+                `« ${retour.get_full_product_name()} » : un retour sans son ticket ne se ` +
+                    "mélange pas à une vente. Faites-le seul, ou à partir du ticket d'origine."
+            );
+            return;
+        }
         const ligne = this.quincLigneTropRemisee(this.get_order());
         if (ligne) {
             this.quincAlerteRemise(ligne.get_full_product_name());

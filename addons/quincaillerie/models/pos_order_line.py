@@ -107,8 +107,8 @@ class PosOrderLine(models.Model):
 
     def _quinc_verifie_retour(self, net, plafond):
         """Un retour ne se rembourse pas plus cher que l'article n'a été vendu. Sans son
-        ticket, au plus au tarif, et seulement pour un article qui revient en stock : sinon
-        ce serait une remise que rien ne montre."""
+        ticket, au plus au tarif, seulement pour un article qui revient en stock, et jamais
+        avec une vente : sinon ce serait une remise que rien ne montre."""
         paye = self._quinc_prix_paye()
         if paye is not None:
             if net <= paye + _marge_d_arrondi(paye):
@@ -117,6 +117,10 @@ class PosOrderLine(models.Model):
             raise AccessError(self.env._(
                 "« %s » n'est pas suivi en stock : il se rembourse à partir de son ticket.",
                 self.product_id.display_name))
+        elif any(ligne.qty > 0 for ligne in self.order_id.lines):
+            raise AccessError(self.env._(
+                "« %s » : un retour sans son ticket ne se mélange pas à une vente. Faites-le "
+                "seul, ou à partir du ticket d'origine.", self.product_id.display_name))
         else:
             for perime in (False, True):
                 paye = max(self._quinc_prix_des_tarifs(plafond, perime))

@@ -824,6 +824,58 @@ class TestRemisesCaisse(TarifsCommon):
         self._refuse_envoi(self.vendeur1, self._commande(self._ligne(9500)))
         self._comme(self.config, self.patron).write({"name": "Comptoir"})
 
+    def test_moyens_de_paiement_reserves(self):
+        """Un moyen de paiement désigne lui-même ses caisses ; coupures et imprimantes aussi
+        se règlent hors de la fiche de la caisse."""
+        self.session.sudo().action_pos_session_closing_control()
+        avant = self.config.payment_method_ids
+        lien = [Command.link(self.config.id)]
+        fiches = (
+            (self.especes, {"name": "Compte client", "split_transactions": True,
+                            "config_ids": lien},
+             ({"split_transactions": True}, {"journal_id": False}, {"active": False},
+              {"config_ids": [Command.clear()]})),
+            (self.env["pos.bill"].create({"name": "500", "value": 500}),
+             {"name": "20000", "value": 1, "pos_config_ids": lien}, ({"value": 1},)),
+            (self.env["pos.printer"].create({"name": "Cuisine"}), {"name": "x"},
+             ({"name": "x"},)))
+        for utilisateur in (self.responsable1, self.vendeur1, self.magasinier1):
+            for fiche, neuve, ecritures in fiches:
+                vue = self._comme(fiche, utilisateur)
+                with self.subTest(utilisateur=utilisateur.login, modele=fiche._name):
+                    self._refuse(lambda: vue.create(neuve))
+                    self._refuse(lambda: vue.with_context(**{
+                        f"default_{nom}": valeur for nom, valeur in neuve.items()
+                        if nom != "name"}).create({"name": "x", "value": 1}
+                                                  if fiche._name == "pos.bill"
+                                                  else {"name": "x"}))
+                    self._refuse(lambda: vue.copy(neuve))
+                    self._refuse(vue.unlink)
+                    for champs in ecritures:
+                        self._refuse(lambda: vue.write(champs))
+            self._refuse(lambda: self._comme(
+                self.env["pos.bill"], utilisateur).name_create("5"))
+        self.assertEqual(self.config.payment_method_ids, avant)
+        self.assertNotIn("pay_later", avant.mapped("type"))
+        self._comme(self.especes, self.patron).write({"name": "Liquide"})
+
+    def test_caisse_reglee_depuis_une_autre_fiche(self):
+        """Les autres modèles qui écrivent dans la caisse par une relation."""
+        equipe = self.env["crm.team"].create({"name": "Comptoir"})
+        vente = self._envoie(self.vendeur1, self._commande(self._ligne()))
+        autre = self._caisse("Caisse Magasin 2")
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            with self.subTest(utilisateur=utilisateur.login):
+                for commande in (
+                        Command.link(self.config.id), Command.create({"name": "x"}),
+                        Command.set(self.config.ids),
+                        Command.update(self.config.id, {"pricelist_id": self.pro.id})):
+                    self._refuse(lambda: self._comme(equipe, utilisateur).write(
+                        {"pos_config_ids": [commande]}))
+                self._refuse(lambda: self._comme(vente, utilisateur).write(
+                    {"config_id": autre.id}))
+        self.assertEqual(self.session.config_id, self.config)
+
     def test_caisse_sans_jeton(self):
         """Odoo en donne un à l'usage, quel que soit le vendeur."""
         self.env.cr.execute("UPDATE pos_config SET access_token = NULL")
@@ -905,11 +957,35 @@ class TestRemisesCaisse(TarifsCommon):
             "Livraison", type="service", is_storable=False, list_price=8000)
         for utilisateur in (self.vendeur1, self.responsable1):
             self._refuse_envoi(utilisateur, self._commande(
-                self._ligne(), self._ligne(8000, -1, product_id=livraison.id)), "ticket")
+                self._ligne(8000, -1, product_id=livraison.id)), "stock")
         vente = self._envoie(self.vendeur1, self._commande(
             self._ligne(8000, product_id=livraison.id)))
         self._envoie(self.vendeur1, self._commande(self._ligne(
             8000, -1, product_id=livraison.id, refunded_orderline_id=vente.lines.id)))
+
+    def test_retour_sans_ticket_avec_une_vente(self):
+        """Il ferait baisser le ticket : 10 000 moins une peinture « rendue » à 9 000."""
+        peinture = self._cree_article("Peinture", list_price=9000)
+        rendu = {"product_id": peinture.id}
+        for utilisateur in (self.vendeur1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse_envoi(utilisateur, self._commande(
+                    self._ligne(), self._ligne(9000, -1, **rendu)), "ne se mélange pas")
+                # Seul, il reste permis ; on n'y ajoute pas une vente après coup.
+                retour = self._envoie(utilisateur, self._commande(
+                    self._ligne(9000, -1, **rendu)))
+                self.assertEqual(retour.state, "paid")
+                self._refuse(lambda: self._comme(retour.lines, utilisateur).create(
+                    {"order_id": retour.id, **self._ligne()}))
+                # Avec son ticket, il se mélange comme Odoo le permet.
+                vente = self._envoie(utilisateur, self._commande(self._ligne(9000, **rendu)))
+                rendu_lie = {**rendu, "refunded_orderline_id": vente.lines.id}
+                self._refuse_envoi(utilisateur, self._commande(
+                    self._ligne(), self._ligne(9000, -2, **rendu_lie)), "ne se mélange pas")
+                echange = self._envoie(utilisateur, self._commande(
+                    self._ligne(), self._ligne(9000, -1, **rendu_lie)))
+                self.assertEqual((echange.state, echange.amount_total), ("paid", 1000))
+        self._envoie(self.patron, self._commande(self._ligne(), self._ligne(9000, -1, **rendu)))
 
     def test_retour_sur_un_faux_ticket(self):
         """Le prix payé vient d'une vente encaissée, et ne se rembourse qu'une fois."""
