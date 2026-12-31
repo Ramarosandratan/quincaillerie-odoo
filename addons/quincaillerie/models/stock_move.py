@@ -2,7 +2,9 @@
 il se fait en superutilisateur, pour que le vendeur et le magasinier puissent
 livrer et réceptionner sans voir ce prix. Les droits sur le transfert ont déjà
 été vérifiés à ce stade."""
-from odoo import api, models
+from odoo import api, fields, models
+
+from .product import GROUPE_PROPRIETAIRE
 
 # Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
 # quantité sortie du stock.
@@ -11,6 +13,8 @@ CHAMPS_DU_DEVIS = {"product_uom_qty", "date_deadline", "product_packaging_id"}
 
 class StockMove(models.Model):
     _inherit = "stock.move"
+
+    price_unit = fields.Float(groups=GROUPE_PROPRIETAIRE)
 
     def _quinc_verifie_emplacements(self):
         mouvements = self.sudo()
@@ -67,3 +71,21 @@ class StockMove(models.Model):
     @api.private
     def product_price_update_before_done(self, forced_qty=None):
         return super(StockMove, self.sudo()).product_price_update_before_done(forced_qty)
+
+    def _prepare_move_split_vals(self, qty):
+        # Réception partielle : le reliquat reprend le prix du mouvement.
+        return super(StockMove, self.sudo())._prepare_move_split_vals(qty)
+
+    def _merge_move_itemgetter(self, distinct_fields, excluded_fields=None):
+        # Odoo compare le prix des mouvements d'un transfert pour les fusionner.
+        cle = super()._merge_move_itemgetter(distinct_fields, excluded_fields)
+        return lambda mouvement: cle(mouvement.sudo())
+
+    def _merge_moves(self, merge_into=False):
+        # Une demande négative diminue un mouvement du même transfert, dont Odoo
+        # recalcule alors le prix.
+        if self.env.su or not any(m.product_uom_qty < 0 for m in self):
+            return super()._merge_moves(merge_into=merge_into)
+        (self | self.picking_id.move_ids | (merge_into or self.browse())).check_access("write")
+        return super(StockMove, self.sudo())._merge_moves(
+            merge_into=merge_into and merge_into.sudo()).with_env(self.env)

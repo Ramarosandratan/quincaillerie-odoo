@@ -115,8 +115,9 @@ Pour présenter la démonstration, ou ouvrir Odoo sur un téléphone, voir
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
-le stock sans pouvoir le corriger. Les prix d'achat et les marges sont réservés au
-propriétaire.
+le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
+le corriger. Les prix d'achat et les marges sont réservés au propriétaire : le magasinier
+reçoit les commandes sans voir leurs prix.
 
 **Ne pas enregistrer de vraie vente avant l'étape 4**, qui remplacera le plan comptable
 générique par le plan malgache (PCG 2005).
@@ -143,8 +144,9 @@ Limites :
   transit (flux construit à l'étape 2) ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
-- le prix unitaire d'un mouvement de réception (`stock.move.price_unit`) reste lisible,
-  par le personnel du magasin concerné ;
+- un magasinier ne peut ni lire ni modifier le prix d'un mouvement de stock, mais peut, par un
+  appel technique (RPC), en donner un à un mouvement qu'il **crée** : reçu sans commande
+  fournisseur, ce mouvement change le coût moyen de l'article ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
   sont pas utilisés) ;
 - une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors

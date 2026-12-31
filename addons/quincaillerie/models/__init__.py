@@ -4,6 +4,7 @@ from . import pos_order
 from . import pos_order_line
 from . import pos_session
 from . import product_supplierinfo
+from . import purchase_order
 from . import report_pos_order
 from . import res_company
 from . import res_users

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Réceptions et expéditions : les règles d'accès limitent déjà la liste aux
+         magasins de l'utilisateur. -->
+    <record id="action_quinc_receptions" model="ir.actions.act_window">
+        <field name="name">Réceptions à faire</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[("picking_type_id.code", "=", "incoming"), ("state", "in", ("confirmed", "waiting", "assigned"))]</field>
+        <field name="context">{"contact_display": "partner_address", "restricted_picking_type_code": "incoming"}</field>
+    </record>
+    <record id="action_quinc_expeditions" model="ir.actions.act_window">
+        <field name="name">Expéditions à faire</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[("picking_type_id.code", "=", "outgoing"), ("state", "in", ("confirmed", "waiting", "assigned"))]</field>
+        <field name="context">{"contact_display": "partner_address", "restricted_picking_type_code": "outgoing"}</field>
+    </record>
+
+    <!-- Le stock de l'autre magasin se lit : ici, il faut un filtre. -->
+    <record id="action_quinc_inventaire" model="ir.actions.server">
+        <field name="name">Inventaire</field>
+        <field name="model_id" ref="stock.model_stock_quant"/>
+        <field name="groups_id" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+        <field name="state">code</field>
+        <field name="code">
+action = model.action_view_inventory()
+action["domain"] = action["domain"] + env.user._quinc_domaine_magasins("location_id.warehouse_id")
+        </field>
+    </record>
+    <record id="action_quinc_a_recommander" model="ir.actions.server">
+        <field name="name">À recommander</field>
+        <field name="model_id" ref="stock.model_stock_warehouse_orderpoint"/>
+        <field name="groups_id" eval="[Command.set([ref('group_quinc_magasinier')])]"/>
+        <field name="state">code</field>
+        <field name="code">
+action = env["ir.actions.actions"]._for_xml_id("stock.action_orderpoint")
+action["domain"] = env.user._quinc_domaine_magasins("warehouse_id")
+action["context"] = {}
+        </field>
+    </record>
+
+    <!-- Lecture seule : ni prix d'achat ni coût, et pas de fiche à ouvrir. -->
+    <record id="view_quinc_consulter_stock" model="ir.ui.view">
+        <field name="name">product.product.list.quinc.stock</field>
+        <field name="model">product.product</field>
+        <!-- Ne doit jamais devenir la liste par défaut des articles. -->
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" duplicate="0" import="0">
+                <field name="display_name" string="Article"/>
+                <field name="barcode" optional="show"/>
+                <field name="categ_id" string="Famille" optional="show"/>
+                <field name="quinc_stock_mag1"/>
+                <field name="quinc_stock_mag2"/>
+                <field name="uom_id" string="Unité"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_quinc_consulter_stock" model="ir.actions.act_window">
+        <field name="name">Consulter le stock</field>
+        <field name="res_model">product.product</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_quinc_consulter_stock"/>
+        <field name="domain">[("is_storable", "=", True)]</field>
+    </record>
+
+    <menuitem id="menu_quinc_stock_racine" name="Stock du magasin" sequence="15"
+              web_icon="stock,static/description/icon.png"
+              groups="group_quinc_vendeur,group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_receptions" name="Réceptions à faire" sequence="10"
+              parent="menu_quinc_stock_racine" action="action_quinc_receptions"
+              groups="group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_expeditions" name="Expéditions à faire" sequence="20"
+              parent="menu_quinc_stock_racine" action="action_quinc_expeditions"
+              groups="group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_inventaire" name="Inventaire" sequence="30"
+              parent="menu_quinc_stock_racine" action="action_quinc_inventaire"
+              groups="group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_a_recommander" name="À recommander" sequence="40"
+              parent="menu_quinc_stock_racine" action="action_quinc_a_recommander"
+              groups="group_quinc_magasinier"/>
+    <menuitem id="menu_quinc_stock_consulter" name="Consulter le stock" sequence="50"
+              parent="menu_quinc_stock_racine" action="action_quinc_consulter_stock"
+              groups="group_quinc_vendeur,group_quinc_magasinier"/>
+</odoo>

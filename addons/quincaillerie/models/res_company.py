@@ -26,6 +26,7 @@ class ResCompany(models.Model):
         warehouses = company._quinc_setup_warehouses()
         journals = company._quinc_setup_journals()
         company._quinc_setup_pos(warehouses, journals)
+        company._quinc_setup_valorisation()
 
     def _quinc_setup_chart(self):
         """Charge le plan générique d'Odoo si la société n'en a aucun.
@@ -63,10 +64,7 @@ class ResCompany(models.Model):
         Warehouse = self.env["stock.warehouse"].with_context(active_test=False)
         warehouses = Warehouse.browse()
         for index, (name, code) in enumerate(QUINC_SHOPS):
-            warehouse = (
-                Warehouse.search([("company_id", "=", self.id), ("code", "=", code)])
-                or Warehouse.search([("company_id", "=", self.id), ("name", "=", name)])
-            )
+            warehouse = self._quinc_shop_warehouse(name, code)
             if not warehouse and index == 0:
                 warehouse = self._quinc_default_warehouse()
                 if warehouse:
@@ -83,6 +81,13 @@ class ResCompany(models.Model):
                 ).with_env(Warehouse.env)
             warehouses += warehouse
         return warehouses
+
+    def _quinc_shop_warehouse(self, name, code):
+        """L'entrepôt d'un magasin de la société, ou rien."""
+        Warehouse = self.env["stock.warehouse"].with_context(active_test=False)
+        return (
+            Warehouse.search([("company_id", "=", self.id), ("code", "=", code)])
+            or Warehouse.search([("company_id", "=", self.id), ("name", "=", name)]))
 
     def _quinc_default_warehouse(self):
         """L'entrepôt actif qu'Odoo a créé pour la société, s'il existe encore
@@ -140,3 +145,32 @@ class ResCompany(models.Model):
                 "picking_type_id": warehouse.pos_type_id.id,
                 "payment_method_ids": [Command.set((cash_method + bank_methods).ids)],
             })
+
+    def _quinc_setup_valorisation(self):
+        """Coût moyen sur les familles d'articles du module, factures des
+        fournisseurs contrôlées sur les quantités reçues.
+
+        La valorisation reste manuelle : pas d'écriture comptable de stock avant
+        le plan comptable malgache (étape 4).
+        """
+        self.ensure_one()
+        reglages = {
+            "property_cost_method": "average",
+            "property_valuation": "manual_periodic",
+        }
+        donnees = self.env["ir.model.data"].sudo().search(
+            [("module", "=", "quincaillerie"), ("model", "=", "product.category")])
+        categories = self.env["product.category"].with_company(self).browse(
+            donnees.mapped("res_id")).exists()
+        for categorie in categories:
+            # Seulement ce qui change : Odoo revalorise le stock à chaque écriture.
+            ecarts = {champ: valeur for champ, valeur in reglages.items()
+                      if categorie[champ] != valeur}
+            if ecarts:
+                categorie.write(ecarts)
+        # « Quantités reçues » est déjà le choix d'Odoo pour les marchandises tant
+        # qu'aucune valeur par défaut n'est enregistrée ; en poser une d'office
+        # l'imposerait aussi aux services. On ne corrige donc qu'un choix contraire.
+        defaut = self.env["product.template"].default_get(["purchase_method"])
+        if defaut.get("purchase_method", "receive") != "receive":
+            self.env["ir.default"].set("product.template", "purchase_method", "receive")

@@ -1,11 +1,11 @@
 {
     "name": "Quincaillerie",
-    "version": "18.0.1.1.0",
+    "version": "18.0.1.2.0",
     "author": "Projet quincaillerie-odoo",
     "license": "LGPL-3",
     "application": True,
     "depends": ["point_of_sale", "stock", "sale_management", "sale_stock", "pos_sale",
-                "purchase", "account"],
+                "purchase", "purchase_stock", "account"],
     "data": [
         "security/quinc_groups.xml",
         "security/ir.model.access.csv",
@@ -16,6 +16,7 @@
         "data/ir_sequence_data.xml",
         "views/res_users_views.xml",
         "views/product_views.xml",
+        "views/stock_menus.xml",
     ],
     "post_init_hook": "post_init_hook",
 }

@@ -5,6 +5,8 @@ Les prix d'achat et les coûts ne sont visibles que du propriétaire.
 from odoo import api, fields, models
 from odoo.tools.barcode import get_barcode_check_digit
 
+from .res_company import QUINC_SHOPS
+
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
 
@@ -24,6 +26,22 @@ class ProductProduct(models.Model):
     value_svl = fields.Float(groups=GROUPE_PROPRIETAIRE)
     avg_cost = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
     total_value = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
+
+    # Écran « Consulter le stock » : une colonne par magasin.
+    quinc_stock_mag1 = fields.Float(
+        "Magasin 1", compute="_compute_quinc_stock", digits="Product Unit of Measure")
+    quinc_stock_mag2 = fields.Float(
+        "Magasin 2", compute="_compute_quinc_stock", digits="Product Unit of Measure")
+
+    @api.depends("qty_available")
+    @api.depends_context("company")
+    def _compute_quinc_stock(self):
+        for champ, (nom, code) in zip(("quinc_stock_mag1", "quinc_stock_mag2"), QUINC_SHOPS):
+            magasin = self.env.company._quinc_shop_warehouse(nom, code)
+            articles = self.with_context(warehouse_id=magasin.id, location=False)
+            for article, vu in zip(self, articles):
+                # Sans magasin, Odoo compterait le stock de toute la société.
+                article[champ] = vu.qty_available if magasin else 0
 
     # Odoo trie les fournisseurs sur leur prix : le tri se fait en
     # superutilisateur, le résultat revient avec les droits de l'appelant.
