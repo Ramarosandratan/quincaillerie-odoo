@@ -574,8 +574,9 @@ class TestArchivageDesArticles(QuincSeuilsCommon):
         self.assertFalse(archive.active or archive.product_tmpl_id.active)
         self.assertEqual(seuils.mapped("active"), [True, True])
         # Le reste de la fiche s'écrit toujours, « actif » inchangé compris.
-        self._comme(self.article, self.responsable1).write({"active": True, "list_price": 700})
-        self.assertEqual(self.article.list_price, 700)
+        self._comme(self.article, self.responsable1).write(
+            {"active": True, "description_sale": "Au détail"})
+        self.assertEqual(self.article.description_sale, "Au détail")
 
     def _gant(self):
         """Un article en tailles S et L : la variante L, la ligne d'attribut, et ce
