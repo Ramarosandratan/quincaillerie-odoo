@@ -26,11 +26,13 @@ seule la page de connexion a été ouverte par son adresse réseau.
 
 ### Ajouter le raccourci à l'écran d'accueil
 
+Manipulations habituelles des téléphones, **non essayées** ici :
+
 - **Android (Chrome)** : menu ⋮ puis « Ajouter à l'écran d'accueil ».
 - **iPhone (Safari)** : bouton de partage puis « Sur l'écran d'accueil ».
 
-Ce n'est qu'un raccourci vers le site : sans HTTPS, pas d'installation comme une
-application. Le menu de la caisse propose aussi « Installer l'application » ; cette
+Sans HTTPS, il ne faut attendre qu'un raccourci vers le site, pas une installation comme
+une application (déduit, non essayé). Le menu de la caisse propose aussi « Installer l'application » ; cette
 entrée n'a pas été essayée.
 
 ## Comment faire la démonstration
@@ -41,8 +43,8 @@ Comptes (mot de passe identique à l'identifiant) :
 |---|---|---|
 | `vendeur1` | vendeur, Magasin 1 | la vente |
 | `responsable1` | responsable, Magasin 1 | la clôture de caisse |
-| `vendeur2` | vendeur, Magasin 2 | qu'il ne voit que son magasin |
-| `patron` | propriétaire | les deux magasins |
+| `vendeur2` | vendeur, Magasin 2 | qu'il ne voit que son magasin (non essayé à l'écran) |
+| `patron` | propriétaire | les deux magasins (non essayé à l'écran) |
 
 Ordre proposé :
 
@@ -52,13 +54,16 @@ Ordre proposé :
 3. Choisir une famille (« Électricité »), toucher « Câble électrique souple 2 x 1,5 mm² »,
    puis « Panier » et taper `3` `,` `5` : 3,5 m à 2 800 Ar font 9 800 Ar.
 4. « Paiement », « Espèces », « Valider » : montrer le reçu, puis « Nouvelle commande ».
-5. Couper le Wi-Fi du téléphone, faire une vente, rétablir le Wi-Fi, puis montrer la vente
-   dans « Commandes ». **Ne pas fermer ni recharger la page pendant la coupure.**
-6. `responsable1` : « Continuer la vente », menu ☰ en haut à droite, « Fermer la caisse »,
+5. Couper le Wi-Fi du téléphone et faire une vente. Après le reçu, le message « Connexion
+   perdue » apparaît : toucher « Continuer avec des fonctionnalités réduites ». Rétablir le
+   Wi-Fi, puis montrer la vente dans « Commandes » (menu ☰ en haut à droite ; écran non
+   ouvert pendant l'essai). **Ne pas fermer ni recharger la page pendant la coupure.**
+6. Déconnecter `vendeur1` avant de se connecter en `responsable1` (à l'adresse
+   `…:8069/web/session/logout`), ou utiliser un autre appareil. Puis, avec `responsable1` : « Continuer la vente », menu ☰ en haut à droite, « Fermer la caisse »,
    saisir le montant compté et montrer la différence.
 
-La base contient déjà les deux ventes de l'essai et une session clôturée. La prochaine
-ouverture propose donc 61 200 Ar en fonds de caisse.
+La base contient déjà les deux ventes de l'essai et une session clôturée. D'après la base,
+la session suivante est déjà préparée avec 61 200 Ar en fonds de caisse.
 
 ### Repartir d'une base neuve
 
@@ -86,18 +91,20 @@ docker compose -f docker/docker-compose.yml up -d
 | Stock du câble (lu dans la base) | Magasin 1 : 198 → **194,50** ; Magasin 2 : 119, inchangé |
 | Stock du boulon (lu dans la base) | Magasin 1 : 360 → 359 |
 
-Nombre de touches pour une vente simple d'un article : 5 (article, « Payer », « Espèces »,
-« Valider », « Nouvelle commande »), ou 4 avec une douchette. Une quantité particulière
-ajoute « Panier » et les chiffres.
+Nombre de touches pour une vente simple d'un article avec une douchette (simulée) : 4
+(« Payer », « Espèces », « Valider », « Nouvelle commande »). Sans douchette, il faut en plus
+toucher l'article, soit 5 : ce total est calculé, cet enchaînement n'a pas été joué d'un
+seul tenant. Une quantité particulière ajoute « Panier » et les chiffres.
 
 ### Vente hors connexion
 
 - La vente (700 Ar) est acceptée, le reçu s'affiche, puis un message « Connexion perdue »
   demande de toucher « Continuer avec des fonctionnalités réduites ».
-- Au retour du réseau, la vente est arrivée sur le serveur **sans aucune manipulation**
-  (vérifié 20 secondes après).
+- Une fois le message fermé et le réseau rétabli, la vente est arrivée sur le serveur
+  **sans autre manipulation** (vérifié 20 secondes après).
 - **Recharger la page hors connexion ne fonctionne pas** : le navigateur affiche sa page
-  d'erreur. Un vendeur qui ferme l'onglet ne peut plus vendre avant le retour du réseau.
+  d'erreur. On en déduit qu'un vendeur qui ferme l'onglet ne pourrait plus vendre avant le
+  retour du réseau.
   Le sort d'une vente non encore envoyée après fermeture de l'onglet n'a pas été essayé.
 - Le logo du reçu ne s'affiche pas hors connexion.
 
@@ -107,9 +114,10 @@ ajoute « Panier » et les chiffres.
   `http://localhost`, la toucher passe en mode scan (bouton « Fin » pour en sortir).
 - **La lecture d'un code n'a pas été vérifiée** : le navigateur d'essai n'a pas de caméra,
   la zone d'image est restée vide.
-- **Sur un téléphone en `http://adresse-du-poste:8069`, le bouton n'apparaîtra pas** : le
-  navigateur n'y donne pas accès à la caméra sans HTTPS (vérifié à cette adresse depuis le
-  poste ; le code d'Odoo masque alors le bouton).
+- **Sur un téléphone en `http://adresse-du-poste:8069`, le bouton ne devrait pas
+  apparaître.** À cette adresse, seule la page de connexion a été ouverte, depuis le poste :
+  le navigateur n'y donnait pas accès à la caméra (pas de HTTPS). Que le bouton soit alors
+  masqué est déduit du code d'Odoo ; l'écran de caisse n'y a pas été vu.
 
 ### Clôture de caisse
 
@@ -120,8 +128,9 @@ comptables sont passées.
 ## Gênes observées (comportement standard d'Odoo)
 
 - Après connexion, trois touches sont nécessaires pour atteindre le Point de Vente.
-- Seules 4 des 8 familles sont visibles : il faut faire défiler leur cadre pour voir
-  « Peinture », « Ciment, fer et tôles », « Serrurerie » et « Divers ».
+- Seules 4 des 8 familles sont visibles à l'écran : « Peinture », « Ciment, fer et tôles »,
+  « Serrurerie » et « Divers » sont dans la partie masquée d'un cadre défilant (le
+  défilement lui-même n'a pas été essayé).
 - À la clôture, le montant attendu est affiché avant le comptage.
 - Le champ d'envoi du reçu par courriel montre un exemple en anglais
   (« e.g. john.doe@mail.com ») ; aucun envoi de courriel n'est configuré.
@@ -133,7 +142,7 @@ Non corrigés à cette étape.
 1. **Les bons de sortie de la caisse du Magasin 1 sont numérotés `WH/POS/…`.**
    Étapes : `vendeur1` vend à « Caisse Magasin 1 ». Constaté : bon `WH/POS/00001` ; le type
    d'opération s'appelle « My Company Transfert PdV ». Attendu : `MAG1/POS/…`, comme le
-   Magasin 2 (`MAG2/POS/…`).
+   Magasin 2 (`MAG2/POS/…`, d'après sa séquence : aucune vente n'y a été faite).
 2. **Le reçu porte « My Company » et un logo factice « Your logo ».**
    Étapes : n'importe quelle vente, `vendeur1`. Attendu : le nom, l'adresse et le logo de
    la quincaillerie (à demander au propriétaire).

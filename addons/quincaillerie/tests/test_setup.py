@@ -18,6 +18,7 @@ class TestSetup(QuincCommon):
             self.assertEqual(caisse.name, article.name)
         # Les caisses les affichent toutes.
         configs = self.env["pos.config"].search([("company_id", "=", self.company.id)])
+        self.assertTrue(configs)
         self.assertFalse(any(configs.mapped("limit_categories")))
 
     def test_deux_magasins(self):
