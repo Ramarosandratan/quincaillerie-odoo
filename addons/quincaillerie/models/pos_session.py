@@ -18,4 +18,5 @@ class PosSession(models.Model):
         # Même sortie de stock par le système que dans pos_order.py, quand la
         # société la fait à la clôture.
         self.check_access("write")
-        return super(PosSession, self.sudo())._create_picking_at_end_of_session()
+        super(PosSession, self.sudo())._create_picking_at_end_of_session()
+        self.sudo().picking_ids.with_env(self.env)._quinc_verifie_emplacements_complets()

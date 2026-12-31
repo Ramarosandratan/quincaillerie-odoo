@@ -136,6 +136,9 @@ Limites :
   Responsable, un réapprovisionnement (achat ou à la commande) déclenché par un utilisateur,
   la validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des
   parcours par rôle après l'ajout de chaque module communautaire ;
+- un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
+  changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
+  le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
 - hors propriétaire, un envoi d'un magasin à l'autre doit passer par un emplacement de
   transit (flux construit à l'étape 2) ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;

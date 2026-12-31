@@ -1024,12 +1024,17 @@ class TestVendeurEtStock(QuincSecurityCommon):
         self.assertFalse(self.vendeur1.has_group("stock.group_stock_user"))
         self.assertTrue(self.responsable1.has_group("stock.group_stock_user"))
 
-    def _vend(self, quantite, uuid, ligne_devis=None):
+    def _vend(self, quantite, uuid, ligne_devis=None, client=None):
         """Ouvre la caisse de MAG1 en vendeur et y encaisse une vente."""
         caisse = self._caisse("Caisse Magasin 1")
         session = self.env["pos.session"].with_user(self.vendeur1).create(
             {"config_id": caisse.id})
         self._comme(session, self.vendeur1).set_opening_control(0, "")
+        self._encaisse(session, quantite, uuid, ligne_devis, client)
+        return session
+
+    def _encaisse(self, session, quantite, uuid, ligne_devis=None, client=None):
+        caisse = session.sudo().config_id
         total = 500 * quantite
         ligne = {
             "product_id": self.article.id, "qty": quantite, "price_unit": 500,
@@ -1040,7 +1045,7 @@ class TestVendeurEtStock(QuincSecurityCommon):
         especes = caisse.payment_method_ids.filtered("is_cash_count")
         self._comme(self.env["pos.order"], self.vendeur1).sync_from_ui([{
             "uuid": uuid, "name": uuid, "session_id": session.id,
-            "user_id": self.vendeur1.id, "partner_id": False,
+            "user_id": self.vendeur1.id, "partner_id": client.id if client else False,
             "date_order": fields.Datetime.to_string(fields.Datetime.now()),
             "state": "paid", "amount_tax": 0, "amount_total": total,
             "amount_paid": total, "amount_return": 0,
@@ -1048,7 +1053,6 @@ class TestVendeurEtStock(QuincSecurityCommon):
             "payment_ids": [Command.create(
                 {"amount": total, "payment_method_id": especes.id})],
         }])
-        return session
 
     def _cloture(self, session, especes):
         self._comme(session, self.vendeur1).post_closing_cash_details(especes)
@@ -1127,6 +1131,7 @@ class TestVendeurEtStock(QuincSecurityCommon):
         quantités sorties."""
         sien, autre = self._devis_confirme(), self._devis_confirme()
         autre.user_id = self.patron
+        autre.picking_ids.do_unreserve()
         for valeurs in ({"quantity": 1}, {"picked": True},
                         {"product_uom_qty": 9, "quantity": 9}):
             with self.subTest(valeurs=valeurs), self.assertRaises(AccessError):
@@ -1146,3 +1151,140 @@ class TestVendeurEtStock(QuincSecurityCommon):
         self.assertEqual(livraison.state, "done")
         with self.assertRaises(AccessError):
             self._comme(livraison.move_ids, self.vendeur1).write({"product_uom_qty": 9})
+
+    def test_vente_a_un_client_livre_dans_lautre_magasin_refusee(self):
+        """L'emplacement client d'un contact peut désigner le stock de l'autre
+        magasin : la vente y ferait passer la marchandise sans transit."""
+        client = self.env["res.partner"].create({
+            "name": "Client détourné",
+            "property_stock_customer": self.mag2.lot_stock_id.id})
+        for mode in ("real", "closing"):
+            for quantite in (3, -5):
+                with self.subTest(mode=mode, quantite=quantite):
+                    self.company.point_of_sale_update_stock_quantities = mode
+                    with self.assertRaises(AccessError):
+                        session = self._vend(
+                            quantite, f"quinc-detourne-{mode}{quantite}", client=client)
+                        self._cloture(session, 500 * quantite)
+                    self.assertEqual((self._stock(), self._stock(self.mag2)), (20, 7))
+
+    def test_vendeur_rend_un_article_a_la_caisse(self):
+        """Les quantités négatives restent permises, dans les deux modes."""
+        for mode, attendu in (("real", 21), ("closing", 22)):
+            with self.subTest(mode=mode):
+                self.company.point_of_sale_update_stock_quantities = mode
+                session = self._vend(3, f"quinc-rendu-{mode}")
+                self._encaisse(session, -4, f"quinc-rendu-moins-{mode}")
+                self._cloture(session, -500)
+                self.assertEqual(self._stock(), attendu)
+
+    def _livre(self, devis, quantite):
+        """Le magasinier livre une partie du devis ; le reste attend."""
+        livraison = devis.picking_ids
+        livraison.move_ids.write({"quantity": quantite, "picked": True})
+        self._comme(livraison, self.magasinier1).with_context(
+            skip_backorder=True).button_validate()
+        self.assertEqual(livraison.state, "done")
+        return livraison
+
+    def _retour(self, livraison):
+        assistant = self.env["stock.return.picking"].with_context(
+            active_id=livraison.id, active_model="stock.picking").create({})
+        assistant.product_return_moves.quantity = 5
+        retour = self.env["stock.picking"].browse(
+            assistant.action_create_returns()["res_id"])
+        self.assertNotIn(retour.state, ("done", "cancel"))
+        self.assertTrue(retour.move_ids.sale_line_id)
+        return retour
+
+    def _ajoute_un_article(self, livraison):
+        """Le magasinier ajoute à la livraison un article hors devis."""
+        article = self.env["product.product"].create(
+            {"name": "Hors devis", "is_storable": True})
+        ajout = self.env["stock.move"].create({
+            "name": "Hors devis", "product_id": article.id, "product_uom_qty": 1,
+            "picking_id": livraison.id, "location_id": livraison.location_id.id,
+            "location_dest_id": livraison.location_dest_id.id})
+        ajout._action_confirm()
+        return ajout
+
+    def test_vendeur_nagit_pas_directement_sur_ses_livraisons(self):
+        """Même la livraison de son propre devis : elle ne suit que le devis."""
+        date = fields.Datetime.now()
+        faite = self._devis_confirme()
+        livraison = self._livre(faite, 5)
+        retour = self._retour(livraison)
+        mixte = self._devis_confirme().picking_ids
+        self._ajoute_un_article(mixte)
+        attente = self._devis_confirme().picking_ids
+        attente.do_unreserve()
+        contact = {"partner_id": self.patron.partner_id.id}
+        gestes = [
+            (retour, "action_cancel", ()),
+            (retour.move_ids, "write", ({"product_uom_qty": 1},)),
+            (mixte, "action_cancel", ()),
+            (livraison, "write", (contact,)),
+            (livraison.move_ids, "write", ({"date_deadline": date},)),
+            (attente, "action_assign", ()),
+            (attente, "action_cancel", ()),
+            (attente, "write", (contact,)),
+            (attente.move_ids, "write", ({"product_uom_qty": 1},)),
+            (attente.move_ids, "write", ({"date_deadline": date},)),
+        ]
+        # Un contexte envoyé par le navigateur n'y change rien.
+        for contexte in ({}, {"quinc_flux_devis": True}):
+            for enregistrement, methode, arguments in gestes:
+                with self.subTest(etat=enregistrement.id, modele=enregistrement._name,
+                                  methode=methode, contexte=contexte):
+                    vu = self._comme(enregistrement, self.vendeur1).with_context(**contexte)
+                    with self.assertRaises(AccessError):
+                        getattr(vu, methode)(*arguments)
+        with self.assertRaises(AccessError):
+            self._comme(attente, self.vendeur1).activity_schedule(
+                "mail.mail_activity_data_warning", note="x")
+
+    def test_devis_livre_en_partie(self):
+        """Adresse et date suivent sur le reste à livrer ; la livraison faite et
+        le retour en attente ne bougent pas."""
+        devis = self._devis_confirme()
+        faite = self._livre(devis, 2)
+        reste = devis.picking_ids - faite
+        self.assertEqual(reste.move_ids.product_uom_qty, 3)
+        client, echeance = faite.partner_id, faite.move_ids.date_deadline
+        adresse = self.env["res.partner"].create({"name": "Chantier test"})
+        self._comme(devis, self.vendeur1).write({"partner_shipping_id": devis.partner_id.id})
+        self.assertTrue(reste.activity_ids)
+        self._comme(devis, self.vendeur1).with_context(
+            update_delivery_shipping_partner=True).write({"partner_shipping_id": adresse.id})
+        date = fields.Datetime.add(fields.Datetime.now(), days=9)
+        self._comme(devis, self.vendeur1).write({"commitment_date": date})
+        self.assertEqual((reste.partner_id, reste.move_ids.date_deadline), (adresse, date))
+        self.assertEqual((faite.partner_id, faite.move_ids.date_deadline), (client, echeance))
+        self._comme(devis, self.vendeur1).with_context(
+            disable_cancel_warning=True).action_cancel()
+        self.assertEqual((devis.state, reste.state, faite.state), ("cancel", "cancel", "done"))
+
+    def test_annuler_un_devis_ne_supprime_pas_ce_qui_nen_vient_pas(self):
+        """Un retour en attente ou un article ajouté par le magasinier : le
+        vendeur ne peut pas annuler, il passe par le magasinier."""
+        avec_retour = self._devis_confirme()
+        retour = self._retour(self._livre(avec_retour, 5))
+        mixte = self._devis_confirme()
+        self._ajoute_un_article(mixte.picking_ids)
+        for devis in (avec_retour, mixte):
+            with self.subTest(devis=devis.name), self.assertRaises(AccessError):
+                self._comme(devis, self.vendeur1).with_context(
+                    disable_cancel_warning=True).action_cancel()
+            self.assertEqual(devis.state, "sale")
+        self.assertNotEqual(retour.state, "cancel")
+
+    def test_encaisser_un_devis_dont_la_livraison_a_un_article_en_plus(self):
+        """La vente passe ; l'article ajouté par le magasinier reste à livrer."""
+        devis = self._devis_confirme()
+        ajout = self._ajoute_un_article(devis.picking_ids)
+        self._vend(5, "quinc-vendeur-5", devis.order_line)
+        self.assertEqual(self._stock(), 15)
+        demande = devis.picking_ids.move_ids - ajout
+        self.assertEqual(sum(demande.mapped("product_uom_qty")), 0)
+        self.assertEqual(ajout.product_uom_qty, 1)
+        self.assertNotIn(ajout.state, ("done", "cancel"))

@@ -4,8 +4,6 @@ livrer et réceptionner sans voir ce prix. Les droits sur le transfert ont déj�
 été vérifiés à ce stade."""
 from odoo import api, models
 
-from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
-
 # Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
 # quantité sortie du stock.
 CHAMPS_DU_DEVIS = {"product_uom_qty", "date_deadline", "product_packaging_id"}
@@ -19,19 +17,22 @@ class StockMove(models.Model):
         emplacements = mouvements.location_id | mouvements.location_dest_id
         emplacements.with_env(self.env)._quinc_verifie_magasin()
 
-    def _quinc_sudo_devis(self):
-        """Les mouvements en superutilisateur si l'utilisateur, simple vendeur,
-        peut modifier tous les devis dont ils viennent ; sinon, inchangés."""
-        user = self.env.user
-        if (self.env.su or not self or not user.has_group(GROUPE_VENDEUR)
-                or user.has_group(GROUPE_MAGASINIER)):
-            return self
-        mouvements = self.sudo()
-        if not all(mouvement.sale_line_id for mouvement in mouvements):
+    def _quinc_mouvements_du_devis(self):
+        """Pendant une modification de devis par un simple vendeur : ceux de ces
+        mouvements qui restent à livrer pour ses devis, en superutilisateur. Les
+        autres (faits, annulés, retours) sont écartés : le devis n'y change rien.
+        Sinon, les mouvements inchangés."""
+        if not self or not self.env["stock.picking"]._quinc_flux_devis_du_vendeur():
             return self
         self.check_access("read")
-        mouvements.sale_line_id.order_id.with_env(self.env).check_access("write")
-        return mouvements
+        self.sale_line_id.order_id.check_access("write")
+        return self.sudo().filtered(lambda m: m._quinc_a_livrer_pour_un_devis())
+
+    def _quinc_a_livrer_pour_un_devis(self):
+        self.ensure_one()
+        return bool(
+            self.sale_line_id and self.picking_type_id.code == "outgoing"
+            and not self.origin_returned_move_id and self.state not in ("done", "cancel"))
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -40,11 +41,10 @@ class StockMove(models.Model):
         return mouvements
 
     def write(self, vals):
-        # Modifier un devis confirmé, ou l'encaisser, met à jour la livraison
-        # prévue. Le vendeur n'a pas d'autre écriture sur les mouvements.
-        if vals.keys() <= CHAMPS_DU_DEVIS and not (
-                "product_uom_qty" in vals and "done" in self.sudo().mapped("state")):
-            self = self._quinc_sudo_devis()
+        if vals.keys() <= CHAMPS_DU_DEVIS:
+            self = self._quinc_mouvements_du_devis()
+        # Odoo ne vérifie qu'après avoir déjà rédigé des messages de suivi.
+        self.check_access("write")
         # Avant (un mouvement de l'autre magasin ne se modifie pas) et après.
         self._quinc_verifie_emplacements()
         resultat = super().write(vals)

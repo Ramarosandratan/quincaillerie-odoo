@@ -1,36 +1,67 @@
 from odoo import api, models
 
+from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS
+from .stock_location import GROUPE_MAGASINIER, GROUPE_VENDEUR
+
 
 class StockPicking(models.Model):
     _inherit = "stock.picking"
 
-    # Changer l'adresse d'un devis confirmé dépose une note sur la livraison,
-    # que le vendeur lit sans pouvoir l'écrire. Même réglage que les devis.
-    _mail_post_access = "read"
+    def _quinc_flux_devis_du_vendeur(self):
+        """Vrai si un simple vendeur est en train de modifier un devis, et non
+        s'il appelle directement une méthode du stock."""
+        user = self.env.user
+        return (not self.env.su
+                and self.env.context.get(CLE_FLUX_DEVIS) is MARQUE_FLUX_DEVIS
+                and user.has_group(GROUPE_VENDEUR)
+                and not user.has_group(GROUPE_MAGASINIER))
 
-    def _quinc_sudo_devis(self):
-        """Les transferts en superutilisateur s'ils livrent les devis d'un simple
-        vendeur (voir stock_move.py) ; sinon, inchangés."""
-        if self.env.su or not all(t.move_ids.sale_line_id for t in self.sudo()):
-            return self
-        mouvements = self.sudo().move_ids.filtered("sale_line_id")
-        if not mouvements.with_env(self.env)._quinc_sudo_devis().env.su:
-            return self
+    def _quinc_livraisons_du_devis(self):
+        """Pendant une modification de devis par un simple vendeur : ceux de ces
+        transferts qui restent à livrer et ne contiennent que des articles de ses
+        devis, en superutilisateur, et les autres transferts en cours."""
         self.check_access("read")
-        return self.sudo()
+        self.move_ids.sale_line_id.order_id.check_access("write")
+        en_cours = self.sudo().filtered(lambda t: t.state not in ("done", "cancel"))
+        livraisons = en_cours.filtered(
+            lambda t: t.move_ids.sale_line_id and all(
+                m._quinc_a_livrer_pour_un_devis()
+                for m in t.move_ids if m.state != "cancel"))
+        return livraisons, (en_cours - livraisons).with_env(self.env)
 
     def action_cancel(self):
-        # Annuler un devis annule sa livraison.
-        return super(StockPicking, self._quinc_sudo_devis()).action_cancel()
+        if not self._quinc_flux_devis_du_vendeur():
+            return super().action_cancel()
+        livraisons, autres = self._quinc_livraisons_du_devis()
+        # Un retour attendu, un article ajouté par le magasinier : refusé.
+        autres.check_access("write")
+        return super(StockPicking, livraisons).action_cancel()
 
     def action_assign(self):
-        # Encaisser une partie d'un devis réserve de nouveau le reste.
-        return super(StockPicking, self._quinc_sudo_devis()).action_assign()
+        if not self._quinc_flux_devis_du_vendeur():
+            return super().action_assign()
+        # Réserver le reste ne doit pas bloquer l'encaissement d'un devis : ce
+        # qui n'en vient pas est laissé au magasinier.
+        livraisons, _autres = self._quinc_livraisons_du_devis()
+        return super(StockPicking, livraisons).action_assign() if livraisons else True
+
+    def activity_schedule(self, *args, **kwargs):
+        # Changer l'adresse d'un devis dépose une note sur sa livraison.
+        if self._quinc_flux_devis_du_vendeur():
+            self = self._quinc_livraisons_du_devis()[0]
+        return super(StockPicking, self).activity_schedule(*args, **kwargs)
 
     def _quinc_verifie_emplacements(self):
         transferts = self.sudo()
         emplacements = transferts.location_id | transferts.location_dest_id
         emplacements.with_env(self.env)._quinc_verifie_magasin()
+
+    def _quinc_verifie_emplacements_complets(self):
+        """Les transferts, leurs mouvements et leurs lignes, avec les droits de
+        l'utilisateur : pour ce que le système vient de créer."""
+        transferts = self.sudo()
+        for enregistrements in (transferts, transferts.move_ids, transferts.move_line_ids):
+            enregistrements.with_env(self.env)._quinc_verifie_emplacements()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -39,9 +70,8 @@ class StockPicking(models.Model):
         return transferts
 
     def write(self, vals):
-        if vals.keys() == {"partner_id"}:
-            # Le devis reporte son adresse de livraison.
-            self = self._quinc_sudo_devis()
+        if vals.keys() == {"partner_id"} and self._quinc_flux_devis_du_vendeur():
+            self = self._quinc_livraisons_du_devis()[0]
         resultat = super().write(vals)
         if {"location_id", "location_dest_id", "picking_type_id"} & vals.keys():
             self._quinc_verifie_emplacements()

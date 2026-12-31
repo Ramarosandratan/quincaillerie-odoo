@@ -4,7 +4,8 @@
     "author": "Projet quincaillerie-odoo",
     "license": "LGPL-3",
     "application": True,
-    "depends": ["point_of_sale", "stock", "sale_management", "sale_stock", "purchase", "account"],
+    "depends": ["point_of_sale", "stock", "sale_management", "sale_stock", "pos_sale",
+                "purchase", "account"],
     "data": [
         "security/quinc_groups.xml",
         "security/ir.model.access.csv",
