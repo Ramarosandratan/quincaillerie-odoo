@@ -1,5 +1,9 @@
-"""Les prix d'achat et les coûts ne sont visibles que du propriétaire."""
-from odoo import fields, models
+"""Articles : secret des prix d'achat et codes-barres internes.
+
+Les prix d'achat et les coûts ne sont visibles que du propriétaire.
+"""
+from odoo import api, fields, models
+from odoo.tools.barcode import get_barcode_check_digit
 
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
@@ -8,6 +12,9 @@ class ProductTemplate(models.Model):
     _inherit = "product.template"
 
     standard_price = fields.Float(groups=GROUPE_PROPRIETAIRE)
+
+    def action_quinc_generate_barcode(self):
+        self.product_variant_ids.action_quinc_generate_barcode()
 
 
 class ProductProduct(models.Model):
@@ -52,3 +59,31 @@ class ProductProduct(models.Model):
         for product in products:
             product.setdefault("standard_price", 0)
         super()._process_pos_ui_product_product(products, config_id)
+
+    @api.model
+    def _quinc_ean13_checksum(self, code12):
+        # La fonction d'Odoo attend le code complet : elle ignore le dernier chiffre.
+        return str(get_barcode_check_digit(code12 + "0"))
+
+    def action_quinc_generate_barcode(self):
+        """Attribue un EAN-13 interne aux articles qui n'ont pas de code-barres."""
+        # Avant de consommer un numéro de la séquence.
+        self.check_access("write")
+        for product in self.filtered(lambda p: not p.barcode):
+            product.barcode = self._quinc_next_barcode()
+
+    @api.model
+    def _quinc_next_barcode(self):
+        """Le prochain code de la séquence que rien n'utilise encore."""
+        # Le préfixe 200 est réservé à l'usage interne d'un magasin. Les codes
+        # sont uniques dans toute la base : la recherche ignore volontairement
+        # les sociétés, les droits d'accès et l'archivage.
+        usages = [
+            self.env[modele].sudo().with_context(active_test=False)
+            for modele in ("product.product", "product.packaging")
+        ]
+        while True:
+            code12 = "200" + self.env["ir.sequence"].next_by_code("quinc.barcode")
+            code = code12 + self._quinc_ean13_checksum(code12)
+            if not any(u.search_count([("barcode", "=", code)], limit=1) for u in usages):
+                return code

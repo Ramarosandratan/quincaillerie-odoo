@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Fiche article (modèle) : le code-barres n'y existe que s'il n'y a qu'une variante. -->
+    <record id="product_template_only_form_view" model="ir.ui.view">
+        <field name="name">product.template.form.quinc</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_only_form_view"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_quinc_generate_barcode" type="object"
+                        string="Générer un code-barres interne"
+                        invisible="barcode or product_variant_count != 1"/>
+            </header>
+        </field>
+    </record>
+
+    <record id="product_normal_form_view" model="ir.ui.view">
+        <field name="name">product.product.form.quinc</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_quinc_generate_barcode" type="object"
+                        string="Générer un code-barres interne"
+                        invisible="barcode"/>
+            </header>
+        </field>
+    </record>
+
+    <record id="product_variant_easy_edit_view" model="ir.ui.view">
+        <field name="name">product.product.variant.form.quinc</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_variant_easy_edit_view"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_quinc_generate_barcode" type="object"
+                        string="Générer un code-barres interne"
+                        invisible="barcode"/>
+            </header>
+        </field>
+    </record>
+
+    <!-- Actions groupées des listes d'articles (menu « Actions »). -->
+    <record id="action_quinc_barcode_template" model="ir.actions.server">
+        <field name="name">Générer un code-barres interne</field>
+        <field name="model_id" ref="product.model_product_template"/>
+        <field name="binding_model_id" ref="product.model_product_template"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_quinc_generate_barcode()</field>
+    </record>
+
+    <record id="action_quinc_barcode_product" model="ir.actions.server">
+        <field name="name">Générer un code-barres interne</field>
+        <field name="model_id" ref="product.model_product_product"/>
+        <field name="binding_model_id" ref="product.model_product_product"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">records.action_quinc_generate_barcode()</field>
+    </record>
+</odoo>

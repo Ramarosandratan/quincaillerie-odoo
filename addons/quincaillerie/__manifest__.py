@@ -9,7 +9,9 @@
         "security/quinc_rules.xml",
         "data/uom_data.xml",
         "data/product_category_data.xml",
+        "data/ir_sequence_data.xml",
         "views/res_users_views.xml",
+        "views/product_views.xml",
     ],
     "post_init_hook": "post_init_hook",
 }
