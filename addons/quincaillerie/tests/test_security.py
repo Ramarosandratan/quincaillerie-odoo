@@ -1068,6 +1068,27 @@ class TestVendeurEtStock(QuincSecurityCommon):
         self.assertEqual(self._stock(), 17)
         self.assertEqual(self._stock(self.mag2), 7)
 
+    def test_cloture_declenche_un_achat_en_brouillon(self):
+        """Seuil automatique : la caisse passe commande à sa clôture, sans rien y choisir."""
+        fournisseur = self.env["res.partner"].create({"name": "Fournisseur test"})
+        self.article.seller_ids = [
+            Command.create({"partner_id": fournisseur.id, "price": 300})]
+        self.env["stock.warehouse.orderpoint"].create({
+            "product_id": self.article.id, "warehouse_id": self.mag1.id, "trigger": "auto",
+            "product_min_qty": 18, "product_max_qty": 30})
+        session = self._vend(4, "quinc-vendeur-seuil")
+        env = self.env
+        self.env = env(context={
+            **env.context, "default_notes": "INTRUS",
+            "default_order_line": [[0, 0, {
+                "name": "INTRUS", "product_id": self.article.id, "product_qty": 99,
+                "price_unit": 7, "date_planned": "2030-01-01 00:00:00"}]]})
+        self._cloture(session, 2000)
+        self.env = env
+        ligne = env["purchase.order.line"].search([("product_id", "=", self.article.id)])
+        self.assertEqual((ligne.product_qty, ligne.price_unit), (14, 300))
+        self.assertEqual((ligne.order_id.state, ligne.order_id.notes), ("draft", False))
+
     def test_vendeur_vend_avec_sortie_de_stock_a_la_cloture(self):
         self.company.point_of_sale_update_stock_quantities = "closing"
         session = self._vend(3, "quinc-vendeur-2")

@@ -2,7 +2,8 @@
 
 Les prix d'achat et les coûts ne sont visibles que du propriétaire.
 """
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
+from odoo.exceptions import AccessError
 from odoo.tools.barcode import get_barcode_check_digit
 
 from .res_company import QUINC_SHOPS
@@ -10,10 +11,28 @@ from .res_company import QUINC_SHOPS
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
 
+def _verifie_archivage(articles, vals):
+    """Un article ou sa fiche ne s'archive ni ne revient sans le propriétaire.
+
+    Odoo archive en `sudo()` la variante dont on retire l'attribut : c'est
+    l'utilisateur qui compte, et non le mode superutilisateur.
+    """
+    if ("active" not in vals or articles.env.uid == SUPERUSER_ID
+            or articles.env.user.has_group(GROUPE_PROPRIETAIRE)):
+        return
+    if articles.filtered(lambda a: a.active != bool(vals["active"])):
+        raise AccessError(articles.env._(
+            "Seul le propriétaire archive un article : il est commun aux deux magasins."))
+
+
 class ProductTemplate(models.Model):
     _inherit = "product.template"
 
     standard_price = fields.Float(groups=GROUPE_PROPRIETAIRE)
+
+    def write(self, vals):
+        _verifie_archivage(self, vals)
+        return super().write(vals)
 
     def action_quinc_generate_barcode(self):
         self.product_variant_ids.action_quinc_generate_barcode()
@@ -26,6 +45,20 @@ class ProductProduct(models.Model):
     value_svl = fields.Float(groups=GROUPE_PROPRIETAIRE)
     avg_cost = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
     total_value = fields.Monetary(groups=GROUPE_PROPRIETAIRE)
+
+    def write(self, vals):
+        _verifie_archivage(self, vals)
+        resultat = super().write(vals)
+        if "active" in vals and not vals["active"]:
+            self._quinc_archive_seuils()
+        return resultat
+
+    def _quinc_archive_seuils(self):
+        """Dans tous les magasins, même si l'article était déjà archivé. Odoo ne le
+        fait qu'au changement, et sur les seuils que voit l'utilisateur."""
+        self.check_access("write")
+        self.env["stock.warehouse.orderpoint"].sudo().search(
+            [("product_id", "in", self.ids)]).write({"active": False})
 
     # Écran « Consulter le stock » : une colonne par magasin.
     quinc_stock_mag1 = fields.Float(

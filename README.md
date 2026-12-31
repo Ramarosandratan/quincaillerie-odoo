@@ -139,7 +139,8 @@ Limites :
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : changer la catégorie ou la méthode de coût d'un article en tant que
   Responsable, un réapprovisionnement « à la commande » déclenché par un utilisateur, la
-  validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par rôle après l'ajout de chaque module communautaire ;
+  validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par
+  rôle après l'ajout de chaque module communautaire ;
 - un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
@@ -160,10 +161,15 @@ Limites :
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
   défaut du contexte ou de l'utilisateur sont filtrées de même. Hors propriétaire, on ne peut
   pas enregistrer de valeur par défaut personnelle sur les documents de stock ;
-- **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme depuis
-  le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
-  automatique ; un tel seuil crée ensuite des brouillons de commande dès qu'une sortie, faite par
-  n'importe qui, fait passer l'article sous le minimum. Les autres ne modifient plus ce seuil ;
+- **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme
+  depuis le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
+  automatique. Quand une sortie, faite par n'importe qui, fait ensuite passer l'article sous le
+  minimum, Odoo prépare un brouillon de commande au prix du fournisseur (ou complète celui qui
+  existe) ; l'auteur de la sortie ne peut ni le confirmer, ni en changer le contenu. Pour les
+  ventes de la caisse, cela se fait à la clôture de la session. Les autres ne modifient plus ce
+  seuil ;
+- **archiver ou désarchiver un article est réservé au propriétaire** : l'article est commun aux
+  deux magasins. L'archiver archive aussi ses seuils, dans les deux magasins ;
 - un seuil créé par Odoo lui-même (écran « Réassort » du propriétaire, ou données chargées par un
   module) est supprimé une fois servi ; un seuil saisi par un utilisateur reste ;
 - **réservés au propriétaire** : dupliquer une réception d'achat, une livraison de vente ou un

@@ -6,7 +6,7 @@ propriétaire. Le magasinier lit seulement (ir.model.access.csv).
 """
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
-from odoo.tools import float_round
+from odoo.tools import clean_context, float_round
 
 from .ecriture_directe import (
     cree_directement, defauts_saisis, ecrit_directement, ecriture_directe)
@@ -95,7 +95,7 @@ class StockWarehouseOrderpoint(models.Model):
             "search_view_id": (
                 self.env.ref("quincaillerie.view_quinc_a_recommander_recherche").id, "search"),
             "domain": self.env.user._quinc_domaine_magasins("warehouse_id") + [
-                ("qty_to_order", ">", 0)],
+                ("product_id.active", "=", True), ("qty_to_order", ">", 0)],
             "context": {"search_default_filter_not_snoozed": 1},
         })
         return action
@@ -118,7 +118,10 @@ class StockRule(models.Model):
 
     @api.model
     def _run_buy(self, procurements):
-        return super()._run_buy([
+        # Odoo crée la commande en superutilisateur, mais avec le contexte de celui dont
+        # l'action la déclenche : ses `default_*` la confirmeraient ou la rempliraient.
+        propre = self.with_context(clean_context(self.env.context))
+        return super(StockRule, propre)._run_buy([
             (self._quinc_unites_d_achat(besoin), regle)
             for besoin, regle in procurements])
 

@@ -7,6 +7,7 @@ from odoo.tests import tagged
 from .test_transfert import QuincTransfertCommon
 
 REFUS_D_ACHAT = "Seul le propriétaire commande aux fournisseurs"
+REFUS_D_ARCHIVER = "Seul le propriétaire archive un article"
 
 
 class QuincSeuilsCommon(QuincTransfertCommon):
@@ -246,20 +247,149 @@ class TestSeuilsProteges(QuincSeuilsCommon):
                       lambda s: s.write({"trigger": "manual"}), lambda s: s.unlink()):
             with self.assertRaises(AccessError):
                 geste(self._comme(seuil, self.responsable1))
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                # Un article par rôle : la première sortie suffit à refaire le stock.
+                article = self._article_automatique(utilisateur.login)
+                self._livraison(article, utilisateur).action_confirm()
+                achat = self._verifie_achat_simple(article)
+                self.assertFalse(
+                    self._comme(achat, utilisateur).search([("id", "=", achat.id)]))
+
+    def _article_achete(self, nom, fournisseur=None, **valeurs):
+        """Acheté 1 000, chez un fournisseur qui n'a pas d'autre commande en cours."""
+        fournisseur = fournisseur or self.env["res.partner"].create({"name": f"Chez {nom}"})
+        return self._cree_article(nom, seller_ids=[
+            Command.create({"partner_id": fournisseur.id, "price": 1000})], **valeurs)
+
+    def _article_automatique(self, nom, fournisseur=None):
+        """4 en stock à MAG1, et un seuil automatisé par le propriétaire."""
+        article = self._article_achete(nom, fournisseur)
+        self.env["stock.quant"]._update_available_quantity(
+            article, self.mag1.lot_stock_id, 4)
+        self._seuil(article=article, trigger="auto")
+        return article
+
+    def _livraison(self, article, utilisateur):
+        """Un bon de sortie ordinaire de 2 unités, en brouillon."""
         clients = self.env.ref("stock.stock_location_customers")
-        for utilisateur, quantite in ((self.magasinier1, 28), (self.responsable1, 29)):
-            livraison = self._comme(self.env["stock.picking"], utilisateur).create({
-                "picking_type_id": self.mag1.out_type_id.id,
-                "location_id": self.mag1.lot_stock_id.id, "location_dest_id": clients.id,
-                "move_ids": [Command.create({
-                    "name": "Sortie", "product_id": self.article.id, "product_uom_qty": 2,
-                    "location_id": self.mag1.lot_stock_id.id, "location_dest_id": clients.id})]})
-            livraison.action_confirm()
-            achat = self._achats()
-            self.assertEqual(achat.state, "draft")
-            self.assertEqual(achat.order_line.price_unit, 1000)
-            self.assertEqual(achat.order_line.product_qty, 28, quantite)
-            self.assertFalse(self._comme(achat, utilisateur).search([("id", "=", achat.id)]))
+        return self._comme(self.env["stock.picking"], utilisateur).create({
+            "picking_type_id": self.mag1.out_type_id.id,
+            "location_id": self.mag1.lot_stock_id.id, "location_dest_id": clients.id,
+            "move_ids": [Command.create({
+                "name": "Sortie", "product_id": article.id, "product_uom_qty": 2,
+                "location_id": self.mag1.lot_stock_id.id, "location_dest_id": clients.id})]})
+
+    def _devis(self, article):
+        """Un devis de 2 unités, fait par le vendeur."""
+        return self._comme(self.env["sale.order"], self.vendeur1).create({
+            "partner_id": self.env["res.partner"].create({"name": "Client test"}).id,
+            "warehouse_id": self.mag1.id,
+            "order_line": [Command.create({"product_id": article.id, "product_uom_qty": 2})]})
+
+    def _contexte_force(self):
+        """Ce qu'un appel technique (RPC) ajouterait pour passer lui-même commande."""
+        intrus = self._cree_article("INTRUS")
+        return {
+            "default_state": "purchase",
+            "default_order_line": [[0, 0, {
+                "name": "INTRUS", "product_id": intrus.id, "product_qty": 99,
+                "product_uom": self.unite.id, "price_unit": 7,
+                "date_planned": "2030-01-01 00:00:00"}]],
+            "default_notes": "INTRUS",
+            "default_partner_id": self.env["res.partner"].create({"name": "Autre"}).id,
+            "default_partner_ref": "INTRUS",
+            "default_price_unit": 7,
+            "default_sequence": 77,
+        }
+
+    def _verifie_achat_simple(self, article, quantite=28):
+        """Un brouillon ordinaire, au prix du fournisseur, sans rien d'autre."""
+        achat = self._achats(article)
+        self.assertEqual(len(achat), 1)
+        self.assertEqual(
+            (achat.state, achat.partner_id, achat.partner_ref, achat.notes),
+            ("draft", article.seller_ids.partner_id, False, False))
+        self.assertEqual(
+            [(ligne.product_id, ligne.product_qty, ligne.price_unit, ligne.sequence)
+             for ligne in achat.order_line], [(article, quantite, 1000, 10)])
+        return achat
+
+    def test_achat_automatique_sans_valeur_de_l_appelant(self):
+        """Le contexte de l'appelant ne confirme pas l'achat et n'y ajoute rien."""
+        def sortie(utilisateur):
+            return lambda article: self._livraison(article, utilisateur)
+
+        for utilisateur, document in (
+                (self.magasinier1, sortie(self.magasinier1)),
+                (self.responsable1, sortie(self.responsable1)),
+                (self.vendeur1, self._devis)):
+            for cle, valeur in [*self._contexte_force().items(), ("tout", None)]:
+                with self.subTest(utilisateur=utilisateur.login, cle=cle):
+                    article = self._article_automatique(f"{utilisateur.login} {cle}")
+                    contexte = self._contexte_force() if cle == "tout" else {cle: valeur}
+                    document(article).with_context(**contexte).action_confirm()
+                    self._verifie_achat_simple(article)
+
+    def test_achat_automatique_complete_sans_valeur_de_l_appelant(self):
+        """De même quand la ligne s'ajoute à un brouillon qui existe déjà."""
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                premier = self._article_automatique(f"{utilisateur.login} 1")
+                second = self._article_automatique(
+                    f"{utilisateur.login} 2", premier.seller_ids.partner_id)
+                self._livraison(premier, utilisateur).action_confirm()
+                self._livraison(second, utilisateur).with_context(
+                    **self._contexte_force()).action_confirm()
+                achat = self._achats(premier)
+                self.assertEqual(self._achats(second), achat)
+                self.assertEqual((achat.state, achat.notes), ("draft", False))
+                self.assertEqual(
+                    [(ligne.product_id, ligne.product_qty, ligne.price_unit, ligne.sequence)
+                     for ligne in achat.order_line],
+                    [(premier, 28, 1000, 10), (second, 28, 1000, 10)])
+
+    def test_dates_et_quantite_automatiques_sans_contexte_de_l_appelant(self):
+        """Ces clés, sans être des valeurs par défaut, changeraient l'achat."""
+        temoin = self._article_automatique("Témoin")
+        self._livraison(temoin, self.magasinier1).action_confirm()
+        temoin = self._verifie_achat_simple(temoin)
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for contexte in ({"global_visibility_days": 400}, {"owner_id": self.fournisseur.id}):
+                with self.subTest(utilisateur=utilisateur.login, contexte=contexte):
+                    article = self._article_automatique(f"{utilisateur.login} {contexte}")
+                    self._livraison(article, utilisateur).with_context(
+                        **contexte).action_confirm()
+                    achat = self._verifie_achat_simple(article)
+                    self.assertEqual(achat.date_order.date(), temoin.date_order.date())
+                    self.assertEqual(achat.order_line.date_planned.date(),
+                                     temoin.order_line.date_planned.date())
+
+    def test_planificateur_sans_valeur_de_l_appelant(self):
+        """`run_scheduler` est une méthode publique."""
+        for utilisateur in (self.magasinier1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                article = self._article_automatique(utilisateur.login)
+                self._comme(self.env["procurement.group"], utilisateur).with_context(
+                    **self._contexte_force()).run_scheduler(company_id=self.company.id)
+                self._verifie_achat_simple(article, 26)
+
+    def test_service_achete_sans_valeur_de_l_appelant(self):
+        """Un service sous-traité s'achète à la confirmation du devis, sans seuil."""
+        for cle, valeur in [*self._contexte_force().items(), ("tout", None)]:
+            with self.subTest(cle=cle):
+                service = self._article_achete(
+                    f"Pose {cle}", type="service", is_storable=False, service_to_purchase=True)
+                contexte = self._contexte_force() if cle == "tout" else {cle: valeur}
+                self._devis(service).with_context(**contexte).action_confirm()
+                self._verifie_achat_simple(service, 2)
+
+    def test_defauts_du_proprietaire_conserves(self):
+        """Ses propres commandes gardent les valeurs que ses écrans proposent."""
+        achat = self._comme(self.env["purchase.order"], self.patron).with_context(
+            default_partner_id=self.fournisseur.id, default_notes="À livrer le matin").create({})
+        self.assertEqual(achat.partner_id, self.fournisseur)
+        self.assertIn("À livrer le matin", achat.notes)
 
     def test_ecran_de_reassort_d_odoo(self):
         """Il crée des seuils dans tous les magasins, en superutilisateur."""
@@ -412,3 +542,75 @@ class TestReassortDepuisLesSeuils(QuincSeuilsCommon):
         self._comme(seuil, self.patron).action_replenish()
         self.assertEqual(self._mouvements().picking_id.picking_type_id,
                          self.mag2.out_type_id + self.mag1.in_type_id)
+
+
+@tagged("post_install", "-at_install")
+class TestArchivageDesArticles(QuincSeuilsCommon):
+    """Un article est commun aux deux magasins."""
+
+    def test_reserve_au_proprietaire(self):
+        seuils = self._seuil() + self._seuil(self.mag2)
+        archive = self._cree_article("Archivé")
+        self._comme(archive.product_tmpl_id, self.patron).action_archive()
+        for enregistrement in (self.article, self.article.product_tmpl_id):
+            for methode in ("action_archive", "toggle_active"):
+                with self.subTest(modele=enregistrement._name, methode=methode), \
+                        self._refus(REFUS_D_ARCHIVER):
+                    getattr(self._comme(enregistrement, self.responsable1), methode)()
+            with self.assertRaises(AccessError):
+                self._comme(enregistrement, self.magasinier1).action_archive()
+        for enregistrement in (archive, archive.product_tmpl_id):
+            with self._refus(REFUS_D_ARCHIVER):
+                self._comme(enregistrement, self.responsable1).action_unarchive()
+            with self.assertRaises(AccessError):
+                self._comme(enregistrement, self.magasinier1).action_unarchive()
+        with self._refus(REFUS_D_ARCHIVER):
+            self._comme(self.article.product_tmpl_id, self.responsable1).write({
+                "product_variant_ids": [Command.update(self.article.id, {"active": False})]})
+        self.assertTrue(self.article.active and self.article.product_tmpl_id.active)
+        self.assertFalse(archive.active or archive.product_tmpl_id.active)
+        self.assertEqual(seuils.mapped("active"), [True, True])
+        # Le reste de la fiche s'écrit toujours, « actif » inchangé compris.
+        self._comme(self.article, self.responsable1).write({"active": True, "list_price": 700})
+        self.assertEqual(self.article.list_price, 700)
+
+    def test_variante_retiree_par_ses_attributs(self):
+        """Retirer une valeur d'attribut archive la variante déjà utilisée."""
+        attribut = self.env["product.attribute"].create({
+            "name": "Taille", "value_ids": [Command.create({"name": "S"}),
+                                            Command.create({"name": "L"})]})
+        fiche = self.env["product.template"].create({
+            "name": "Gant", "is_storable": True, "attribute_line_ids": [Command.create({
+                "attribute_id": attribut.id, "value_ids": [Command.set(attribut.value_ids.ids)]})]})
+        variante = fiche.product_variant_ids[1]
+        self._sortir(variante, self.mag1, 1, self.unite)
+        ligne = fiche.attribute_line_ids
+        retrait = {"value_ids": [Command.unlink(attribut.value_ids[1].id)]}
+        with self._refus(REFUS_D_ARCHIVER):
+            self._comme(ligne, self.responsable1).write(retrait)
+        self.assertTrue(variante.active)
+        self._comme(ligne, self.patron).write(retrait)
+        self.assertFalse(variante.active)
+
+    def test_seuils_archives_avec_l_article(self):
+        for champ in ("id", "product_tmpl_id"):
+            with self.subTest(champ=champ):
+                article = self._cree_article("Écrou test")
+                seuils = self._seuil(article=article) + self._seuil(
+                    self.mag2, article=article, trigger="auto")
+                fiche = article if champ == "id" else article.product_tmpl_id
+                self._comme(fiche, self.patron).action_archive()
+                self.assertFalse(article.active)
+                self.assertEqual(seuils.mapped("active"), [False, False])
+                self._comme(fiche, self.patron).action_unarchive()
+                self.assertEqual(seuils.mapped("active"), [True, True])
+
+    def test_seuil_reste_actif_sur_un_article_archive(self):
+        """L'écran l'ignore, et archiver de nouveau l'article répare."""
+        seuil = self._seuil()
+        self._comme(self.article, self.patron).action_archive()
+        seuil.active = True
+        for utilisateur in (self.magasinier1, self.responsable1, self.patron):
+            self.assertFalse(self._a_recommander(utilisateur), utilisateur.login)
+        self._comme(self.article, self.patron).write({"active": False})
+        self.assertFalse(seuil.active)
