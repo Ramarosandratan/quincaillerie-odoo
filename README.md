@@ -314,6 +314,10 @@ Limites :
   contrôle le crédit. Pour un échange, recevez le retour avant de livrer le remplacement. La
   quantité livrée ne se saisit pas à la main sur la commande : un service (pose, transport) qui se
   facture à la quantité livrée demande donc le propriétaire ;
+- **un bon ne désigne que les emplacements de son type d'opération** : hors propriétaire, ceux du
+  magasin, le client ou le fournisseur du bon et le transit de la société. Le transit entre
+  sociétés, un emplacement archivé ou d'une autre société sont refusés. Une sortie faite à la main,
+  sans commande, reste possible vers un client ou un fournisseur : elle n'entre dans aucune dette ;
 - **une vente encaissée ne change plus**, sauf par le propriétaire : ni ses articles, ni ses prix, ni
   ses paiements. Un paiement s'enregistre seulement sur l'écran de caisse. Une erreur de moyen de
   paiement se corrige donc avec le propriétaire, et un remboursement se fait à la caisse : commencé
