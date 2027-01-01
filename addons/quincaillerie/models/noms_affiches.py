@@ -6,7 +6,7 @@ fournisseur ou l'article, toujours ou quand le contexte, choisi par l'appelant, 
 propriétaire, ces documents ne s'appellent plus que par leur numéro, ou par celui du document
 qui les contient.
 """
-from odoo import api, models
+from odoo import api, fields, models
 
 from .product import _decide_seul
 
@@ -141,8 +141,37 @@ class MailMessage(models.Model):
     _name = "mail.message"
     _inherit = ["quinc.nom.reduit", "mail.message"]
 
-    def _quinc_nom_reduit(self):
-        # Odoo garde dans le message le nom qu'avait le document pour son auteur.
+    # Odoo y enregistre le nom qu'avait le document pour l'auteur, et le rend tel quel à tout
+    # lecteur du message. Calculé, il est celui que le lecteur a le droit de voir.
+    record_name = fields.Char(compute="_compute_record_name", store=False)
+
+    @api.depends("model", "res_id")
+    @api.depends_context("uid")
+    def _compute_record_name(self):
+        for message in self:
+            document = message.sudo()._quinc_document()
+            message.record_name = document.display_name if document else False
+
+    def _quinc_document(self):
         if self.model not in self.env or not self.res_id:
-            return self.record_name
-        return self.env[self.model].browse(self.res_id).exists().display_name
+            return None
+        return self.env[self.model].browse(self.res_id).exists()
+
+    def _quinc_nom_reduit(self):
+        return self.record_name
+
+
+class MailActivity(models.Model):
+    _inherit = "mail.activity"
+
+    # De même pour une activité donnée par le propriétaire à quelqu'un d'autre.
+    res_name = fields.Char(store=False, search="_search_res_name")
+
+    @api.depends_context("uid")
+    def _compute_res_name(self):
+        return super()._compute_res_name()
+
+    def _search_res_name(self, operator, value):
+        # Parmi les activités que l'on lit, par le nom que l'on voit.
+        activites = self.with_context(active_test=False).search([])
+        return [("id", "in", activites.filtered_domain([("res_name", operator, value)]).ids)]
