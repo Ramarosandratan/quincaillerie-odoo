@@ -32,3 +32,4 @@ from . import stock_quant
 from . import stock_return_picking
 from . import stock_scrap
 from . import stock_warehouse
+from . import quinc_fin_de_journee

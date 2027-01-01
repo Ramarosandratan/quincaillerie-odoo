@@ -13,3 +13,4 @@ access_quinc_regle_ancienne_proprietaire,Anciennes règles de tarif : propriéta
 access_quinc_account_payment_vendeur,Paiements : lecture du vendeur (ceux de son magasin),account.model_account_payment,group_quinc_vendeur,1,0,0,0
 access_quinc_reglement_responsable,Saisie d'un règlement : responsable,model_quinc_reglement,group_quinc_responsable,1,1,1,0
 access_quinc_credit_en_cours_vendeur,Crédits en cours : lecture du vendeur (ceux de son magasin),model_quinc_credit_en_cours,group_quinc_vendeur,1,0,0,0
+access_quinc_fin_de_journee_responsable,Fin de journée : responsable,model_quinc_fin_de_journee,group_quinc_responsable,1,1,1,0

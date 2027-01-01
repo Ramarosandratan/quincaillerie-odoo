@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_quinc_fin_de_journee_fiche" model="ir.ui.view">
+        <field name="name">quinc.fin.de.journee.form</field>
+        <field name="model">quinc.fin.de.journee</field>
+        <field name="arch" type="xml">
+            <form string="Fin de journée">
+                <group>
+                    <group>
+                        <field name="warehouse_id" options="{'no_create': True, 'no_open': True}"/>
+                        <field name="jour"/>
+                    </group>
+                    <group>
+                        <field name="caisse"/>
+                        <field name="reglements"/>
+                        <field name="total_a_trouver" class="fw-bold"/>
+                        <field name="ecarts" decoration-danger="ecarts &lt; 0"/>
+                        <field name="nouveaux_credits"/>
+                        <field name="currency_id" invisible="1"/>
+                    </group>
+                </group>
+                <field name="detail" nolabel="1"/>
+                <footer>
+                    <button special="cancel" string="Fermer" class="btn-primary"
+                            data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_quinc_fin_de_journee" model="ir.actions.act_window">
+        <field name="name">Fin de journée</field>
+        <field name="res_model">quinc.fin.de.journee</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>
