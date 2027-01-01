@@ -132,12 +132,67 @@ class TestLivraisonClient(QuincLivraisonCommon):
                 self.assertNotIn("oe_currency_value", html)
                 self.assertFalse(re.search(r"total|montant|amount|price|prix|\bAr\b",
                                            "".join(etree.HTML(html).itertext()), re.I))
-        # Réimprimé plus tard, il dit la même chose ; celui du reliquat a soldé la commande.
+        # Le reliquat livré, il dit la même chose ; celui du reliquat a soldé la commande.
         reliquat = bon.backorder_ids
         self._recoit(reliquat, self.magasinier1)
         self.assertEqual(self._quantites(self._bon(bon, self.magasinier1)), attendu)
         self.assertCountEqual(self._quantites(self._bon(reliquat, self.magasinier1)), [
             ("Boulon test", 4, 0), ("Vis test", 5, 0)])
+
+    def test_bon_reimprime_apres_un_changement_de_commande(self):
+        commande = self._vend()
+        bon = commande.picking_ids
+        self._recoit(bon, self.magasinier1, {self.article: 6})
+        reliquat = bon.backorder_ids
+        for quantite, reste in ((15, 9), (8, 2)):
+            self._comme(commande, self.vendeur1).order_line.product_uom_qty = quantite
+            self.env.flush_all()
+            self.assertEqual(sum(commande.picking_ids.filtered(
+                lambda b: b.state != "done").move_ids.mapped("product_uom_qty")), reste)
+            self.assertEqual(self._quantites(self._bon(bon, self.magasinier1)),
+                             [("Boulon test", 6, 4)])
+        # Livré en entier, le reliquat ne promet rien, même si la commande augmente ensuite.
+        self._recoit(reliquat, self.magasinier1)
+        self._comme(commande, self.vendeur1).order_line.product_uom_qty = 20
+        self.assertEqual(self._quantites(self._bon(reliquat, self.magasinier1)),
+                         [("Boulon test", 2, 0)])
+
+    def test_reste_note_par_odoo_seul(self):
+        bon = self._vend().picking_ids
+        faux = {"lignes": [[self.article.id, self.unite.id, 99]]}
+        self._recoit(bon, self.magasinier1, {self.article: 6})
+        for utilisateur in (*self.livreurs, self.vendeur1):
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: self._comme(bon, utilisateur).write(
+                    {"quinc_reste_a_livrer": faux}))
+        for utilisateur in self.livreurs:
+            Bons = self._comme(self.env["stock.picking"], utilisateur)
+            valeurs = {"picking_type_id": self.mag1.out_type_id.id,
+                       "location_id": self.mag1.lot_stock_id.id,
+                       "location_dest_id": bon.location_dest_id.id}
+            self._refuse(lambda: Bons.create({**valeurs, "quinc_reste_a_livrer": faux}))
+            self.assertFalse(Bons.with_context(
+                default_quinc_reste_a_livrer=faux).create(valeurs).quinc_reste_a_livrer)
+        self.assertFalse(bon.backorder_ids.quinc_reste_a_livrer)
+        self.assertEqual(self._quantites(self._bon(bon, self.magasinier1)),
+                         [("Boulon test", 6, 4)])
+
+    def test_numero_de_commande_imprime(self):
+        commande = self._vend()
+        bon = commande.picking_ids
+        for utilisateur in self.livreurs:
+            with self.subTest(utilisateur=utilisateur.login):
+                self._comme(bon, utilisateur).origin = "Payé, rien à réclamer"
+                html = self._bon(bon, utilisateur)
+                self.assertIn(commande.name, html)
+                self.assertNotIn("rien à réclamer", html)
+                libre = self._comme(self.env["stock.picking"], utilisateur).create({
+                    "picking_type_id": self.mag1.out_type_id.id,
+                    "location_id": self.mag1.lot_stock_id.id,
+                    "location_dest_id": bon.location_dest_id.id,
+                    "origin": commande.name})
+                self.assertNotIn(commande.name, self._bon(libre, utilisateur))
+        self._refuse(lambda: self._comme(bon, self.magasinier2)._quinc_nom_de_la_commande())
 
     def test_bon_imprime_avant_la_livraison(self):
         bon = self._vend().picking_ids
