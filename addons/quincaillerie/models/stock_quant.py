@@ -121,6 +121,10 @@ class StockQuant(models.Model):
         return resultat
 
     def _read_group_select(self, aggregate_spec, query):
+        if aggregate_spec == "value:sum" and not (self.env.su or _decide_seul(self.env)):
+            # Odoo additionne les valeurs lui-même, sans contrôler le droit de lire le champ.
+            raise AccessError(_(
+                "La valeur du stock est au coût d'achat : seul le propriétaire la voit."))
         if aggregate_spec == "inventory_diff_quantity:sum":
             # Pour Odoo, l'écart d'un article non compté est tout son stock.
             return SQL(

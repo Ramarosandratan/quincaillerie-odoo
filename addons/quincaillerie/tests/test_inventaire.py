@@ -530,3 +530,86 @@ class TestEcranInventaire(QuincInventaireCommon):
             defauts = self._comme(self.env["stock.quant"], utilisateur).with_context(
                 contexte).default_get(["location_id"])
             self.assertEqual(defauts.get("location_id"), magasin.lot_stock_id.id)
+
+
+@tagged("post_install", "-at_install")
+class TestValeurDuStock(QuincInventaireCommon):
+    """La valeur du stock est au coût : divisée par la quantité, elle le donnerait."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.cher = cls._cree_article("Perceuse reçue")
+
+    def setUp(self):
+        super().setUp()
+        self._recoit(self._commande(
+            self.fournisseur, self.mag1, [(self.cher, 10, self.unite, 700)]).picking_ids,
+            self.magasinier1)
+        self.domaine = [("product_id", "=", self.cher.id), ("location_id.usage", "=", "internal")]
+
+    def _regroupements(self, Quant):
+        """Tous les appels qui rendent la valeur d'un groupe, ou s'en servent."""
+        domaine = self.domaine
+        groupes = ["product_id", "location_id"]
+        return {
+            "read_group": lambda: Quant.read_group(
+                domaine, ["value:sum", "quantity:sum"], groupes, lazy=False),
+            "autre nom": lambda: Quant.read_group(domaine, ["v:sum(value)"], groupes),
+            "web_read_group": lambda: Quant.web_read_group(domaine, ["value:sum"], groupes),
+            "total": lambda: Quant._read_group(domaine, [], ["value:sum"]),
+            "par emplacement": lambda: Quant._read_group(
+                [("location_id.usage", "=", "internal")], ["location_id"], ["value:sum"]),
+        }
+
+    def test_valeur_refusee_hors_proprietaire(self):
+        for utilisateur in (self.vendeur1, self.magasinier1, self.responsable1):
+            Quant = self._comme(self.env["stock.quant"], utilisateur)
+            gestes = {
+                **self._regroupements(Quant),
+                "condition": lambda: Quant._read_group(
+                    self.domaine, ["location_id"], having=[("value:sum", ">", 0)]),
+                "tri": lambda: Quant._read_group(
+                    self.domaine, ["location_id"], order="value:sum"),
+            }
+            for nom, geste in gestes.items():
+                with self.subTest(qui=utilisateur.login, appel=nom), \
+                        self.assertRaisesRegex(AccessError, "valeur du stock"):
+                    geste()
+            # La quantité, elle, se regroupe toujours.
+            (_lieu, quantite), = Quant._read_group(
+                self.domaine, ["location_id"], ["quantity:sum"])
+            self.assertEqual(quantite, 10)
+
+    def test_valeur_lue_par_le_proprietaire(self):
+        Quant = self._comme(self.env["stock.quant"], self.patron)
+        appels = self._regroupements(Quant)
+        groupe, = appels["read_group"]()
+        self.assertEqual((groupe["value"], groupe["quantity"]), (7000, 10))
+        self.assertEqual(appels["web_read_group"]()["groups"][0]["value"], 7000)
+        self.assertEqual(appels["total"](), [(7000,)])
+
+    def test_ecrans_du_stock_sans_la_valeur(self):
+        """Une liste groupée demande le total de chacune de ses colonnes : aucun écran de
+        quants ne doit demander celui de la valeur."""
+        vues = self.env["ir.ui.view"].search([
+            ("model", "=", "stock.quant"), ("type", "in", ("list", "kanban", "pivot", "graph"))])
+        inventaire = self.env.ref("quincaillerie.view_quinc_inventaire")
+        self.assertIn(inventaire, vues)
+        for utilisateur in (self.vendeur1, self.magasinier1, self.responsable1, self.patron):
+            Quant = self._comme(self.env["stock.quant"], utilisateur)
+            totaux = Quant.fields_get(attributes=["aggregator"])
+            self.assertEqual("value" in totaux, utilisateur == self.patron)
+            for vue in vues:
+                with self.subTest(qui=utilisateur.login, vue=vue.name):
+                    arch = etree.fromstring(Quant.get_view(vue.id, vue.type)["arch"])
+                    champs = {n.get("name") for n in arch.xpath("//field")}
+                    demandes = [
+                        f"{champ}:{totaux[champ]['aggregator']}" for champ in sorted(champs)
+                        if Quant._fields[champ].store and totaux[champ].get("aggregator")]
+                    if "value" in champs:
+                        self.assertEqual(utilisateur, self.patron)
+                        demandes.append("value:sum")
+                    groupes = Quant.web_read_group(
+                        self.domaine, demandes, ["product_categ_id"])["groups"]
+                    self.assertEqual(len(groupes), 1)
