@@ -20,7 +20,7 @@ class QuincCreditEnCours(models.Model):
     partner_id = fields.Many2one("res.partner", string="Client", readonly=True)
     quinc_warehouse_id = fields.Many2one("stock.warehouse", string="Magasin", readonly=True)
     company_id = fields.Many2one("res.company", string="Société", readonly=True)
-    currency_id = fields.Many2one(related="company_id.currency_id")
+    currency_id = fields.Many2one(related="company_id.currency_id", related_sudo=False)
     invoice_date = fields.Date("Date de facture", readonly=True)
     invoice_date_due = fields.Date("Échéance", readonly=True)
     retard = fields.Integer("Jours de retard", readonly=True, aggregator="max")

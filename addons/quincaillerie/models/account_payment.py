@@ -33,7 +33,10 @@ class QuincReglement(models.TransientModel):
     reste_du = fields.Monetary(
         "Reste dû", related="move_id.amount_residual", related_sudo=False)
     montant = fields.Monetary(
-        "Montant reçu", compute="_compute_montant", store=True, readonly=False, required=True)
+        "Montant reçu", compute="_compute_montant", store=True, readonly=False, required=True,
+        # Un champ calculé et enregistré l'est sinon en superutilisateur : l'écran donnerait,
+        # avant tout enregistrement, le reste dû de n'importe quelle facture.
+        compute_sudo=False)
     reference = fields.Char(
         "Référence", help="Numéro du chèque ou de la transaction, par exemple.")
 

@@ -73,6 +73,12 @@ class TestFinDeJournee(QuincFactureCommon):
                 du_patron, self.responsable1).read(["caisse"]),
             "lot": lambda: self._comme(
                 autre | sienne, self.responsable1).read(["total_a_trouver"]),
+            "écran du vendeur": lambda: self._comme(Fiches, self.vendeur1).onchange(
+                {"warehouse_id": self.mag1.id, "jour": str(sienne.jour)}, ["warehouse_id"],
+                {"caisse": {}}),
+            "écran du magasinier": lambda: self._comme(Fiches, self.magasinier1).onchange(
+                {"warehouse_id": self.mag1.id, "jour": str(sienne.jour)}, ["warehouse_id"],
+                {"reglements": {}}),
             "vendeur": lambda: self._fiche(self.vendeur1, warehouse_id=self.mag1.id),
             "magasinier": lambda: self._fiche(self.magasinier1, warehouse_id=self.mag1.id),
             "lue par le vendeur": lambda: self._comme(sienne, self.vendeur1).read(["caisse"]),

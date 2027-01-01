@@ -477,6 +477,33 @@ class TestFacture(QuincFactureCommon):
             with self.subTest(geste=geste):
                 self._refuse(action)
 
+    def test_montant_avant_enregistrement(self):
+        """`onchange` n'enregistre rien et ne contrôle aucun droit sur l'écran : il ne donne pas
+        pour autant le reste dû d'une facture que l'on ne lit pas."""
+        autre = self._facture_livree(magasin=2)
+        fournisseur = self.env["account.move"].create({
+            "move_type": "in_invoice", "partner_id": self.client.id,
+            "invoice_date": fields.Date.today(),
+            "invoice_line_ids": [Command.create({"name": "Achat", "price_unit": COUT})]})
+        fournisseur.action_post()
+        champs = {"montant": {}, "reste_du": {}}
+        for utilisateur in self.restreints:
+            Saisies = self._comme(self.env["quinc.reglement"], utilisateur)
+            for facture in (autre, fournisseur):
+                for champ in champs:
+                    for geste, action in {
+                        "changement": lambda: Saisies.onchange(
+                            {"move_id": facture.id}, ["move_id"], {champ: {}}),
+                        "ouverture": lambda: Saisies.with_context(
+                            default_move_id=facture.id).onchange({}, [], {"move_id": {}, champ: {}}),
+                    }.items():
+                        with self.subTest(utilisateur=utilisateur.login, facture=facture.name,
+                                          champ=champ, geste=geste):
+                            self._refuse(action)
+        vu = self._comme(self.env["quinc.reglement"], self.responsable2).onchange(
+            {"move_id": autre.id}, ["move_id"], {"montant": {}})
+        self.assertEqual(vu["value"]["montant"], 300000)
+
     def test_paiements_par_magasin(self):
         une, autre = self._facture_livree(), self._facture_livree(magasin=2)
         paye1, paye2 = self._regle(une, 1000), self._regle(autre, 2000, self.responsable2)

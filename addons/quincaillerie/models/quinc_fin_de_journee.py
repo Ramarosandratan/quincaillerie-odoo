@@ -21,7 +21,8 @@ class QuincFinDeJournee(models.TransientModel):
         "stock.warehouse", string="Magasin", required=True,
         default=lambda self: self.env.user._quinc_magasin_pour(self.env.company))
     jour = fields.Date("Jour", required=True, default=lambda self: aujourd_hui(self))
-    currency_id = fields.Many2one(related="warehouse_id.company_id.currency_id")
+    currency_id = fields.Many2one(
+        related="warehouse_id.company_id.currency_id", related_sudo=False)
     caisse = fields.Monetary(
         "Ventes de la caisse", compute="_compute_montants",
         help="Ce que les clients ont payé au comptoir, tous moyens de paiement, retours "
