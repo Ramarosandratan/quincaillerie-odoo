@@ -14,6 +14,7 @@ from . import report_pos_order
 from . import res_company
 from . import res_partner
 from . import res_users
+from . import sale_credit
 from . import sale_order
 from . import sale_report
 from . import stock_inventory_conflict

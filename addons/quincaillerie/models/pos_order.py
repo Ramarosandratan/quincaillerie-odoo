@@ -5,8 +5,8 @@ from odoo.exceptions import AccessError
 
 from .ecriture_directe import Marque, sans_defauts
 from .product import GROUPE_PROPRIETAIRE, _change
-from .sale_order import (
-    CLE_ENCAISSEMENT, CLE_FLUX_DEVIS, MARQUE_ENCAISSEMENT, MARQUE_FLUX_DEVIS, _appel_du_client)
+from .sale_credit import CLE_ENCAISSEMENT, MARQUE_ENCAISSEMENT
+from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS, _appel_du_client
 
 _logger = logging.getLogger(__name__)
 
