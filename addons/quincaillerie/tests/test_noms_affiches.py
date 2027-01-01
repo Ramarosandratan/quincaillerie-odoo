@@ -36,12 +36,14 @@ class TestNomsAffiches(QuincFactureCommon):
         cls.achat_facture.action_post()
         cls.achat_facture = cls.achat_facture.with_env(cls.env)
 
-    def _nom_lie(self, utilisateur, modele, champ, fiche):
-        """Le nom qu'`onchange` donne à l'écran pour la fiche choisie."""
-        vu = self._comme(self.env[modele], utilisateur).with_context(
+    def _nom_lie(self, utilisateur, fiche):
+        """Le nom qu'Odoo donne d'une fiche liée : lu en superutilisateur, pour l'utilisateur."""
+        return self._comme(fiche, utilisateur).sudo().with_context(**CLES).display_name
+
+    def _ecran(self, utilisateur, modele, champ, fiche):
+        return self._comme(self.env[modele], utilisateur).with_context(
             **CLES, **{f"default_{champ}": fiche.id}).onchange(
                 {}, [], {champ: {"fields": {"display_name": {}}}})
-        return vu["value"][champ]["display_name"]
 
     def _nom_par_activite(self, utilisateur, fiche):
         """Une activité donne le nom de n'importe quelle fiche, de n'importe quel modèle."""
@@ -51,13 +53,14 @@ class TestNomsAffiches(QuincFactureCommon):
         )["value"]["res_name"]
 
     def _verifie(self, fiche, attendu, modele=None, champ=None, secrets=()):
-        """Le nom réduit pour les trois rôles ; celui d'Odoo, avec ses secrets, pour le
-        propriétaire."""
+        """Pour les trois rôles, le nom réduit, et aucun écran où se rattacher à cette fiche
+        qu'ils ne lisent pas ; pour le propriétaire, le nom d'Odoo, avec ses secrets."""
         for utilisateur in self.restreints:
             with self.subTest(fiche=fiche._name, utilisateur=utilisateur.login):
-                self.assertEqual(self._nom_par_activite(utilisateur, fiche), attendu)
+                self.assertEqual(self._nom_lie(utilisateur, fiche), attendu)
+                self._refuse(lambda: self._nom_par_activite(utilisateur, fiche))
                 if champ:
-                    self.assertEqual(self._nom_lie(utilisateur, modele, champ, fiche), attendu)
+                    self._refuse(lambda: self._ecran(utilisateur, modele, champ, fiche))
         with self.subTest(fiche=fiche._name, utilisateur="propriétaire"):
             nom = self._nom_par_activite(self.patron, fiche).replace("\u202f", "").replace(
                 "\xa0", "").replace(" ", "").replace(",", "").replace(".", "")
@@ -80,8 +83,9 @@ class TestNomsAffiches(QuincFactureCommon):
             "move_line_id": self.achat_facture.invoice_line_ids.id})
         self._verifie(analytique, self.achat_facture.name, secrets=[REFERENCE])
         # Un brouillon n'a pas encore de numéro.
-        self._verifie(self._manuelle(ref=REFERENCE), "Facture brouillon", "quinc.reglement", "move_id",
-                      [1000])
+        self._verifie(
+            self._manuelle(ref=REFERENCE), "Facture brouillon", "quinc.reglement", "move_id",
+            [1000])
 
     def test_achats(self):
         ligne, bon = self.achat.order_line, self.achat.picking_ids

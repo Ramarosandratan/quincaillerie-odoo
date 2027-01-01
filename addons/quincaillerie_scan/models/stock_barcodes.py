@@ -12,6 +12,9 @@ from odoo.addons.quincaillerie.models.ecriture_directe import CHAMPS_SAISIS, ecr
 class WizStockBarcodesRead(models.AbstractModel):
     _inherit = "wiz.stock.barcodes.read"
 
+    # Le type du document scanné : seul son nom se voit. Le document, lui, est contrôlé.
+    _quinc_liens_libres = frozenset({"res_model_id"})
+
     def _set_message_info(self, message_type, message):
         # L'OCA n'a pas traduit ces messages, et Odoo ne cherche la traduction d'un
         # message Python que dans le module qui l'émet : un `.po` d'ici n'y ferait rien.

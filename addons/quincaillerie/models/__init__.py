@@ -1,3 +1,4 @@
+from . import liens_illisibles
 from . import ir_default
 from . import product
 from . import decisions_proprietaire

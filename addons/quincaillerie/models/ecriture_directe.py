@@ -299,6 +299,14 @@ def verifie_documents(enregistrements):
             enregistrements.sudo()[champ].with_env(enregistrements.env).check_access("write")
 
 
+def defauts_permis(nom):
+    """Les champs de ce modèle qu'une valeur par défaut peut remplir ; `None` s'il n'a pas de
+    liste fermée."""
+    if nom not in CHAMPS_SAISIS:
+        return None
+    return (CHAMPS_SAISIS[nom] | CHAMPS_A_LA_CREATION[nom]) - CHAMPS_SANS_DEFAUT.get(nom, set())
+
+
 def defauts_saisis(modele, defauts, permis=None):
     """Ces valeurs par défaut, sans celles que l'utilisateur ne pourrait pas écrire
     lui-même. Il les fournit par le contexte du navigateur ou par un `ir.default`
@@ -311,8 +319,7 @@ def defauts_saisis(modele, defauts, permis=None):
     if env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE):
         return defauts
     if permis is None:
-        permis = (CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
-                  ) - CHAMPS_SANS_DEFAUT.get(modele._name, set())
+        permis = defauts_permis(modele._name)
     personnels = env["ir.default"]._get_model_defaults(modele._name) if env.su else {}
     filtres = {}
     for nom, valeur in defauts.items():

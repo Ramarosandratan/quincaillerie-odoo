@@ -101,9 +101,8 @@ class TestCreditsEnCours(QuincFactureCommon):
                 self._refuse(lambda: self._comme(
                     Credits.browse(autre.id), utilisateur).onchange(
                         {}, [], {"reste_du": {}, "currency_id": {}}))
-                vu = self._comme(Credits, utilisateur).onchange(
-                    {"move_id": autre.id}, ["move_id"], {"reste_du": {}, "partner_id": {}})
-                self.assertFalse(any((vu.get("value") or {}).values()))
+                self._refuse(lambda: self._comme(Credits, utilisateur).onchange(
+                    {"move_id": autre.id}, ["move_id"], {"reste_du": {}, "partner_id": {}}))
 
     def test_ecran_des_credits(self):
         facture = self._echue_depuis(5)

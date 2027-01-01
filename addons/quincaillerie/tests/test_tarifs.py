@@ -570,11 +570,9 @@ class TestTarifs(TarifsCommon):
         for utilisateur in (self.responsable1, self.vendeur1, self.magasinier1):
             self._refuse(lambda: self._comme(
                 self.env["quinc.remise.maximum"], utilisateur).create({"remise": 90}))
-            # Sans rien enregistrer, l'écran ne dit que ce qui se lit déjà sur sa société.
-            vu = self._comme(self.env["quinc.remise.maximum"], utilisateur).onchange(
-                {}, [], {"remise": {}})["value"]
-            self.assertEqual(
-                vu, {"remise": self._comme(self.company, utilisateur).quinc_remise_max_responsable})
+            # Sans rien enregistrer non plus : l'écran ne lui est pas ouvert.
+            self._refuse(lambda: self._comme(
+                self.env["quinc.remise.maximum"], utilisateur).onchange({}, [], {"remise": {}}))
             self._refuse(lambda: self._comme(
                 self.company, utilisateur)._quinc_change_plafond(90))
         self.responsable1.groups_id += self.env.ref("base.group_erp_manager")
