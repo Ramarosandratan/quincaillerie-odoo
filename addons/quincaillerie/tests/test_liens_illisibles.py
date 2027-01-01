@@ -4,10 +4,13 @@ import json
 import re
 from html import unescape
 
+from markupsafe import Markup
+
 from odoo import Command, api
 from odoo.addons.mail.tools.discuss import Store
 from odoo.exceptions import AccessError
 from odoo.tests import Form, tagged
+from odoo.tools.misc import format_amount
 from odoo.tools.safe_eval import safe_eval
 
 from .test_facture_reglement import QuincFactureCommon
@@ -146,13 +149,21 @@ class TestLiensIllisibles(QuincFactureCommon):
 
     # --- Ce que disent les messages ---
 
-    def _sans_separateurs(self, texte):
-        return re.sub(r"[\s.,]", "", unescape(texte))
+    def _chiffres(self, donnees):
+        """Tous les textes et nombres de `donnees`, sans les séparateurs de milliers.
+
+        Chaque valeur est prise telle quelle : `str` d'une liste écrirait `\\xa0` pour l'espace
+        insécable qu'Odoo met dans les montants, et le montant ne se verrait plus."""
+        if isinstance(donnees, dict):
+            donnees = [*donnees.keys(), *donnees.values()]
+        if isinstance(donnees, (list, tuple, set)):
+            return "|".join(map(self._chiffres, donnees))
+        return re.sub(r"[\s.,]", "", unescape(str(donnees)))
 
     def test_aucun_montant_dans_les_messages(self):
         """La référence du fournisseur peut s'y lire ; un prix d'achat ou un montant de l'autre
         magasin, jamais, même dans le suivi des modifications."""
-        prix, prix_facture = 654987, 888321
+        prix, prix_facture, temoin = 654987, 888321, 432109
         self.article.list_price = 345678
         achat = self._commande(
             self.fournisseur, self.mag1, [(self.article, 3, self.unite, prix)])
@@ -180,14 +191,22 @@ class TestLiensIllisibles(QuincFactureCommon):
         achat.user_id = self.responsable1
         achat.order_line.price_unit = prix + 1000
         self.cr.flush()
-        montants = {prix, prix + 1000, prix_facture, 345678, 123457}
+        montants = {prix, prix + 1000, prix_facture, temoin, 345678, 123457}
         for document in (achat, facture, vente, facture2):
             montants |= {document.amount_untaxed, document.amount_total}
         montants |= {3 * prix, facture2.amount_residual}
         montants = {str(round(montant)) for montant in montants}
         self.assertTrue(all(len(montant) >= 6 for montant in montants), montants)
-        for forme in ("654 987", "654\u202f987", "654&nbsp;987", "654,987.00", "654987"):
-            self.assertIn(str(prix), self._sans_separateurs(forme))
+        for forme in ("654 987", "654\xa0987", "654\u202f987", "654&nbsp;987", "654&#8239;987",
+                      "654,987.00", "654987", Markup("<b>654\xa0987</b>"), prix, float(prix)):
+            with self.subTest(forme=forme):
+                self.assertIn(str(prix), self._chiffres([{"fil": [{"body": ("Prix", forme)}]}]))
+        # Un montant écrit par Odoo, que le propriétaire garde pour lui. L'objet en garde
+        # l'espace insécable ; le corps, en HTML, en fait `&nbsp;`.
+        self.env["res.lang"]._activate_lang("fr_FR")
+        ecrit = format_amount(self.env, temoin, self.env.ref("base.MGA"), lang_code="fr_FR")
+        self.assertRegex(ecrit, r"432[\xa0\u202f]109")
+        achat.message_post(subject=ecrit, body="À vérifier")
 
         def lus(utilisateur):
             messages = self._comme(self.env["mail.message"], utilisateur).search([])
@@ -200,10 +219,12 @@ class TestLiensIllisibles(QuincFactureCommon):
             textes += activites.read(["summary", "note", "res_name", "display_name"])
             # Ce que reçoit le fil de discussion, suivi des modifications compris.
             textes.append(Store(messages, for_current_user=True).get_result())
-            return self._sans_separateurs(str(textes))
+            return self._chiffres(textes)
 
-        # Témoin : le propriétaire, lui, lit dans ses messages le montant de l'achat.
-        self.assertIn(str(round(achat.amount_untaxed)), lus(self.patron))
+        # Témoins : le propriétaire, lui, lit le montant de l'achat et celui qu'il a noté.
+        texte = lus(self.patron)
+        for montant in (round(achat.amount_untaxed), temoin):
+            self.assertIn(str(montant), texte)
         for utilisateur in self.restreints:
             with self.subTest(utilisateur=utilisateur.login):
                 texte = lus(utilisateur)
