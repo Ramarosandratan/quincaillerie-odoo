@@ -18,8 +18,17 @@ CHAMPS_DE_VALORISATION = {
     "property_stock_account_input_categ_id", "property_stock_account_output_categ_id",
     "property_stock_valuation_account_id"}
 
-# D'où viennent les articles d'une famille, par elle-même ou par sa famille parente.
-CHAMPS_D_APPROVISIONNEMENT = {"route_ids", "parent_id"}
+# Les comptes où vont les ventes et les achats de ses articles.
+CHAMPS_COMPTABLES_DE_FAMILLE = {
+    "property_account_income_categ_id", "property_account_expense_categ_id",
+    "property_account_downpayment_categ_id", "property_account_creditor_price_difference_categ"}
+
+# D'où viennent les articles d'une famille, par elle-même ou par sa famille parente, et dans
+# quel ordre ils sortent du stock.
+CHAMPS_D_APPROVISIONNEMENT = {"route_ids", "parent_id", "removal_strategy_id"}
+
+CHAMPS_DE_FAMILLE = (
+    CHAMPS_DE_VALORISATION | CHAMPS_COMPTABLES_DE_FAMILLE | CHAMPS_D_APPROVISIONNEMENT)
 
 
 def _verifie_unites(modele):
@@ -80,6 +89,16 @@ class UomUom(models.Model):
 class ProductCategory(models.Model):
     _inherit = "product.category"
 
+    quinc_reglages_reserves = fields.Boolean(
+        compute="_compute_quinc_reglages_reserves",
+        # Le calcul ne dépend d'aucun champ : sur une fiche neuve, l'écran prend le défaut.
+        default=lambda self: not _decide_seul(self.env),
+        help="L'utilisateur ne change pas les réglages de la famille : ses écrans les grisent.")
+
+    @api.depends_context("uid")
+    def _compute_quinc_reglages_reserves(self):
+        self.quinc_reglages_reserves = not _decide_seul(self.env)
+
     @api.model_create_multi
     def create(self, vals_list):
         familles = super().create(vals_list)
@@ -87,15 +106,14 @@ class ProductCategory(models.Model):
             # L'écran renvoie les réglages de la société : seul un autre choix est
             # refusé, qu'il vienne des valeurs ou du contexte (`default_*`).
             reglages = self.with_context(clean_context(self.env.context)).default_get(
-                list(CHAMPS_DE_VALORISATION))
+                list(CHAMPS_DE_FAMILLE))
             _verifie_champs_reserves(
-                familles, {champ: reglages.get(champ, False) for champ in CHAMPS_DE_VALORISATION},
-                CHAMPS_DE_VALORISATION)
+                familles, {champ: reglages.get(champ, False) for champ in CHAMPS_DE_FAMILLE},
+                CHAMPS_DE_FAMILLE)
         return familles
 
     def write(self, vals):
-        _verifie_champs_reserves(
-            self, vals, CHAMPS_DE_VALORISATION | CHAMPS_D_APPROVISIONNEMENT)
+        _verifie_champs_reserves(self, vals, CHAMPS_DE_FAMILLE)
         return super().write(vals)
 
 

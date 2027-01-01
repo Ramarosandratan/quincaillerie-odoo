@@ -158,6 +158,29 @@
         </field>
     </record>
 
+    <!-- De même pour une famille : voir models/decisions_proprietaire.py. Les comptes et la
+         valorisation ne se voient qu'avec les droits de comptabilité. -->
+    <record id="view_quinc_famille_reglages_reserves" model="ir.ui.view">
+        <field name="name">product.category.form.quinc.reserves</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="stock.product_category_form_view_inherit"/>
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="parent_id" position="before">
+                <field name="quinc_reglages_reserves" invisible="1"/>
+            </field>
+            <field name="parent_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="route_ids" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="removal_strategy_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
     <!-- Actions groupées des listes d'articles (menu « Actions »). Comme les boutons,
          elles sont réservées à ceux qui peuvent modifier un article : le groupe
          « Point de vente / Administrateur », qu'ont le responsable, le propriétaire

@@ -14,6 +14,11 @@ from .res_company import QUINC_SHOPS
 
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
+# Les comptes où vont les ventes et les achats d'un article.
+CHAMPS_COMPTABLES = {
+    "property_account_income_id", "property_account_expense_id",
+    "property_account_creditor_price_difference"}
+
 # Sur un article existant : son prix de vente, et ce qui change son stock, son achat
 # ou son coût dans les deux magasins.
 CHAMPS_RESERVES = {
@@ -21,7 +26,7 @@ CHAMPS_RESERVES = {
     "route_ids", "is_storable", "type", "categ_id", "taxes_id", "supplier_taxes_id",
     "invoice_policy",
     # La fiche d'une variante : en changer changerait tout ce qui précède.
-    "product_tmpl_id"}
+    "product_tmpl_id"} | CHAMPS_COMPTABLES
 
 CLE_ARTICLES_NEUFS = "quinc_articles_neufs"
 
@@ -126,6 +131,10 @@ class ProductTemplate(models.Model):
             fiches.filtered(lambda f: f.type == "consu").with_context(
                 **{CLE_ARTICLES_NEUFS: None}),
             {"invoice_policy": self._quinc_politique_de_facturation()}, {"invoice_policy"})
+        _verifie_champs_reserves(
+            fiches.with_context(**{CLE_ARTICLES_NEUFS: None}),
+            {champ: self._fields[champ].get_company_dependent_fallback(self)
+             for champ in CHAMPS_COMPTABLES}, CHAMPS_COMPTABLES)
         return fiches.with_env(self.env)
 
     @api.model
@@ -157,9 +166,10 @@ class ProductTemplate(models.Model):
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)
-        if not _decide_seul(self.env) and "invoice_policy" not in (default or {}):
+        if not _decide_seul(self.env):
             for vals in vals_list:
-                vals.pop("invoice_policy", None)
+                for champ in ({"invoice_policy"} | CHAMPS_COMPTABLES) - (default or {}).keys():
+                    vals.pop(champ, None)
         return vals_list
 
     def write(self, vals):

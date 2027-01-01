@@ -59,6 +59,150 @@ class TestCatalogueReserve(QuincDecisionsCommon):
         self._refuse(lambda f: f.write({"parent_id": False}), famille)
         self._refuse(lambda f: f.write({"route_ids": [Command.clear()]}), famille)
 
+    # --- Réglages comptables et de stock ---
+
+    def _comptes(self, modele, *autres):
+        """Chaque réglage réservé de ce modèle, avec une valeur qui n'est pas la sienne."""
+        compte = self.env["account.account"].create({
+            "name": "Compte d'essai", "code": "999998", "account_type": "income"})
+        champs = [nom for nom in self.env[modele]._fields if nom.startswith("property_account_")
+                  and self.env[modele]._fields[nom].comodel_name == "account.account"]
+        # Un module ajouté plus tard en apporterait un autre : il serait vérifié ici.
+        self.assertGreaterEqual(len(champs), 2)
+        return {**dict.fromkeys(champs, compte.id), **dict(autres)}
+
+    def _refuse_partout(self, fiche, valeurs, creation):
+        """Écriture, création, valeur par défaut et copie, champ par champ ; puis le
+        propriétaire, et la fiche renvoyée sans changement."""
+        for utilisateur in (self.responsable1, self.magasinier1, self.vendeur1):
+            utilisateur.groups_id += self.env.ref("base.group_partner_manager")
+        for champ, valeur in valeurs.items():
+            with self.subTest(modele=fiche._name, champ=champ):
+                change = {champ: valeur}
+                self._refuse(lambda f: f.write(change), fiche)
+                self._refuse(lambda f: f.create({**creation, **change}), fiche.browse())
+                self._refuse(lambda f: f.with_context(
+                    **{f"default_{champ}": valeur}).create(creation), fiche.browse())
+                self._refuse(lambda f: f.copy(change), fiche)
+        self._comme(fiche, self.patron).write(valeurs)
+        for champ, valeur in valeurs.items():
+            self._comme(fiche, self.responsable1).write({champ: valeur, "name": "Renommée"})
+            with self.subTest(modele=fiche._name, champ=champ, geste="effacer"):
+                self._refuse(lambda f: f.write({champ: False}), fiche)
+        self.assertEqual(fiche.name, "Renommée")
+        for champ, valeur in valeurs.items():
+            vu = fiche[champ]
+            self.assertEqual(vu.ids, [valeur] if isinstance(valeur, int) else valeur[0][2])
+
+    def test_reglages_d_une_famille_reserves(self):
+        parente, famille = self.env["product.category"].create(
+            [{"name": "Parente"}, {"name": "Famille"}])
+        sortie = self.env["product.removal"].search([], limit=1)
+        self._refuse_partout(famille, self._comptes(
+            "product.category", ("removal_strategy_id", sortie.id), ("parent_id", parente.id),
+            ("route_ids", [Command.set(self.route.ids)])), {"name": "Neuve"})
+
+    def test_comptes_d_un_article_reserves(self):
+        for fiche in (self.fiche, self._cree_article("Écrou")):
+            valeurs = self._comptes("product.template")
+            self._refuse_partout(fiche, valeurs, {"name": "Neuf"})
+            # La copie d'un responsable reprend les comptes de la famille.
+            copie = self._comme(fiche, self.responsable1).copy().sudo()
+            self.assertFalse(any(copie[champ] for champ in valeurs))
+            fiche.write(dict.fromkeys(valeurs, False))
+            self.env["account.account"].browse(
+                set(valeurs.values())).unlink()
+
+    def test_reglages_comptables_d_un_client_reserves(self):
+        Client = self.env["res.partner"]
+        client = Client.create({"name": "Client", "is_company": True})
+        position = self.env["account.fiscal.position"].create({"name": "Exonéré"})
+        delai = self.env["account.payment.term"].create({"name": "60 jours d'essai"})
+        compte = self.env["account.account"].create({
+            "name": "Clients douteux", "code": "999997", "account_type": "asset_receivable",
+            "reconcile": True})
+        du = self.env["account.account"].create({
+            "name": "Autres fournisseurs", "code": "999996", "account_type": "liability_payable",
+            "reconcile": True})
+        valeurs = {
+            "property_account_receivable_id": compte.id, "property_account_payable_id": du.id,
+            "property_account_position_id": position.id, "property_payment_term_id": delai.id,
+            "property_supplier_payment_term_id": delai.id}
+        self.assertLessEqual(
+            {nom for nom in Client._fields if nom.startswith("property_account_")},
+            valeurs.keys())
+        self._refuse_partout(client, valeurs, {"name": "Neuf"})
+        # Un contact prend les réglages de sa société, à la création comme ensuite.
+        Responsable = self._comme(Client, self.responsable1)
+        contact = Responsable.create({"name": "Acheteur", "parent_id": client.id})
+        libre = Responsable.create({"name": "Libre"})
+        libre.write({"parent_id": client.id})
+        for fiche in (contact, libre):
+            self.assertEqual(fiche.sudo().property_payment_term_id, delai)
+            self.assertEqual(fiche.sudo().property_account_receivable_id, compte)
+        # La copie d'un responsable reprend les réglages de la société.
+        copie = self._comme(client, self.responsable1).copy().sudo()
+        self.assertFalse(copie.property_payment_term_id or copie.property_account_position_id)
+        self.assertNotEqual(copie.property_account_receivable_id, compte)
+
+    def test_fiches_ordinaires_du_responsable(self):
+        """Par les écrans, comme le navigateur : créer puis modifier, réglages en place."""
+        ecran = Form(self._comme(self.env["res.partner"], self.responsable1))
+        ecran.name = "Entreprise Essai"
+        ecran.company_type = "company"
+        ecran.phone = "020 00 000 00"
+        ecran.street = "Lot 1"
+        ecran.city = "Antananarivo"
+        ecran.property_product_pricelist = self.company.quinc_tarif_pro_id
+        client = ecran.save().sudo()
+        self.assertEqual(client.property_product_pricelist, self.company.quinc_tarif_pro_id)
+        delai = self.env["account.payment.term"].create({"name": "60 jours d'essai"})
+        client.write({"property_payment_term_id": delai.id, "credit_limit": 500000})
+        ecran = Form(self._comme(client, self.responsable1))
+        ecran.phone = "020 11 111 11"
+        ecran.street = "Lot 2"
+        with ecran.child_ids.new() as contact:
+            contact.name = "Acheteur"
+        ecran.save()
+        self.assertEqual((client.phone, client.street, client.credit_limit),
+                         ("020 11 111 11", "Lot 2", 500000))
+        self.assertEqual(client.child_ids.property_payment_term_id, delai)
+
+        compte = self.env["account.account"].create({
+            "name": "Compte d'essai", "code": "999998", "account_type": "income"})
+        ecran = Form(self._comme(self.env["product.template"], self.responsable1),
+                     "product.product_template_only_form_view")
+        ecran.name = "Marteau"
+        ecran.list_price = 12000
+        article = ecran.save().with_env(self.env)
+        article.property_account_income_id = compte
+        ecran = Form(self._comme(article, self.responsable1),
+                     "product.product_template_only_form_view")
+        ecran.name = "Marteau de charpentier"
+        ecran.barcode = "MARTEAU-1"
+        ecran.save()
+        self.assertEqual((article.name, article.property_account_income_id),
+                         ("Marteau de charpentier", compte))
+
+        ecran = Form(self._comme(self.env["product.category"], self.responsable1))
+        ecran.name = "Outils à main"
+        for champ in ("parent_id", "removal_strategy_id"):
+            with self.assertRaisesRegex(AssertionError, "readonly"):
+                ecran[champ] = self.env[self.env["product.category"]._fields[
+                    champ].comodel_name].search([], limit=1)
+        famille = ecran.save().with_env(self.env)
+        famille.write({"parent_id": self.article.categ_id.id,
+                       "property_account_income_categ_id": compte.id})
+        ecran = Form(self._comme(famille, self.responsable1))
+        ecran.name = "Petits outils"
+        ecran.save()
+        self.assertEqual((famille.name, famille.parent_id),
+                         ("Petits outils", self.article.categ_id))
+        # Le propriétaire, lui, les choisit sur l'écran.
+        with Form(self._comme(famille, self.patron)) as ecran:
+            ecran.parent_id = self.env["product.category"]
+        self.assertFalse(famille.parent_id)
+
     # --- Prix ---
 
     def _refuse_tout(self, modele, enregistrement, creation, ecriture):

@@ -13,6 +13,11 @@ CHAMPS_DU_PLAFOND = {"credit_limit", "use_partner_credit_limit"}
 # D'où vient et où part la marchandise de ce contact : ailleurs, elle sortirait du stock sans
 # être comptée comme livrée.
 CHAMPS_DU_TRAJET = {"property_stock_customer", "property_stock_supplier"}
+# Où vont ses factures en comptabilité, quand elles sont dues, et avec quelles taxes.
+CHAMPS_COMPTABLES = {
+    "property_account_receivable_id", "property_account_payable_id",
+    "property_account_position_id", "property_payment_term_id",
+    "property_supplier_payment_term_id"}
 # Ceux qui lisent les champs de crédit d'Odoo, et tous nos rôles.
 LECTEURS_DU_PLAFOND = (
     f"account.group_account_invoice,account.group_account_readonly,{ROLES_DE_MAGASIN}")
@@ -95,6 +100,12 @@ class ResPartner(models.Model):
         raise AccessError(self.env._(
             "Seul le propriétaire choisit les emplacements de stock d'un contact."))
 
+    def _quinc_refuse_la_comptabilite(self, champ):
+        raise AccessError(self.env._(
+            "Seul le propriétaire choisit « %(libelle)s » (%(champ)s) sur la fiche d'un contact : "
+            "ses factures en dépendent.", champ=champ,
+            libelle=self._fields[champ].get_description(self.env, ["string"])["string"]))
+
     def _quinc_releve_les_plafonds(self):
         """La société de chaque contact, et s'il a un plafond quelque part."""
         clients = self.sudo()
@@ -140,6 +151,13 @@ class ResPartner(models.Model):
                 defaut = self._fields[champ].get_company_dependent_fallback(self)
                 if any(client[champ].id != defaut.id for client in clients.sudo()):
                     self._quinc_refuse_le_trajet()
+            for champ in sorted(CHAMPS_COMPTABLES):
+                defaut = self._fields[champ].get_company_dependent_fallback(self)
+                for client in clients.sudo():
+                    # Un contact prend les réglages de sa société.
+                    societe = client.commercial_partner_id - client
+                    if client[champ].id != (societe[champ] if societe else defaut).id:
+                        self._quinc_refuse_la_comptabilite(champ)
         return clients
 
     def write(self, vals):
@@ -156,6 +174,9 @@ class ResPartner(models.Model):
         if any(_change(client, champ, vals[champ]) for client in self.sudo()
                for champ in CHAMPS_DU_TRAJET & vals.keys()):
             self._quinc_refuse_le_trajet()
+        for champ in sorted(CHAMPS_COMPTABLES & vals.keys()):
+            if any(_change(client, champ, vals[champ]) for client in self.sudo()):
+                self._quinc_refuse_la_comptabilite(champ)
         if not {"parent_id", "is_company", "commercial_partner_id"} & vals.keys():
             return super().write(vals)
         avant = self._quinc_releve_les_plafonds()
@@ -165,8 +186,10 @@ class ResPartner(models.Model):
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)
-        if not self._quinc_choisit_le_tarif():
-            for vals in vals_list:
-                for champ in CHAMPS_DU_TARIF - (default or {}).keys():
-                    vals.pop(champ, None)
+        retires = set() if self._quinc_choisit_le_tarif() else set(CHAMPS_DU_TARIF)
+        if _appel_du_client(self.env):
+            retires |= CHAMPS_COMPTABLES
+        for vals in vals_list:
+            for champ in retires - (default or {}).keys():
+                vals.pop(champ, None)
         return vals_list
