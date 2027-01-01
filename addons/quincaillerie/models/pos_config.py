@@ -1,5 +1,5 @@
 from odoo import api, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 
 from .product import GROUPE_PROPRIETAIRE, _change
 from .sale_order import _appel_du_client
@@ -41,10 +41,23 @@ class QuincReglageDeCaisse(models.AbstractModel):
         return super().unlink()
 
 
+def _refuse_le_compte_client(moyens):
+    """Une vente à crédit passe par un devis, qui contrôle le plafond du client. Vaut aussi
+    pour le propriétaire."""
+    if comptes := moyens.filtered(lambda moyen: moyen.type == "pay_later"):
+        raise ValidationError(moyens.env._(
+            "« %s » est un compte client (moyen de paiement sans journal) : la caisse ne vend "
+            "pas à crédit. Faites un devis, puis une facture.", ", ".join(comptes.mapped("name"))))
+
+
 # Le contrôle vient en premier dans `_inherit` : il passe avant les méthodes d'Odoo.
 class PosPaymentMethod(models.Model):
     _name = "pos.payment.method"
     _inherit = ["quinc.reglage.de.caisse", "pos.payment.method"]
+
+    @api.constrains("journal_id", "config_ids", "active")
+    def _check_quinc_compte_client(self):
+        _refuse_le_compte_client(self)
 
 
 class PosPrinter(models.Model):
@@ -66,6 +79,10 @@ class PosBill(models.Model):
 class PosConfig(models.Model):
     _name = "pos.config"
     _inherit = ["quinc.reglage.de.caisse", "pos.config"]
+
+    @api.constrains("payment_method_ids")
+    def _check_quinc_compte_client(self):
+        _refuse_le_compte_client(self.with_context(active_test=False).payment_method_ids)
 
     def _ensure_access_token(self):
         # Odoo donne ce jeton, tiré au hasard, à une caisse qui n'en a pas encore, quand un

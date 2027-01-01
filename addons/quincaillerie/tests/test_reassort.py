@@ -286,7 +286,8 @@ class TestSeuilsProteges(QuincSeuilsCommon):
     def _devis(self, article):
         """Un devis de 2 unités, fait par le vendeur."""
         return self._comme(self.env["sale.order"], self.vendeur1).create({
-            "partner_id": self.env["res.partner"].create({"name": "Client test"}).id,
+            "partner_id": self.env["res.partner"].create(
+                {"name": "Client test", "credit_limit": 10000000}).id,
             "warehouse_id": self.mag1.id,
             "order_line": [Command.create({"product_id": article.id, "product_uom_qty": 2})]})
 

@@ -91,6 +91,39 @@
             <field name="partner_id" position="before">
                 <field name="quinc_prix_reserves" invisible="1"/>
             </field>
+            <!-- Le message d'Odoo se tait quand le client n'a pas de plafond ; le nôtre le
+                 remplace. -->
+            <xpath expr="//field[@name='partner_credit_warning']/.." position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+            <xpath expr="//sheet" position="before">
+                <div class="alert alert-warning mb-0" role="alert"
+                     groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier"
+                     invisible="not quinc_depasse_plafond">
+                    <field name="quinc_depasse_plafond" invisible="1"/>
+                    <strong>À crédit, ce devis dépasse le plafond du client : </strong>
+                    le responsable du magasin le valide, ou le client paie à la caisse.
+                    Dette actuelle : <field name="quinc_client_dette" class="oe_inline"/>,
+                    plafond : <field name="quinc_client_plafond" class="oe_inline"
+                                     widget="monetary"/>.
+                </div>
+            </xpath>
+            <xpath expr="//header/button[@name='action_quotation_send'][1]" position="before">
+                <button name="action_quinc_valider_credit" type="object"
+                        string="Valider le crédit" class="btn-primary"
+                        groups="quincaillerie.group_quinc_responsable"
+                        confirm="Accorder ce crédit au client et confirmer la commande ?"
+                        invisible="state not in ('draft', 'sent') or not quinc_depasse_plafond"/>
+            </xpath>
+            <xpath expr="//group[@name='partner_details']" position="inside">
+                <field name="quinc_client_dette"
+                       groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier"/>
+                <field name="quinc_client_plafond" widget="monetary"
+                       groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier"/>
+                <field name="quinc_credit_valide_par" invisible="not quinc_credit_valide_par"
+                       options="{'no_open': True}"/>
+                <field name="quinc_credit_valide_le" invisible="not quinc_credit_valide_par"/>
+            </xpath>
             <xpath expr="//field[@name='pricelist_id'][not(@invisible)]" position="attributes">
                 <attribute name="readonly">quinc_prix_reserves or state in ['cancel', 'sale']</attribute>
             </xpath>
@@ -121,6 +154,25 @@
             <xpath expr="//field[@name='sale_order_option_ids']/list//field[@name='discount']" position="attributes">
                 <attribute name="readonly">parent.quinc_prix_reserves</attribute>
             </xpath>
+        </field>
+    </record>
+
+    <!-- Ce que doit le client et son plafond, sous ses coordonnées. Le propriétaire change le
+         plafond ici ; les autres le lisent. -->
+    <record id="view_quinc_client_fiche" model="ir.ui.view">
+        <field name="name">res.partner.form.quinc</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <field name="category_id" position="after">
+                <field name="quinc_dette"
+                       groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier"/>
+                <field name="credit_limit" string="Plafond de crédit" widget="monetary"
+                       groups="quincaillerie.group_quinc_proprietaire"/>
+                <field name="credit_limit" string="Plafond de crédit" widget="monetary"
+                       readonly="1"
+                       groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier,!quincaillerie.group_quinc_proprietaire"/>
+            </field>
         </field>
     </record>
 

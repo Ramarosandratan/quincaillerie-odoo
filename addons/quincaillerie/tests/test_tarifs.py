@@ -21,9 +21,11 @@ class TarifsCommon(QuincSecurityCommon):
         cls.public = cls.company.quinc_tarif_public_id
         cls.pro = cls.company.quinc_tarif_pro_id
         cls.article = cls._cree_article("Ciment")
-        cls.client = cls.env["res.partner"].create({"name": "Client de passage"})
+        cls.client = cls.env["res.partner"].create(
+            {"name": "Client de passage", "credit_limit": 10000000})
         cls.client_pro = cls.env["res.partner"].create({
-            "name": "Entreprise", "property_product_pricelist": cls.pro.id})
+            "name": "Entreprise", "property_product_pricelist": cls.pro.id,
+            "credit_limit": 10000000})
 
     @classmethod
     def _cree_article(cls, nom, **valeurs):
@@ -241,7 +243,7 @@ class TestTarifs(TarifsCommon):
                     (devis.pricelist_id, devis.order_line.price_unit), (self.public, 10000))
         # La remise accordée à un client ne passe pas au suivant.
         devis = self._devis(self.responsable1, ligne={"discount": 10})
-        autre = self.env["res.partner"].create({"name": "Autre"})
+        autre = self.env["res.partner"].create({"name": "Autre", "credit_limit": 10000000})
         self._comme(devis, self.vendeur1).write({"partner_id": autre.id})
         self.assertEqual(devis.order_line.discount, 0)
         self._comme(devis, self.vendeur1).action_confirm()

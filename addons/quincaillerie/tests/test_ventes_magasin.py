@@ -25,7 +25,8 @@ class TestVentesMagasin(QuincSecurityCommon):
         cls.responsable12 = cls._cree_utilisateur("r12", responsable, ["MAG1", "MAG2"])
         cls.vendeurs1 = cls.vendeur1 | cls.responsable1
         cls.restreints1 = cls.vendeurs1 | cls.magasinier1
-        cls.client = cls.env["res.partner"].create({"name": "Client commun"})
+        cls.client = cls.env["res.partner"].create(
+            {"name": "Client commun", "credit_limit": 10000000})
         cls.article = cls.env["product.product"].create({
             "name": "Vis test", "is_storable": True, "available_in_pos": True,
             "list_price": 500, "standard_price": 300, "taxes_id": [Command.clear()]})

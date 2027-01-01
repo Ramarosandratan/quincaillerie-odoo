@@ -610,7 +610,8 @@ class TestEcrituresDirectes(QuincTransfertCommon):
 
     def test_livraison_de_vente_non_duplicable(self):
         """Livrée de nouveau, la copie s'ajouterait à la quantité livrée du devis."""
-        client = self.env["res.partner"].create({"name": "Client"})
+        client = self.env["res.partner"].create(
+            {"name": "Client", "credit_limit": 10000000})
         self.env["stock.quant"]._update_available_quantity(
             self.article, self.mag1.lot_stock_id, 10)
         devis = self._comme(self.env["sale.order"], self.vendeur1).create({

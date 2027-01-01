@@ -87,6 +87,7 @@ class ResCompany(models.Model):
         company._quinc_setup_valorisation()
         company._quinc_setup_reassort()
         company._quinc_setup_tarifs()
+        company._quinc_setup_credit()
 
     def _quinc_setup_chart(self):
         """Charge le plan générique d'Odoo si la société n'en a aucun.
@@ -297,6 +298,16 @@ class ResCompany(models.Model):
                 valeurs["restrict_price_control"] = True
             if valeurs:
                 caisse.write(valeurs)
+
+    def _quinc_setup_credit(self):
+        """Le plafond de crédit des clients. Sans plafond accordé par le propriétaire, il est
+        de 0 : tout crédit est à valider."""
+        self.ensure_one()
+        if not self.account_use_credit_limit:
+            self.account_use_credit_limit = True
+        Defaut = self.env["ir.default"]
+        if Defaut._get("res.partner", "credit_limit", company_id=self.id) is None:
+            Defaut.set("res.partner", "credit_limit", 0, company_id=self.id)
 
     def _quinc_tarif(self, lien, nom, valeurs):
         """Le tarif déjà en place, même renommé ou archivé par le propriétaire, ou un

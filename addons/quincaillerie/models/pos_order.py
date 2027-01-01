@@ -5,7 +5,8 @@ from odoo.exceptions import AccessError
 
 from .ecriture_directe import Marque, sans_defauts
 from .product import GROUPE_PROPRIETAIRE, _change
-from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS, _appel_du_client
+from .sale_order import (
+    CLE_ENCAISSEMENT, CLE_FLUX_DEVIS, MARQUE_ENCAISSEMENT, MARQUE_FLUX_DEVIS, _appel_du_client)
 
 _logger = logging.getLogger(__name__)
 
@@ -44,9 +45,24 @@ class PosOrder(models.Model):
 
     @api.model
     def sync_from_ui(self, orders):
-        # Encaisser un devis réduit ou annule sa livraison (voir sale_order.py).
-        return super(PosOrder, self.with_context(
-            **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).sync_from_ui(orders)
+        # Encaisser un devis le confirme, et réduit ou annule sa livraison (voir
+        # sale_order.py).
+        return super(PosOrder, self.with_context(**{
+            CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS,
+            CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).sync_from_ui(orders)
+
+    def _quinc_est_reglee(self):
+        """Vrai si de vrais moyens de paiement couvrent toute la vente. L'état « payée »
+        vient de la caisse : il ne suffit pas."""
+        self.ensure_one()
+        recu = sum(self.payment_ids.filtered(
+            lambda paiement: paiement.payment_method_id.type in ("cash", "bank")
+        ).mapped("amount"))
+        return recu >= self.amount_total - self._quinc_arrondi_de_caisse()
+
+    def _quinc_arrondi_de_caisse(self):
+        caisse = self.session_id.config_id
+        return caisse.rounding_method.rounding if caisse.cash_rounding else 0
 
     # --- Les prix et les remises ---
 
@@ -107,10 +123,8 @@ class PosOrder(models.Model):
         # Le serveur n'a pas recalculé ces montants : ils viennent de la caisse.
         self.ensure_one()
         ecart = abs(self.amount_total - sum(self.lines.mapped("price_subtotal_incl")))
-        marge = self.currency_id.rounding * (len(self.lines) + 1)
-        caisse = self.session_id.config_id
-        if caisse.cash_rounding:
-            marge += caisse.rounding_method.rounding
+        marge = (self.currency_id.rounding * (len(self.lines) + 1)
+                 + self._quinc_arrondi_de_caisse())
         if ecart > marge:
             raise AccessError(self.env._(
                 "Le total de la vente ne correspond pas à ses articles."))

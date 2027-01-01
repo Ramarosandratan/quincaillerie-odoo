@@ -65,6 +65,13 @@ class PosOrderLine(models.Model):
     def _quinc_ventes_encaissees(self):
         return self.order_id.filtered(lambda vente: vente.state not in ("draft", "cancel"))
 
+    def _quinc_reglees(self, article):
+        """Parmi ces ventes, celles de cet article qui ont été payées à la caisse, et leurs
+        retours."""
+        return (self | self.refund_orderline_ids).filtered(
+            lambda ligne: ligne.product_id == article and ligne.order_id.state in ENCAISSEES
+            and ligne.order_id._quinc_est_reglee())
+
     def _quinc_verifie_prix(self, plafond):
         """Refuse la ligne si son prix net n'est pas celui que permet ce plafond. Renvoie
         vrai si elle n'est admise qu'au prix qu'avait l'article à l'ouverture de la caisse.

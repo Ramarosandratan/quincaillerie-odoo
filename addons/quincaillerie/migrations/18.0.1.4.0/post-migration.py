@@ -8,13 +8,14 @@ _logger = logging.getLogger(__name__)
 
 
 def migrate(cr, version):
-    """Cloisonne les ventes par magasin et installe les tarifs des clients. Le
-    magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par Odoo
-    quand il crée la colonne."""
+    """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
+    crédit. Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà
+    rempli par Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
     _rattache_les_devis(env)
     _installe_les_tarifs(env)
     _note_les_prix_en_place(env)
+    _active_le_plafond_de_credit(env)
 
 
 def _rattache_les_devis(env):
@@ -48,6 +49,20 @@ def _installe_les_tarifs(env):
         _logger.warning(
             "Le tarif « %s » a une règle calculée sur le coût (%s) : à remplacer.",
             regle.pricelist_id.name, regle.id)
+
+
+def _active_le_plafond_de_credit(env):
+    """Les plafonds déjà accordés restent ; les commandes déjà confirmées aussi, et elles
+    comptent dans la dette. Signale les comptes clients d'une caisse, qu'on ne peut plus y
+    ajouter."""
+    for societe in env["res.company"].search([]):
+        if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
+            societe._quinc_setup_credit()
+    for caisse in env["pos.config"].with_context(active_test=False).search([]):
+        for moyen in caisse.payment_method_ids.filtered(lambda m: m.type == "pay_later"):
+            _logger.warning(
+                "La caisse « %s » accepte « %s », un compte client : à retirer.",
+                caisse.name, moyen.name)
 
 
 def _note_les_prix_en_place(env):

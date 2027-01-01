@@ -295,6 +295,20 @@ Limites :
   Hors propriétaire, un devis porte la date du jour et n'a pas de quantité négative ;
 - **les acomptes se font avec le propriétaire**, sur un devis, sur une facture ou à la caisse. Lui
   seul encaisse donc à la caisse un devis qui a déjà un acompte ;
+- **une commande à crédit tient dans le plafond du client**, commun aux deux magasins. Le
+  propriétaire accorde ce plafond sur la fiche du client ; sans lui il est de 0, et tout crédit est
+  à valider. La dette compte les factures ouvertes et les commandes confirmées pas encore facturées
+  des deux magasins. Au-delà, personne ne confirme le devis tel quel : le responsable du magasin
+  clique sur « Valider le crédit », qui garde son nom et la date. La validation vaut pour ce client
+  et ce montant ; elle tombe si le devis grossit, change de client ou est annulé. Un devis facturé à
+  un autre client que l'acheteur est toujours à valider ;
+- **un devis payé en entier à la caisse n'est pas à crédit**. Payé en partie, le reste l'est : s'il
+  dépasse le plafond, la caisse refuse la vente tant que le responsable n'a pas validé le devis.
+  Rembourser à la caisse un devis encaissé rouvre la dette : annulez aussi la commande. La caisse
+  n'a pas de « compte client », et personne ne peut lui en ajouter ;
+- **la dette d'une commande confirmée reste à son client** : hors propriétaire, on ne change ni le
+  client ni l'adresse de facturation, et on ne détache pas de sa société un contact qui a un
+  plafond. Une commande annulée après livraison compte encore pour ce qui est livré ;
 - **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, coupures de monnaie,
   imprimantes…) : les autres rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs
   réglages ;
