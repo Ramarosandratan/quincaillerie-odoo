@@ -452,8 +452,8 @@ class TestTarifs(TarifsCommon):
             }.items():
                 with self.subTest(utilisateur=utilisateur.login, geste=geste):
                     self._refuse(action)
-        self.env["ir.default"].with_user(self.vendeur1).set(
-            "sale.order.line", "is_downpayment", True, user_id=True)
+        self.env["ir.default"].set(
+            "sale.order.line", "is_downpayment", True, user_id=self.vendeur1.id)
         self._refuse(lambda: self._devis(self.vendeur1), "acomptes")
 
     def test_assistant_d_acompte(self):
@@ -911,8 +911,8 @@ class TestRemisesCaisse(TarifsCommon):
     def test_session_sans_valeur_par_defaut_du_client(self):
         self.session.sudo().action_pos_session_closing_control()
         self.assertEqual(self.session.state, "closed")
-        self.env["ir.default"].with_user(self.vendeur1).set(
-            "pos.session", "start_at", "2020-01-01 00:00:00", user_id=True)
+        self.env["ir.default"].set(
+            "pos.session", "start_at", "2020-01-01 00:00:00", user_id=self.vendeur1.id)
         session = self._comme(self.env["pos.session"], self.vendeur1).with_context(
             default_start_at="2020-01-01 00:00:00", default_state="opened").create(
                 {"config_id": self.config.id})

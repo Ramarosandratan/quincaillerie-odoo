@@ -806,9 +806,9 @@ class TestCredit(QuincSecurityCommon):
             }.items():
                 with self.subTest(utilisateur=utilisateur.login, geste=geste):
                     self._refuse_l_acces(action)
-        # Une valeur par défaut personnelle ne sert à rien.
-        self._comme(self.env["ir.default"], self.responsable1).set(
-            "res.partner", "credit_limit", 9e9, user_id=True)
+        # Une valeur par défaut personnelle, restée en base, ne sert à rien.
+        self.env["ir.default"].set(
+            "res.partner", "credit_limit", 9e9, user_id=self.responsable1.id)
         self._refuse_l_acces(lambda: self._comme(
             self.env["res.partner"], self.responsable1).create({"name": "x"}))
         self.assertEqual(self.sans_plafond.credit_limit, 0)

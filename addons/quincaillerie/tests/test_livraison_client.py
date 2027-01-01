@@ -393,8 +393,8 @@ class TestPolitiqueDeFacturation(QuincLivraisonCommon):
             }.items():
                 with self.subTest(modele=modele, geste=geste):
                     self._refuse(lambda: action(self._comme(Articles, self.responsable1)))
-        self._comme(self.env["ir.default"], self.responsable1).set(
-            "product.template", "invoice_policy", "order", user_id=True)
+        self.env["ir.default"].set(
+            "product.template", "invoice_policy", "order", user_id=self.responsable1.id)
         self._refuse(lambda: self._comme(
             self.env["product.template"], self.responsable1).create({"name": "Neuf"}))
         service = self._comme(self.env["product.template"], self.responsable1).create(
@@ -575,9 +575,9 @@ class TestTrajetsReserves(QuincLivraisonCommon):
             self.assertEqual(self.client[champ], ailleurs)
             self.assertEqual(self._comme(
                 self.client, self.responsable1).copy().sudo()[champ], initial)
-            # Une valeur par défaut personnelle ne sert à rien.
-            self._comme(self.env["ir.default"], self.responsable1).set(
-                "res.partner", champ, ailleurs.id, user_id=True)
+            # Une valeur par défaut personnelle, restée en base, ne sert à rien.
+            self.env["ir.default"].set(
+                "res.partner", champ, ailleurs.id, user_id=self.responsable1.id)
             self._refuse(lambda: self._comme(
                 self.env["res.partner"], self.responsable1).create({"name": "x"}))
             self.env["ir.default"].search([("user_id", "=", self.responsable1.id)]).unlink()

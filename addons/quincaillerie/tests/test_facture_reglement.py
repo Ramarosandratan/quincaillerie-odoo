@@ -1,12 +1,10 @@
 """Le responsable facture ce qui est livré et encaisse les règlements de son magasin, sans autre
 accès à la comptabilité ; chaque magasin ne voit que ses factures et ses paiements."""
 import json
-from importlib.util import module_from_spec, spec_from_file_location
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, tagged
-from odoo.tools.misc import file_path
 from odoo.tools.safe_eval import safe_eval
 
 from .test_livraison_client import COUT, QuincLivraisonCommon
@@ -699,6 +697,13 @@ class TestComptabiliteReservee(QuincFactureCommon):
                     envoi, utilisateur).action_send_and_print(),
                 "envois d'un autre": lambda: self._comme(
                     envois, utilisateur).action_send_and_print(),
+                # Sans rien enregistrer : Odoo n'y contrôle aucun droit.
+                "règlement, à l'écran": lambda: self._comme(
+                    self.env["account.payment.register"], utilisateur).onchange(
+                        {"line_ids": [Command.set(self.autre.line_ids.ids)]}, ["line_ids"],
+                        {"source_amount": {}, "amount": {}}),
+                "facture, à l'écran": lambda: self._comme(
+                    self.env["account.move"], utilisateur).onchange({}, [], {"name": {}}),
                 "validation": lambda: self._comme(
                     self.env["validate.account.move"], utilisateur).with_context(
                         **contexte).create({}),
@@ -734,7 +739,60 @@ class TestComptabiliteReservee(QuincFactureCommon):
                 self.assertEqual(sum(session.statement_line_ids.mapped("amount")), 199500)
                 self._comme(vente.account_move, utilisateur).read(["name", "amount_total"])
 
+    def test_cloture_sans_valeur_par_defaut_personnelle(self):
+        """Odoo écrit la clôture en superutilisateur, mais au nom du vendeur. Une valeur restée
+        en base, celle d'un ancien propriétaire par exemple, n'y entre pas."""
+        euro = self.env.ref("base.EUR")
+        for utilisateur in (self.vendeur1, self.responsable1):
+            defauts = {"partner_id": self.client.id, "narration": "INJECTE",
+                       "foreign_currency_id": euro.id}
+            for champ, valeur in defauts.items():
+                with self.subTest(utilisateur=utilisateur.login, champ=champ):
+                    self._refuse(lambda: self._comme(self.env["ir.default"], utilisateur).set(
+                        "account.bank.statement.line", champ, valeur, user_id=True))
+                self.env["ir.default"].set(
+                    "account.bank.statement.line", champ, valeur, user_id=utilisateur.id)
+            with self.subTest(utilisateur=utilisateur.login):
+                session = self.env["pos.session"].with_user(utilisateur).create(
+                    {"config_id": self._caisse("Caisse Magasin 1").id})
+                self._comme(session, utilisateur).set_opening_control(0, "")
+                session = session.with_env(self.env)
+                self._vente_de_caisse(session, f"quinc-t7-defaut-{utilisateur.login}",
+                                      {self._especes(session): 100000})
+                self._cloture(session, 99500)
+                lignes = session.statement_line_ids
+                self.assertEqual(sorted(lignes.mapped("amount")), [-500, 100000])
+                self.assertFalse(lignes.partner_id | lignes.move_id.partner_id)
+                self.assertNotIn("INJECTE", str(lignes.mapped("narration")))
+
+    def test_ticket_d_une_caisse_cloturee(self):
+        session = self._ouvre_caisse()
+        vente = self._vente_de_caisse(
+            session, "quinc-t7-tard", {self._especes(session): 100000})
+        vente.partner_id = self.client
+        self._cloture(session, 100000)
+        for utilisateur in (self.vendeur1, self.responsable1):
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: self._comme(
+                    vente, utilisateur).action_pos_order_invoice(), message="caisse de ce ticket")
+        self._comme(vente, self.patron).action_pos_order_invoice()
+        self.assertEqual(vente.account_move.quinc_warehouse_id, self.mag1)
+
     # --- Mise à jour d'une base ---
+
+    def test_mise_a_jour_des_valeurs_par_defaut(self):
+        Defaut = self.env["ir.default"]
+        for utilisateur in (self.vendeur1, self.responsable1, self.patron):
+            Defaut.set("res.partner", "comment", "x", user_id=utilisateur.id)
+        Defaut.set("res.partner", "comment", "pour tous")
+        script = self._script_de_mise_a_jour()
+        for _essai in range(2):
+            script._retire_les_defauts_personnels(self.env)
+            restants = Defaut.search([("field_id.name", "=", "comment"),
+                                      ("field_id.model", "=", "res.partner")])
+            self.assertEqual(
+                set(restants.mapped("user_id.id")), {self.patron.id})
+            self.assertEqual(len(restants), 2)
 
     def test_mise_a_jour(self):
         session = self._ouvre_caisse(2)
@@ -743,10 +801,7 @@ class TestComptabiliteReservee(QuincFactureCommon):
         manuelle, orpheline = self._manuelle_de(self.vendeur1), self._manuelle_de(self.patron)
         factures = self.une | self.autre | vente.account_move | manuelle | orpheline
         factures.quinc_warehouse_id = False
-        spec = spec_from_file_location("quinc_post_migration_factures", file_path(
-            "quincaillerie/migrations/18.0.1.4.0/post-migration.py"))
-        script = module_from_spec(spec)
-        spec.loader.exec_module(script)
+        script = self._script_de_mise_a_jour()
         for _essai in range(2):
             with self.assertLogs(script._logger, "WARNING") as journal:
                 script._installe_les_reglements(self.env)

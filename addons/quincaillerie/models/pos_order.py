@@ -3,7 +3,7 @@ import logging
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from .ecriture_directe import Marque, en_traitement, sans_defauts
+from .ecriture_directe import Marque, ecriture_directe, en_traitement, sans_defauts
 from .pos_payment import ENCAISSEES, en_encaissement
 from .product import GROUPE_PROPRIETAIRE, _change
 from .sale_credit import CLE_ENCAISSEMENT, MARQUE_ENCAISSEMENT
@@ -68,6 +68,13 @@ class PosOrder(models.Model):
 
     def action_pos_order_invoice(self):
         # Le bouton « Facture » d'un ticket encaissé en change l'état.
+        if ecriture_directe(self) and any(
+                vente.session_id.state == "closed" and not vente.account_move
+                for vente in self.sudo()):
+            # Odoo corrigerait l'écriture de clôture, ce que seul le propriétaire peut faire.
+            raise AccessError(self.env._(
+                "La caisse de ce ticket est clôturée : seul le propriétaire peut encore en "
+                "faire la facture. Demandez-lui."))
         return super(PosOrder, sans_defauts(self).with_context(
             **{CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).action_pos_order_invoice()
 

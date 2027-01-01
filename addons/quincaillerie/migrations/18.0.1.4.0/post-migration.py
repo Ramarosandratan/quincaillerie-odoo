@@ -2,6 +2,7 @@ import logging
 
 from odoo import SUPERUSER_ID, api
 
+from odoo.addons.quincaillerie.models.product import GROUPE_PROPRIETAIRE
 from odoo.addons.quincaillerie.models.res_company import QUINC_SHOPS
 
 _logger = logging.getLogger(__name__)
@@ -10,7 +11,8 @@ _logger = logging.getLogger(__name__)
 def migrate(cr, version):
     """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
     crédit, facture les marchandises sur les quantités livrées, arrête les SMS de livraison, crée
-    les journaux de règlements des clients et donne leur magasin aux factures.
+    les journaux de règlements des clients, donne leur magasin aux factures et retire les valeurs
+    par défaut personnelles.
     Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par
     Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
@@ -22,6 +24,7 @@ def migrate(cr, version):
     _arrete_les_sms(env)
     _installe_les_reglements(env)
     _rattache_les_factures(env)
+    _retire_les_defauts_personnels(env)
 
 
 def _rattache_les_devis(env):
@@ -129,3 +132,15 @@ def _rattache_les_factures(env):
             _logger.warning(
                 "La facture %s n'a pas de magasin, ou en réunit deux : seul le propriétaire la "
                 "voit. Il peut y choisir un magasin.", facture.name or facture.id)
+
+
+def _retire_les_defauts_personnels(env):
+    """Hors propriétaire, on ne peut plus en enregistrer (voir ir_default.py) ; ceux déjà en place
+    s'appliqueraient encore."""
+    defauts = env["ir.default"].search([("user_id", "not in", (False, SUPERUSER_ID))]).filtered(
+        lambda defaut: not defaut.user_id.has_group(GROUPE_PROPRIETAIRE))
+    for defaut in defauts:
+        _logger.info(
+            "Valeur par défaut de %s retirée : %s.%s.", defaut.user_id.login,
+            defaut.field_id.model, defaut.field_id.name)
+    defauts.unlink()

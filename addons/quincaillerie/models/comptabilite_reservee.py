@@ -7,7 +7,7 @@ groupe comptable d'Odoo : tout le reste est refusé ici, même si un groupe éta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from .ecriture_directe import ecriture_directe
+from .ecriture_directe import defauts_saisis, ecriture_directe
 
 LECTEURS_COMPTABLES = "account.group_account_invoice,account.group_account_readonly"
 
@@ -18,6 +18,19 @@ class QuincComptabiliteReservee(models.AbstractModel):
     traitement marqué : ouvrir, tenir et clôturer une caisse reste possible."""
     _name = "quinc.comptabilite.reservee"
     _description = "Comptabilité réservée au propriétaire"
+
+    @api.model
+    def default_get(self, fields_list):
+        # Odoo écrit ici en superutilisateur, mais au nom de l'utilisateur : une valeur par
+        # défaut personnelle s'y appliquerait.
+        return defauts_saisis(
+            self.sudo(), super().default_get(fields_list), permis=set(self._fields))
+
+    def onchange(self, values, field_names, fields_spec):
+        # Odoo n'y contrôle aucun droit, et calcule en superutilisateur les champs calculés et
+        # enregistrés : ils diraient ce que contient une fiche que l'on ne lit pas.
+        self._quinc_verifie_comptabilite(vide=True)
+        return super().onchange(values, field_names, fields_spec)
 
     def _quinc_verifie_comptabilite(self, vide=False):
         # Annuler une commande sans facture passe par ici sans rien écrire.

@@ -404,8 +404,16 @@ class TestEcrituresDirectes(QuincTransfertCommon):
                 self.assertFalse(self.reception.move_ids.origin_returned_move_id)
 
     def test_defaut_personnel_refuse(self):
-        for utilisateur in self.receveurs:
+        """Sur aucun modèle, par aucun chemin (R-7G)."""
+        for utilisateur in (self.vendeur1, *self.receveurs):
+            sien = self.env["ir.default"].create({
+                "field_id": self.env["ir.model.fields"]._get("res.partner", "comment").id,
+                "user_id": utilisateur.id, "json_value": '"x"'})
             for modele, champ, valeur in (
+                    ("res.partner", "comment", "y"), ("sale.order", "note", "X"),
+                    ("pos.order", "general_note", "X"),
+                    ("quinc.transfert.demande.ligne", "quantity", 2),
+                    ("account.bank.statement.line", "payment_ref", "X"),
                     ("stock.move", "is_inventory", True), ("stock.scrap", "state", "done"),
                     ("stock.quant", "quantity", 99), ("stock.picking", "note", "X"),
                     ("stock.move.line", "quantity", 3),
@@ -414,9 +422,16 @@ class TestEcrituresDirectes(QuincTransfertCommon):
                         self.assertRaises(AccessError):
                     self.env["ir.default"].with_user(utilisateur).set(
                         modele, champ, valeur, user_id=True)
-            # Ailleurs, Odoo reste libre.
-            self.env["ir.default"].with_user(utilisateur).set(
-                "quinc.transfert.demande.ligne", "quantity", 2, user_id=True)
+            for geste, action in {
+                "écriture": lambda: sien.with_user(utilisateur).write({"json_value": '"z"'}),
+                "création": lambda: self.env["ir.default"].with_user(utilisateur).create({
+                    "field_id": sien.field_id.id, "user_id": utilisateur.id,
+                    "json_value": '"z"', "condition": "x=1"}),
+                "copie": lambda: sien.with_user(utilisateur).copy({"condition": "x=1"}),
+            }.items():
+                with self.subTest(geste=geste, utilisateur=utilisateur.login), \
+                        self.assertRaises(AccessError):
+                    action()
         self.env["ir.default"].with_user(self.patron).set(
             "stock.picking", "note", "X", user_id=True)
 
