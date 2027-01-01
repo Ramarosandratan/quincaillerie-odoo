@@ -83,11 +83,10 @@ C'est la seule façon de faire passer de la marchandise d'un magasin à l'autre.
 ### Compter le stock (inventaire)
 
 1. « Inventaire ». Les articles sont rangés par famille : touchez une famille.
-2. Faites glisser vers la gauche, touchez la case **« Compté »** de l'article et tapez ce que vous
-   avez compté. « Théorique » est ce que l'ordinateur croit.
-3. Touchez **« Enregistrer »** en haut.
-4. Relisez : toucher ailleurs dans le tableau ouvre la saisie d'une autre ligne avec « 0,00 ».
-   Ne tapez rien si vous ne voulez pas la compter.
+2. **Sur un téléphone**, chaque article est une carte : touchez **« Compter »**, tapez ce que vous avez
+   compté, « Enregistrer ». « Théorique » est ce que l'ordinateur croit.
+3. **Sur un ordinateur**, c'est un tableau : touchez la case **« Compté »** de l'article, tapez, puis
+   « Enregistrer » en haut. Une case laissée vide ne compte rien.
 
 Vous n'avez pas de bouton « Appliquer » quand il y a un écart : **le responsable le valide**.
 Le stock ne change pas avant.
@@ -144,8 +143,8 @@ Vous faites tout ce que fait le [magasinier](#magasinier), plus ce qui suit.
 ### Valider les écarts d'inventaire
 
 1. « Inventaire », loupe, flèche ▾, filtre **« Écarts à valider »**.
-2. Ouvrez la famille, faites glisser vers la gauche. Vérifiez « Théorique », « Compté », « Écart »
-   et « Compteur » (qui a compté).
+2. Vérifiez « Théorique », « Compté » et « Écart » : sur la carte de l'article (téléphone), ou dans le
+   tableau de la famille (ordinateur), où « Compteur » dit aussi qui a compté.
 3. Doute ? Recomptez avant.
 4. **« Appliquer »** : le stock prend la quantité comptée. « Effacer » abandonne le comptage.
 
@@ -272,7 +271,8 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 - Un responsable peut-il renommer une famille d'articles, modifier les conditionnements, ou retirer
   un article de la vente ou de la caisse ? Aujourd'hui oui, pour les deux magasins.
 
-Les autres questions sont dans [la liste complète](questions-proprietaire.md).
+Pour les devis, les livraisons aux clients et le crédit, voir
+[le mode d'emploi des clients professionnels](guide-clients-pro.md). Les autres questions sont dans [la liste complète](questions-proprietaire.md).
 
 ## Ce qui n'a pas été essayé
 

@@ -73,9 +73,10 @@ docker compose -f docker/docker-compose.yml up -d odoo
 ```
 
 Sans la démonstration, écrire `-u quincaillerie`. Si le scan est déjà installé, l'ajouter à la liste
-de `-u` et sauter la troisième commande. Une mise à jour **n'ajoute pas** les fournisseurs, les
-seuils ni la commande de la démonstration : ils ne sont créés que sur une
-[base neuve](docs/essai-mobile.md#repartir-dune-base-neuve).
+de `-u` et sauter la troisième commande. Une mise à jour **ajoute** à la démonstration les clients
+professionnels et leurs ventes, mais **pas** les fournisseurs, les seuils ni la commande à recevoir :
+ils ne sont créés que sur une [base neuve](docs/essai-mobile.md#repartir-dune-base-neuve). Elle remet
+aussi les articles de la démonstration à leurs valeurs de départ.
 
 ### Compte administrateur
 
@@ -137,15 +138,21 @@ ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
 | `vendeur1` | Vendeur | Magasin 1 |
 | `vendeur2` | Vendeur | Magasin 2 |
 | `responsable1` | Responsable de magasin | Magasin 1 |
+| `responsable2` | Responsable de magasin | Magasin 2 |
 | `magasinier1` | Magasinier | Magasin 1 |
 | `magasinier2` | Magasinier | Magasin 2 |
 | `patron` | Propriétaire | tous |
 
 Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
-dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs. Chaque article
+dans chaque magasin (quelques ruptures au Magasin 2), 7 clients et 4 fournisseurs. Chaque article
 a un fournisseur et un prix d'achat ; trente articles ont un seuil minimum dans chaque magasin
 (quatre sont sous leur seuil au Magasin 1, huit au Magasin 2) ; une commande fournisseur
 confirmée attend d'être reçue au Magasin 1.
+
+Quatre clients sont des professionnels, avec un plafond de crédit. Au Magasin 1, un devis attend
+d'être confirmé (« Entreprise de bâtiment Vatolampy »), et une commande est livrée en partie,
+facturée et réglée en partie (« Menuiserie Hazomanga »), tout près de son plafond : un devis de plus
+montre le refus.
 
 **Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
 les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
@@ -155,7 +162,8 @@ des tarifs du marché.
 
 Le stock et les achats sont expliqués, rôle par rôle, dans
 [le mode d'emploi](docs/guide-stock-achats.md) ; ce qui a été essayé est dans
-[l'essai du stock](docs/essai-stock.md). Pour présenter la caisse, ou ouvrir Odoo sur un
+[l'essai du stock](docs/essai-stock.md). De même pour les devis, les livraisons, les factures et le
+crédit : [mode d'emploi](docs/guide-clients-pro.md) et [essai](docs/essai-clients-pro.md). Pour présenter la caisse, ou ouvrir Odoo sur un
 téléphone, voir [l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
 [questions pour le propriétaire](docs/questions-proprietaire.md).
 
@@ -359,8 +367,9 @@ Limites :
   sur un devis ou payé à l'achat (retour) est admis. Un article suivi en stock peut être repris sans
   son ticket, au plus au prix du tarif ; un service, seulement à partir de son ticket. Hors
   propriétaire, un retour sans ticket se fait seul, jamais dans la même commande qu'une vente. Il n'y
-  a pas de pourboire. Une vente faite hors connexion n'est contrôlée qu'au retour du réseau : si elle est refusée, elle **reste sur l'appareil**, un message le dit, et
-  la caisse ne se clôture pas depuis cet appareil. Le responsable ou le propriétaire se connecte sur
+  a pas de pourboire. Une vente faite hors connexion n'est contrôlée qu'au retour du réseau : si elle
+  est refusée, elle **reste sur l'appareil**, un message le dit, et la caisse ne se clôture pas depuis
+  cet appareil. Le responsable ou le propriétaire se connecte sur
   ce même appareil et ouvre la caisse : la vente part alors à son nom. Ne pas vider les données du
   navigateur avant, et ne pas clôturer depuis un autre appareil ;
 - **un prix changé pendant qu'une caisse est ouverte** ne bloque pas les ventes faites à l'ancien
@@ -369,6 +378,8 @@ Limites :
   une règle de tarif qui a changé (le module garde toutes les anciennes valeurs des règles). Un prix
   changé deux fois dans la journée n'est donc plus admis à sa valeur intermédiaire, ni les anciens
   suppléments d'une variante ou d'un menu composé : changer les prix caisses fermées ;
+- **le vendeur ne crée ni ne modifie un client** : la caisse lui montre un bouton « Nouveau », refusé à
+  l'enregistrement. Le responsable le fait. « Partager » un document est réservé au propriétaire ;
 - les taxes d'une ligne de devis restent modifiables par le vendeur (sans effet tant qu'aucune TVA
   n'est en place, à revoir à l'étape 4) ;
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
@@ -409,6 +420,8 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
 | `docs/guide-stock-achats.md` | mode d'emploi du stock et des achats, par rôle |
 | `docs/essai-stock.md` | résultats de l'essai du stock et des achats |
+| `docs/guide-clients-pro.md` | mode d'emploi des devis, livraisons, factures et crédits, par rôle |
+| `docs/essai-clients-pro.md` | résultats de l'essai des clients professionnels |
 | `docs/questions-proprietaire.md` | questions à poser au propriétaire |
 | `docs/superpowers/specs/` | document de conception |
 | `docs/superpowers/plans/` | plans de réalisation, par étape |
