@@ -243,6 +243,9 @@
     <menuitem id="menu_quinc_ventes_factures" name="Factures" sequence="30"
               parent="menu_quinc_ventes_racine" action="action_quinc_factures"
               groups="group_quinc_vendeur"/>
+    <menuitem id="menu_quinc_ventes_credits" name="Crédits en cours" sequence="40"
+              parent="menu_quinc_ventes_racine" action="action_quinc_credits_en_cours"
+              groups="group_quinc_vendeur"/>
     <menuitem id="menu_quinc_ventes_reglements" name="Règlements clients" sequence="50"
               parent="menu_quinc_ventes_racine" action="action_quinc_reglements"
               groups="group_quinc_vendeur"/>

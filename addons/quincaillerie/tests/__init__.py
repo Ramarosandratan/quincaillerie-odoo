@@ -16,3 +16,4 @@ from . import test_livraison_client
 from . import test_ventes_magasin
 from . import test_tarifs
 from . import test_facture_reglement
+from . import test_credits_en_cours

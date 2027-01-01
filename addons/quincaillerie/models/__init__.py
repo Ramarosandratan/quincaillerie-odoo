@@ -4,6 +4,7 @@ from . import decisions_proprietaire
 from . import comptabilite_reservee
 from . import account_move
 from . import account_payment
+from . import quinc_credit_en_cours
 from . import pos_config
 from . import pos_order
 from . import pos_order_line

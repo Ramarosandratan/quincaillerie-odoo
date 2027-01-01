@@ -410,6 +410,16 @@
         <field name="model_id" ref="account.model_account_partial_reconcile"/>
         <field name="domain_force">["|", ("debit_move_id.move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids), ("credit_move_id.move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
     </record>
+    <record id="rule_quinc_credit_en_cours_global" model="ir.rule">
+        <field name="name">Crédits en cours : magasins autorisés</field>
+        <field name="model_id" ref="model_quinc_credit_en_cours"/>
+        <field name="domain_force">[("quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
+    </record>
+    <record id="rule_quinc_credit_en_cours_societe" model="ir.rule">
+        <field name="name">Crédits en cours : sociétés autorisées</field>
+        <field name="model_id" ref="model_quinc_credit_en_cours"/>
+        <field name="domain_force">[("company_id", "in", company_ids)]</field>
+    </record>
     <record id="rule_quinc_reglement_auteur" model="ir.rule">
         <field name="name">Saisie d'un règlement : la sienne</field>
         <field name="model_id" ref="model_quinc_reglement"/>

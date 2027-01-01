@@ -22,6 +22,7 @@
         "report/quinc_bon_livraison.xml",
         "views/stock_menus.xml",
         "views/facture_views.xml",
+        "views/credit_en_cours_views.xml",
         "views/vente_menus.xml",
         "report/quinc_planche_codes.xml",
     ],
