@@ -6,6 +6,8 @@ fournisseur ou l'article, toujours ou quand le contexte, choisi par l'appelant, 
 propriétaire, ces documents ne s'appellent plus que par leur numéro, ou par celui du document
 qui les contient.
 """
+from collections import defaultdict
+
 from odoo import api, fields, models
 
 from .product import _decide_seul
@@ -25,6 +27,14 @@ class QuincNomReduit(models.AbstractModel):
 
     def _quinc_nom_reduit(self):
         return self.name
+
+
+def _cherche_par_nom(modele, champ, operateur, valeur):
+    """Cherche par le nom que voit l'utilisateur, qui n'est pas enregistré. Limite : toutes les
+    fiches qu'il lit sont chargées, puis comparées une à une. C'est sans conséquence pour des
+    activités ; sur des années de messages, la recherche sera lente."""
+    fiches = modele.with_context(active_test=False).search([])
+    return [("id", "in", fiches.filtered_domain([(champ, operateur, valeur)]).ids)]
 
 
 # La réduction vient en premier dans `_inherit` : elle passe avant les noms d'Odoo.
@@ -143,19 +153,25 @@ class MailMessage(models.Model):
 
     # Odoo y enregistre le nom qu'avait le document pour l'auteur, et le rend tel quel à tout
     # lecteur du message. Calculé, il est celui que le lecteur a le droit de voir.
-    record_name = fields.Char(compute="_compute_record_name", store=False)
+    record_name = fields.Char(
+        compute="_compute_record_name", search="_search_record_name", store=False)
 
     @api.depends("model", "res_id")
     @api.depends_context("uid")
     def _compute_record_name(self):
-        for message in self:
-            document = message.sudo()._quinc_document()
-            message.record_name = document.display_name if document else False
+        # Le message lui-même se lit déjà ; son document, par paquets.
+        numeros = defaultdict(set)
+        for message in self.sudo():
+            if message.model in self.env and message.res_id:
+                numeros[message.model].add(message.res_id)
+        noms = {(document._name, document.id): document.display_name
+                for modele, ids in numeros.items()
+                for document in self.env[modele].sudo().browse(ids).exists()}
+        for message, lu in zip(self, self.sudo()):
+            message.record_name = noms.get((lu.model, lu.res_id), False)
 
-    def _quinc_document(self):
-        if self.model not in self.env or not self.res_id:
-            return None
-        return self.env[self.model].browse(self.res_id).exists()
+    def _search_record_name(self, operator, value):
+        return _cherche_par_nom(self, "record_name", operator, value)
 
     def _quinc_nom_reduit(self):
         return self.record_name
@@ -172,6 +188,4 @@ class MailActivity(models.Model):
         return super()._compute_res_name()
 
     def _search_res_name(self, operator, value):
-        # Parmi les activités que l'on lit, par le nom que l'on voit.
-        activites = self.with_context(active_test=False).search([])
-        return [("id", "in", activites.filtered_domain([("res_name", operator, value)]).ids)]
+        return _cherche_par_nom(self, "res_name", operator, value)
