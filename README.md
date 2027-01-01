@@ -210,13 +210,16 @@ Limites :
   magasin, aucun vendeur ni responsable ne la voit ;
 - **hors propriétaire, un document ne porte que son numéro** quand un autre écran le cite : Odoo y
   ajouterait le montant, le client, la référence du fournisseur ou l'article, même pour un
-  document que l'utilisateur ne peut pas ouvrir ;
-- **hors propriétaire, nul ne se rattache à une fiche qu'il ne peut pas lire**, par un écran, une
-  valeur par défaut ou un appel technique (RPC) : Odoo en rendrait les montants sans contrôler
-  aucun droit. De même, un écran dont le modèle est fermé au rôle ne répond pas. Le contrôle est
-  commun à tous les modèles (`addons/quincaillerie/models/liens_illisibles.py`) ; un module ajouté
-  plus tard dont un écran a besoin d'un tel lien, sans danger, le déclare dans
-  `_quinc_liens_libres` ;
+  document que l'utilisateur ne peut pas ouvrir. Un montant, un prix d'achat ou un coût n'y figure
+  jamais. La référence du fournisseur, que porte aussi son bon de livraison, peut en revanche se
+  lire dans le texte d'un message. Les messages et les activités ne peuvent plus se regrouper par
+  nom de document ;
+- **hors propriétaire, nul ne se rattache à une fiche qu'il ne peut pas lire**, par un écran, la
+  fiche d'où on l'ouvre, une valeur par défaut ou un appel technique (RPC) : Odoo en rendrait les
+  montants sans contrôler aucun droit. De même, un écran dont le modèle est fermé au rôle ne
+  répond pas. Le contrôle est commun à tous les modèles
+  (`addons/quincaillerie/models/liens_illisibles.py`) ; un module ajouté plus tard dont un écran a
+  besoin d'un tel lien, sans danger, le déclare dans `_quinc_liens_libres` ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
