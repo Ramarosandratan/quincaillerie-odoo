@@ -48,6 +48,24 @@ class TestFinDeJournee(QuincFactureCommon):
         self.assertEqual(self._montants(fiche), (70000, -500, 100000, 170000, 300000))
         self.assertNotIn("encore ouverte", fiche.detail)
 
+    def test_mouvements_d_especes(self):
+        session = self._journee()
+        vue = self._comme(session, self.patron)
+        vue.try_cash_in_out("in", 30000, "Monnaie", {"translatedType": "Entrée"})
+        vue.try_cash_in_out("out", 12000, "Transport", {"translatedType": "Sortie"})
+        for _etat in ("ouverte", "clôturée"):
+            for utilisateur in (self.responsable1, self.patron):
+                fiche = self._fiche(utilisateur, warehouse_id=self.mag1.id)
+                with self.subTest(etat=_etat, utilisateur=utilisateur.login):
+                    self.assertEqual(fiche.mouvements, 18000)
+                    self.assertEqual((fiche.caisse, fiche.total_a_trouver), (70000, 188000))
+            self.assertEqual(
+                self._fiche(self.patron, warehouse_id=self.mag2.id).mouvements, 0)
+            if session.state != "closed":
+                # 50 000 de ventes et 18 000 de mouvements ; il manque 500 Ar.
+                self._cloture(session, 67500)
+        self.assertEqual(fiche.ecarts, -500)
+
     def test_fin_de_journee_par_magasin(self):
         self._journee()
         self._journee(2)

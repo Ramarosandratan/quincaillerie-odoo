@@ -406,7 +406,7 @@ class SaleOrder(models.Model):
                for facture in factures):
             raise UserError(self.env._(
                 "Le total à facturer n'est pas positif. S'il y a un avoir à faire au client, "
-                "demandez au propriétaire."))
+                "seul le propriétaire le fait."))
         factures.invoice_date = aujourd_hui(factures)
         factures.action_post()
         return factures

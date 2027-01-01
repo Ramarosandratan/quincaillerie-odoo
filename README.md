@@ -239,8 +239,12 @@ Limites :
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
   défaut du contexte ou de l'utilisateur sont filtrées de même. Elles sont retirées avant
   toute validation : une quantité, en particulier, n'est jamais prise dans le contexte. Hors
-  propriétaire, on ne peut pas enregistrer de valeur par défaut personnelle sur les documents de
-  stock ;
+  propriétaire, on ne peut enregistrer de valeur par défaut personnelle sur aucun document ;
+- **les ventes se font en ariary** : le tarif en dollars qu'Odoo installe est archivé, et seul le
+  propriétaire confirme un devis dans une autre monnaie ;
+- **la fin de journée** ne compte ni le fond de caisse, ni les écarts sur les moyens de paiement
+  autres que les espèces, ni les paiements que le propriétaire enregistre dans un autre journal ;
+- **un ticket de caisse se facture avant la clôture** ; après, seul le propriétaire le peut ;
 - **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme
   depuis le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
   automatique. Quand une sortie, faite par n'importe qui, fait ensuite passer l'article sous le

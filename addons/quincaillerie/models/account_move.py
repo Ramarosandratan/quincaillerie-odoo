@@ -78,6 +78,11 @@ class AccountMove(models.Model):
                 "Un règlement s'enregistre sur une facture client validée et pas encore payée."))
         monnaie = self.company_id.currency_id
         if self.currency_id != monnaie:
+            if _decide_seul(self.env):
+                raise UserError(self.env._(
+                    "Cette facture est en %(autre)s, et ce bouton n'encaisse que des %(monnaie)s. "
+                    "Utilisez le bouton « Payer » d'Odoo.",
+                    autre=self.currency_id.name, monnaie=monnaie.name))
             raise UserError(self.env._(
                 "Cette facture n'est pas en %s : demandez au propriétaire.", monnaie.name))
         if (isinstance(montant, bool) or not isinstance(montant, (int, float))
@@ -105,7 +110,7 @@ class AccountMove(models.Model):
         if not facture.quinc_warehouse_id or not journal:
             raise UserError(self.env._(
                 "Cette facture n'a pas de magasin, ou son magasin n'a pas de journal de "
-                "règlements clients. Demandez au propriétaire."))
+                "règlements clients. Le propriétaire choisit le magasin sur la facture."))
         return facture.env["account.payment.register"].with_context(
             active_model="account.move", active_ids=facture.ids).create({
                 "journal_id": journal.id,

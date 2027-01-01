@@ -1,7 +1,7 @@
 """Les crédits en cours : les factures ouvertes de son magasin, par tranche de retard."""
 from datetime import timedelta
 
-from odoo import fields
+from odoo import Command, fields
 from odoo.tests import tagged
 
 from .test_facture_reglement import QuincFactureCommon
@@ -66,6 +66,44 @@ class TestCreditsEnCours(QuincFactureCommon):
         self._regle(payee, 100000)
         self.assertEqual(brouillon.state, "draft")
         self.assertFalse(self._credits(self.patron, payee | brouillon))
+
+    def test_d_accord_avec_la_dette(self):
+        """Un avoir ouvert se déduit : par client, l'écran donne la dette de ce qui est
+        facturé."""
+        facture, autre = self._echue_depuis(45), self._echue_depuis(5, magasin=2)
+        self._regle(facture, 30000)
+        avoir = self._manuelle(
+            move_type="out_refund", quinc_warehouse_id=self.mag2.id, invoice_line_ids=[
+                Command.create({"name": "Rabais", "price_unit": 25000})])
+        avoir.action_post()
+        self.assertEqual((avoir.move_type, avoir.payment_state), ("out_refund", "not_paid"))
+        self.env.invalidate_all()
+        for utilisateur, attendu in (
+                (self.responsable1, 70000), (self.responsable2, 75000),
+                (self.responsable12, 145000), (self.patron, 145000)):
+            with self.subTest(utilisateur=utilisateur.login):
+                [(client, total, *tranches)] = self._comme(
+                    self.env["quinc.credit.en.cours"], utilisateur)._read_group(
+                        [("partner_id", "=", self.client.id)], ["partner_id"],
+                        ["reste_du:sum", *(f"{t}:sum" for t in self.TRANCHES)])
+                self.assertEqual((total, sum(tranches)), (attendu, attendu))
+                # La dette compte les deux magasins, pour tous.
+                self.assertEqual(client.quinc_dette, 145000)
+        credit = self._credits(self.patron, avoir)
+        self.assertEqual((credit.retard, credit.tranche_0_30), (0, -25000))
+
+    def test_rien_sans_enregistrer(self):
+        autre = self._echue_depuis(5, magasin=2)
+        self.env.flush_all()
+        Credits = self.env["quinc.credit.en.cours"]
+        for utilisateur in (self.vendeur1, self.responsable1, self.magasinier1):
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(lambda: self._comme(
+                    Credits.browse(autre.id), utilisateur).onchange(
+                        {}, [], {"reste_du": {}, "currency_id": {}}))
+                vu = self._comme(Credits, utilisateur).onchange(
+                    {"move_id": autre.id}, ["move_id"], {"reste_du": {}, "partner_id": {}})
+                self.assertFalse(any((vu.get("value") or {}).values()))
 
     def test_ecran_des_credits(self):
         facture = self._echue_depuis(5)

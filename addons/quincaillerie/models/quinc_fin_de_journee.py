@@ -12,8 +12,8 @@ from .pos_payment import ENCAISSEES
 
 class QuincFinDeJournee(models.TransientModel):
     """Rien n'est enregistré que le magasin et le jour. Les montants se calculent avec les
-    droits de celui qui regarde, après le contrôle de son rôle et du magasin : changer le
-    magasin, ou lire la fiche d'un autre, ne les donne pas."""
+    droits de celui qui regarde (sauf les mouvements d'espèces), après le contrôle de son rôle et
+    du magasin : changer le magasin, ou lire la fiche d'un autre, ne les donne pas."""
     _name = "quinc.fin.de.journee"
     _description = "Fin de journée"
 
@@ -31,12 +31,16 @@ class QuincFinDeJournee(models.TransientModel):
         "Écarts de caisse", compute="_compute_montants",
         help="Espèces comptées moins espèces attendues, pour les caisses clôturées ce jour-là. "
              "Négatif : il manque de l'argent.")
+    mouvements = fields.Monetary(
+        "Entrées et sorties d'espèces", compute="_compute_montants",
+        help="L'argent mis dans la caisse ou retiré ce jour-là, hors ventes.")
     reglements = fields.Monetary(
         "Règlements des clients", compute="_compute_montants",
         help="Ce que les clients ont payé ce jour-là sur leurs factures à crédit.")
     total_a_trouver = fields.Monetary(
         "Total à trouver", compute="_compute_montants",
-        help="Ventes de la caisse et règlements des clients, avant les écarts.")
+        help="Ventes de la caisse, entrées et sorties d'espèces et règlements des clients, avant "
+             "les écarts.")
     nouveaux_credits = fields.Monetary(
         "Nouveaux crédits accordés", compute="_compute_montants",
         help="Les commandes confirmées ce jour-là, moins ce qui en a été payé à la caisse.")
@@ -54,20 +58,22 @@ class QuincFinDeJournee(models.TransientModel):
         for fiche in self:
             if not fiche.warehouse_id or not fiche.jour:
                 fiche.update({
-                    "caisse": 0, "ecarts": 0, "reglements": 0, "total_a_trouver": 0,
+                    "caisse": 0, "mouvements": 0, "ecarts": 0, "reglements": 0, "total_a_trouver": 0,
                     "nouveaux_credits": 0, "detail": False})
                 continue
             fiche._quinc_verifie_acces()
             par_moyen = fiche._quinc_caisse_par_moyen()
             caisse = sum(montant for _moyen, montant in par_moyen)
             reglements = sum(fiche._quinc_reglements().mapped("amount_company_currency_signed"))
+            mouvements = sum(fiche._quinc_mouvements_de_caisse().mapped("amount"))
             fiche.update({
                 "caisse": caisse,
+                "mouvements": mouvements,
                 "ecarts": sum(fiche._quinc_sessions([
                     ("state", "=", "closed"), *fiche._quinc_ce_jour("stop_at"),
                 ]).mapped("cash_register_difference")),
                 "reglements": reglements,
-                "total_a_trouver": caisse + reglements,
+                "total_a_trouver": caisse + mouvements + reglements,
                 "nouveaux_credits": fiche._quinc_credits_du_jour(),
                 "detail": fiche._quinc_detail(par_moyen),
             })
@@ -91,6 +97,16 @@ class QuincFinDeJournee(models.TransientModel):
             ("pos_order_id.state", "in", list(ENCAISSEES)),
             ("payment_method_id.journal_id", "!=", False),
             *self._quinc_ce_jour("payment_date")], ["payment_method_id"], ["amount:sum"])
+
+    def _quinc_mouvements_de_caisse(self):
+        """En superutilisateur, après `_quinc_verifie_acces` : aucun rôle de magasin ne lit les
+        relevés. Odoo nomme un mouvement « session-sens-motif » ; les lignes de la clôture, la
+        vente et l'écart, ont un autre libellé."""
+        return self.env["account.bank.statement.line"].sudo().search([
+            ("pos_session_id.config_id.picking_type_id.warehouse_id", "=", self.warehouse_id.id),
+            *self._quinc_ce_jour("create_date")]).filtered(
+                lambda ligne: (ligne.payment_ref or "").startswith(
+                    f"{ligne.pos_session_id.name}-"))
 
     def _quinc_reglements(self):
         return self.env["account.payment"].search([

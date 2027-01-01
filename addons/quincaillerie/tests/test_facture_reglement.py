@@ -45,6 +45,13 @@ class QuincFactureCommon(QuincLivraisonCommon):
             self._livree(quantite, magasin),
             self.responsable1 if magasin == 1 else self.responsable2)
 
+    def _manuelle(self, **valeurs):
+        facture = self.env["account.move"].with_user(self.patron).create({
+            "move_type": "out_invoice", "partner_id": self.client.id,
+            "invoice_line_ids": [Command.create({"name": "Vente", "price_unit": 1000})],
+            **valeurs})
+        return facture.with_env(self.env)
+
     def _regle(self, facture, montant, utilisateur=None, reference=None):
         paiement = self._comme(
             facture, utilisateur or self.responsable1).action_quinc_enregistrer_reglement(
@@ -292,13 +299,6 @@ class TestFacture(QuincFactureCommon):
                 Command.create({"name": "x", "account_id": compte, "balance": montant})
                 for montant in (1000, -1000)]})
 
-    def _manuelle(self, **valeurs):
-        facture = self.env["account.move"].with_user(self.patron).create({
-            "move_type": "out_invoice", "partner_id": self.client.id,
-            "invoice_line_ids": [Command.create({"name": "Vente", "price_unit": 1000})],
-            **valeurs})
-        return facture.with_env(self.env)
-
     # --- L'imprimer ---
 
     def test_imprimer_la_facture_de_son_magasin(self):
@@ -447,6 +447,8 @@ class TestFacture(QuincFactureCommon):
             with self.subTest(facture=facture.name):
                 self._refuse(lambda: self._regle(facture, 10), erreur)
         self._refuse(lambda: self._regle(sans, 10, self.patron), UserError, "magasin")
+        # Le propriétaire n'est pas renvoyé vers lui-même.
+        self._refuse(lambda: self._regle(etrangere, 10, self.patron), UserError, "« Payer »")
 
     def test_ecran_du_reglement(self):
         une, autre = self._facture_livree(), self._facture_livree(magasin=2)
