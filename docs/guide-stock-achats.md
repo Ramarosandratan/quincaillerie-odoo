@@ -148,6 +148,9 @@ Vous faites tout ce que fait le [magasinier](#magasinier), plus ce qui suit.
 3. Doute ? Recomptez avant.
 4. **« Appliquer »** : le stock prend la quantité comptée. « Effacer » abandonne le comptage.
 
+**Plusieurs écarts d'un coup** : les lignes que vous n'avez pas le droit de modifier, comme celles de
+l'autre magasin, sont laissées de côté **sans message**. Vérifiez ensuite qu'il ne reste rien à valider.
+
 Une liste devenue vide peut afficher « Votre stock est actuellement vide » : c'est seulement que
 plus aucun écart n'attend. Retirez le filtre.
 

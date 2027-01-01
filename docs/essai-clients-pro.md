@@ -107,9 +107,13 @@ La démonstration déjà installée a été mise à jour, sans la recréer : les
 professionnels, le compte `responsable2` et les ventes sont arrivés avec. Une base construite avec
 l'ancienne version, avec des devis et des livraisons en cours, a aussi été mise à jour sans erreur.
 
-Un cas à surveiller : une commande **facturée en entier avant** la mise à jour et livrée en partie peut
-afficher une quantité à facturer **négative** quand la fiche de l'article est rechargée. Ne pas la
-facturer de nouveau ; la voir avec le propriétaire.
+Un cas à surveiller, seulement pour une commande de marchandise **facturée en entier avant d'être
+toute livrée**, sous une version du module antérieure à 18.0.1.4.0. Après la mise à jour, elle peut
+afficher une quantité à facturer **négative** : à sa livraison suivante si elle ne la solde pas, ou
+quand la mise à jour recharge la fiche de l'article (cas vu, avec la démonstration). Les montants
+restent justes : ce qui est déduit d'une facture est facturé de nouveau à la livraison, et le chiffre
+revient à 0 quand tout est livré. Si le total à facturer n'est pas positif, « Créer la facture » est
+refusé au responsable. Ce comportement est lu dans le code ; seule la quantité négative a été vue.
 
 ## Non essayé
 

@@ -201,11 +201,13 @@ nouveau client sans lui. L'ouvrir est simple ; le tarif et le plafond resteraien
 
 Réponse : 
 
-## 33. Une fois confirmée, qui peut annuler une commande ?
+## 33. Faut-il refuser d'annuler une commande déjà livrée ?
 
-Aujourd'hui, le vendeur ou le responsable du magasin, tant que rien n'est parti. Une facture ou un
-règlement, en revanche, ne s'annule que par vous. Réserver l'annulation au responsable demande un
-développement.
+Aujourd'hui, le vendeur ou le responsable du magasin peut annuler une commande confirmée, **même
+livrée, en tout ou en partie**. Ce qui est livré reste dans la dette du client, mais la commande
+annulée ne peut plus être facturée. Le mode d'emploi demande de faire d'abord le « Retour », ou la
+facture ; rien n'y oblige. Une facture ou un règlement, en revanche, ne s'annule que par vous.
+Refuser l'annulation après livraison, ou la réserver au responsable, demande un petit développement.
 
 Réponse : 
 

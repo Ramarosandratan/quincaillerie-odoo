@@ -80,8 +80,14 @@ validera. Ne demandez pas au magasinier de livrer plus : le bon le lui refusera.
 
 ### Il renonce
 
-Tant que rien n'est parti : la commande, ⚙ **« Annuler »**. Si une fenêtre demande l'e-mail du
-client, touchez « Ok ». Dans la suivante, **« Annuler » annule la commande**, et « Ignorer » la garde.
+La commande, ⚙ **« Annuler »**. Si une fenêtre demande l'e-mail du client, touchez « Ok ». Dans la
+suivante, **« Annuler » annule la commande**, et « Ignorer » la garde.
+
+**Une partie est déjà livrée ? N'annulez pas tout de suite** : l'application ne vous en empêche pas.
+Le client devrait encore ce qui est livré, mais une commande annulée ne peut plus être facturée.
+
+- Il rend la marchandise : le magasinier fait d'abord le **« Retour »** et le valide. Ensuite, annulez.
+- Il la garde : le responsable facture d'abord ce qui est livré. Ensuite, annulez le reste.
 
 ### Combien me doit-il ?
 
@@ -112,9 +118,9 @@ client, touchez « Ok ». Dans la suivante, **« Annuler » annule la commande**
 | Changer un plafond | au propriétaire |
 | Facturer une commande, encaisser une facture | au responsable |
 | Prendre un acompte, ou encaisser un devis qui en a un | au propriétaire |
-| Passer une commande confirmée à un autre client | à personne : annulez-la et refaites un devis |
+| Passer une commande confirmée à un autre client | à personne : si rien n'est livré, annulez-la et refaites un devis ; sinon, voyez [Il renonce](#il-renonce) |
 | Corriger le moyen de paiement d'un ticket encaissé | au propriétaire |
-| Voir les ventes de l'autre magasin | au propriétaire |
+| Voir les ventes de l'autre magasin, même une commande que vous avez faite si elle part de là-bas | au propriétaire |
 | Écrire qui a reçu la marchandise | au magasinier (vous le lisez) |
 
 ---
@@ -208,8 +214,18 @@ ne le connaît pas, et sa clôture ne le comptera pas.
 
 1. Clôturez la caisse : menu ≡, « Fermer la caisse », tapez ce que vous avez compté.
 2. « Ventes du magasin », **« Fin de journée »**.
-3. « Total à trouver » est ce qui doit être là : les ventes de la caisse **et** les règlements des
-   clients. « Nouveaux crédits accordés » est ce qui est parti sans être payé.
+3. **« Total à trouver »** additionne trois choses :
+   - les **ventes de la caisse**, retours déduits ;
+   - les **entrées et sorties d'espèces** : l'argent mis dans la caisse ou retiré, hors ventes ;
+   - les **règlements des clients** sur leurs factures.
+
+Ce total n'est pas que des billets : il comprend aussi MVola, Orange Money, Airtel Money et les
+chèques. Le tableau du bas donne les ventes de la caisse par moyen de paiement. Il est calculé
+**avant les écarts de caisse** : s'il manquait de l'argent à la clôture, le total ne baisse pas, et le
+manque est à part, dans « Écarts de caisse ».
+
+« Nouveaux crédits accordés » : les commandes confirmées ce jour-là, livrées ou non, moins ce qui en a
+été payé à la caisse.
 
 Ne sont pas comptés : le fond de caisse du matin, les écarts sur les moyens autres que les espèces,
 et un paiement que le propriétaire enregistre ailleurs.
@@ -228,7 +244,7 @@ appareil** et ouvrez la caisse : la vente part à votre nom.
 | Remise de plus de 10 % | au propriétaire |
 | Annuler ou corriger une facture ou un règlement, faire un avoir | au propriétaire |
 | Prendre un acompte | au propriétaire |
-| Changer le magasin d'une commande confirmée, ou son client | au propriétaire ; sinon annulez et refaites |
+| Changer le magasin d'une commande confirmée, ou son client | à personne : si rien n'est livré, annulez-la et refaites un devis ; sinon, voyez [Il renonce](#il-renonce) |
 | Facturer un ticket après la clôture, corriger un ticket encaissé | au propriétaire |
 | Changer les réglages de la caisse, une liste de prix | au propriétaire |
 | Vendre dans une autre monnaie que l'ariary | au propriétaire |
@@ -246,7 +262,7 @@ Vous voyez les deux magasins et vous pouvez tout faire. Ce qui suit dépend de *
 | Accorder un **plafond** | fiche du client (la flèche à côté de son nom sur un devis), « Plafond de crédit » |
 | Régler la **remise maximum** du responsable | « Ventes du magasin », « Remise maximum du responsable » |
 | Changer les prix et les **tarifs** | fiche de l'article, liste de prix |
-| Prendre un **acompte** | le devis, « Créer une facture » |
+| Prendre un **acompte** | la commande confirmée, « Créer une facture » |
 | **Annuler ou corriger** une facture ou un règlement, faire un **avoir** | la facture |
 | Corriger le moyen de paiement d'un ticket | la commande de caisse |
 

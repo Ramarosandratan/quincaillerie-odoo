@@ -78,6 +78,11 @@ professionnels et leurs ventes, mais **pas** les fournisseurs, les seuils ni la 
 ils ne sont créés que sur une [base neuve](docs/essai-mobile.md#repartir-dune-base-neuve). Elle remet
 aussi les articles de la démonstration à leurs valeurs de départ.
 
+En venant d'une version du module antérieure à 18.0.1.4.0, **un devis pas encore confirmé qui n'est pas
+dans un magasin de son vendeur passe au magasin de ce vendeur**. Une commande confirmée garde le
+sien, d'où part la marchandise : si ce n'est pas un magasin de son vendeur, celui-ci ne la voit plus.
+Le journal de la mise à jour donne les numéros.
+
 ### Compte administrateur
 
 Une base neuve a un seul compte : identifiant `admin`, mot de passe `admin`. Le port 8069
