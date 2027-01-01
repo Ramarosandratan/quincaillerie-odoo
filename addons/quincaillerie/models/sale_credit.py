@@ -326,12 +326,23 @@ class SaleOrderLine(models.Model):
                          precision_rounding=self.product_uom.rounding) > 0:
             return True
         unite = self.product_id.uom_id
+
+        def sorti(mouvements):
+            return sum(m.product_uom._compute_quantity(m.quantity, unite, round=False)
+                       for m in mouvements if m.state == "done")
+
+        # Odoo ne compte pas la relivraison d'un retour non déduit de la commande : elle
+        # ne fait que remplacer ce qui est revenu.
+        relivres = self.move_ids.filtered(
+            lambda m: m.state == "done" and m.origin_returned_move_id and not m.to_refund
+            and not m.scrapped and m.location_dest_id._is_outgoing())
+        for retour in relivres.origin_returned_move_id:
+            if float_compare(
+                    sorti(relivres.filtered(lambda m: m.origin_returned_move_id == retour)),
+                    sorti(retour), precision_rounding=unite.rounding) > 0:
+                return True
         sorties, retours = self._get_outgoing_incoming_moves()
-        livre = sum(
-            sens * mouvement.product_uom._compute_quantity(
-                mouvement.quantity, unite, round=False)
-            for sens, mouvements in ((1, sorties), (-1, retours))
-            for mouvement in mouvements if mouvement.state == "done")
+        livre = sorti(sorties) - sorti(retours)
         commande = self.product_uom._compute_quantity(self.product_uom_qty, unite)
         return float_compare(livre, commande, precision_rounding=unite.rounding) > 0
 

@@ -68,16 +68,27 @@ class StockLocation(models.Model):
         # Il suit le document qui le contient, vérifié en même temps que lui.
         suivis = self.browse() if contenant == document else (
             contenant.location_id | contenant.location_dest_id)
-        # Une sortie sans vente rend aussi la marchandise à un fournisseur.
-        rend = types.code == "outgoing" if len(types) == 1 else False
-        rend = rend and not (bon.sale_id or mouvement and mouvement.sale_line_id)
-        interdits = self.sudo().filtered(lambda e: not e.active or not (
-            e.usage == "internal"
-            or e in suivis
-            or any(e._child_of(racine) for racine in racines)
-            # Les règles du transfert s'appliquent à la validation.
-            or e == types.company_id.internal_transit_location_id
-            or rend and e.usage == "supplier"))
+        vente = bon.sale_id or mouvement and mouvement.sale_line_id
+        codes = set(types.mapped("code"))
+        partenaire = bon.partner_id.with_company(types.company_id[:1])
+
+        def permis(emplacement):
+            if (emplacement.usage == "internal" or emplacement in suivis
+                    or any(emplacement._child_of(racine) for racine in racines)):
+                return True
+            if emplacement.usage == "customer":
+                return emplacement == partenaire.property_stock_customer
+            if emplacement.usage == "supplier":
+                # Une sortie sans vente rend aussi la marchandise à un fournisseur.
+                return not vente and (
+                    codes == {"outgoing"} or emplacement == partenaire.property_stock_supplier)
+            if emplacement.usage == "transit":
+                # Celui de la société a ses propres règles, à la validation.
+                return emplacement == types.company_id.internal_transit_location_id or (
+                    codes == {"internal"} and emplacement.company_id == types.company_id)
+            return False
+
+        interdits = self.sudo().filtered(lambda e: not e.active or not permis(e))
         if interdits:
             raise AccessError(_(
                 "Seul le propriétaire choisit cet emplacement, que ce type d'opération "

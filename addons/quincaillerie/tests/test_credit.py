@@ -731,6 +731,29 @@ class TestCredit(QuincSecurityCommon):
             with self.subTest(utilisateur=utilisateur.login):
                 self._refuse(separe, message=self.TROP_LIVRE)
 
+    def test_relivraison_d_un_retour_non_deduit(self):
+        """Odoo ne la compte pas dans ce qui est livré."""
+        def retourne(bon, utilisateur):
+            self.env.invalidate_all()
+            assistant = self.env["stock.return.picking"].with_user(utilisateur).with_context(
+                active_id=bon.id, active_model="stock.picking").create({"picking_id": bon.id})
+            assistant.product_return_moves.write({"quantity": 2, "to_refund": False})
+            return self.env["stock.picking"].browse(
+                assistant.action_create_returns()["res_id"])
+
+        for utilisateur in self.magasinier1 | self.responsable1:
+            with self.subTest(utilisateur=utilisateur.login):
+                devis = self._confirme(self.vendeur1, 2)
+                bon = devis.picking_ids
+                self._livre(bon, utilisateur, 2)
+                retour = retourne(bon, utilisateur)
+                self._livre(retour, utilisateur, 2)
+                relivraison = retourne(retour, utilisateur)
+                self._refuse(lambda: self._livre(relivraison, utilisateur, 30),
+                             message=self.TROP_LIVRE)
+                self._livre(relivraison, utilisateur, 2)
+                self.assertEqual(devis.order_line.qty_delivered, 2)
+
     def test_facture_liee_a_la_main(self):
         facture = self._facture(900000, self.autre)
         lien = {"invoice_lines": [Command.link(facture.invoice_line_ids.id)]}
