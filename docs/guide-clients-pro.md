@@ -115,7 +115,7 @@ Le client devrait encore ce qui est livré, mais une commande annulée ne peut p
 | Changer un prix, un tarif, faire une remise | au responsable, jusqu'à 10 % ; au-delà, au propriétaire |
 | Créer ou modifier la fiche d'un client | au responsable |
 | Dépasser un plafond | au responsable (« Valider le crédit ») |
-| Changer un plafond | au propriétaire |
+| Changer un plafond, ou les taxes d'un devis | au propriétaire |
 | Facturer une commande, encaisser une facture | au responsable |
 | Prendre un acompte, ou encaisser un devis qui en a un | au propriétaire |
 | Passer une commande confirmée à un autre client | à personne : si rien n'est livré, annulez-la et refaites un devis ; sinon, voyez [Il renonce](#il-renonce) |
@@ -241,6 +241,7 @@ appareil** et ouvrez la caisse : la vente part à votre nom.
 | Interdit | À qui demander |
 |---|---|
 | Accorder ou changer un plafond | au propriétaire |
+| Changer les taxes d'un devis, ou le délai de paiement, les comptes et la position fiscale d'un client | au propriétaire |
 | Remise de plus de 10 % | au propriétaire |
 | Annuler ou corriger une facture ou un règlement, faire un avoir | au propriétaire |
 | Prendre un acompte | au propriétaire |
@@ -262,6 +263,8 @@ Vous voyez les deux magasins et vous pouvez tout faire. Ce qui suit dépend de *
 | Accorder un **plafond** | fiche du client (la flèche à côté de son nom sur un devis), « Plafond de crédit » |
 | Régler la **remise maximum** du responsable | « Ventes du magasin », « Remise maximum du responsable » |
 | Changer les prix et les **tarifs** | fiche de l'article, liste de prix |
+| Choisir le **délai de paiement**, les comptes ou la position fiscale d'un client | sa fiche |
+| Changer les **taxes** | fiche de l'article ; pour un seul devis, sur sa ligne |
 | Prendre un **acompte** | la commande confirmée, « Créer une facture » |
 | **Annuler ou corriger** une facture ou un règlement, faire un **avoir** | la facture |
 | Corriger le moyen de paiement d'un ticket | la commande de caisse |
@@ -273,7 +276,8 @@ Vous voyez les deux magasins et vous pouvez tout faire. Ce qui suit dépend de *
 - **Le plafond vaut pour les deux magasins.** Accordé une fois, aucun des deux ne demande plus rien
   tant qu'il n'est pas dépassé.
 - **Changez les prix caisses fermées.** Une caisse ouverte accepte l'ancien et le nouveau prix ; un
-  prix changé deux fois dans la même journée fait refuser les ventes faites au prix du milieu.
+  prix changé deux fois dans la même journée fait refuser les ventes faites au prix du milieu. Les
+  taxes aussi : une caisse ouverte avant le changement voit ses ventes refusées.
 - Une facture que vous faites **à la main** doit porter un magasin, sinon le responsable ne la voit pas.
 - Un règlement que vous enregistrez ailleurs que dans les « Règlements clients » du magasin
   n'apparaît pas dans la « Fin de journée ».

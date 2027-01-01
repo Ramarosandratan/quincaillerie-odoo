@@ -233,6 +233,8 @@ Limites :
   répond pas. Le contrôle est commun à tous les modèles
   (`addons/quincaillerie/models/liens_illisibles.py`) ; un module ajouté plus tard dont un écran a
   besoin d'un tel lien, sans danger, le déclare dans `_quinc_liens_libres` ;
+- **la valeur du stock** est au coût : hors propriétaire, elle ne se lit ni sur un stock, ni en total
+  d'une liste groupée ou par un appel technique (RPC) ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
@@ -290,6 +292,12 @@ Limites :
   la valorisation, les comptes de stock, les routes et la famille parente d'une famille. Lui seul lance
   à la main le calcul des réassorts (`run_scheduler`). Un responsable crée un article avec son prix de
   vente, et modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+- **les réglages comptables des fiches sont réservés au propriétaire**, à la création comme ensuite :
+  les comptes d'un article, les comptes et la stratégie d'enlèvement d'une famille, et, sur un contact,
+  ses comptes, ses délais de paiement et sa position fiscale. Un responsable crée et modifie toujours
+  un client ordinaire. Il crée une famille sans famille parente ni routes, et peut la renommer. Un
+  contact prend les réglages de sa société ; une fiche copiée par un responsable reprend ceux de la
+  société ou de la famille ;
 - **une variante utilisée dans un menu composé ne se supprime pas par un responsable** : Odoo
   supprimerait aussi sa ligne du menu. Le propriétaire le fait ;
 - **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
@@ -385,8 +393,11 @@ Limites :
   suppléments d'une variante ou d'un menu composé : changer les prix caisses fermées ;
 - **le vendeur ne crée ni ne modifie un client** : la caisse lui montre un bouton « Nouveau », refusé à
   l'enregistrement. Le responsable le fait. « Partager » un document est réservé au propriétaire ;
-- les taxes d'une ligne de devis restent modifiables par le vendeur (sans effet tant qu'aucune TVA
-  n'est en place, à revoir à l'étape 4) ;
+- **les taxes sont celles de l'article**, selon la position fiscale du client : hors propriétaire, ni
+  les unes ni l'autre ne se changent sur un devis ou à la caisse. Une ligne déjà faite garde ses taxes
+  quand sa quantité change, même si l'article en a changé depuis ; une copie, ou un autre client,
+  reprend celles du jour. À la caisse, seules les taxes du moment sont admises : les changer caisses
+  fermées ;
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
 - l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
   à fermer avant tout serveur accessible depuis internet.

@@ -228,7 +228,8 @@ n'est envoyé sans votre confirmation. Les autres ne peuvent plus modifier ce se
 | Voir et changer les coûts | ils vous préviennent |
 | Changer le prix de vente d'un article existant, ou le supplément de prix d'une variante | ils vous proposent un prix ; le responsable fixe celui d'un article qu'il crée |
 | Changer, sur un article existant : l'unité de vente ou d'achat, la famille, le type, le suivi du stock, les routes, la règle de facturation des achats | ils vous le demandent |
-| Créer ou modifier une unité de mesure ; changer la méthode de coût ou les comptes de stock d'une famille | ils vous le demandent |
+| Créer ou modifier une unité de mesure ; changer la méthode de coût, les comptes, la famille parente, les routes ou la stratégie d'enlèvement d'une famille | ils vous le demandent |
+| Choisir les comptes d'un article | ils vous le demandent |
 | Corriger un document validé | « Retour », ou comptage validé par le responsable |
 | « Annuler l'ajustement » d'un inventaire | refaire un comptage |
 | Dupliquer une réception d'achat, une livraison de vente ou un transfert | saisir un nouveau document |
