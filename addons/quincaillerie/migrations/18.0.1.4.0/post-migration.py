@@ -9,7 +9,7 @@ _logger = logging.getLogger(__name__)
 
 def migrate(cr, version):
     """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
-    crédit, facture les marchandises sur les quantités livrées.
+    crédit, facture les marchandises sur les quantités livrées, arrête les SMS de livraison.
     Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par
     Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
@@ -18,6 +18,7 @@ def migrate(cr, version):
     _note_les_prix_en_place(env)
     _active_le_plafond_de_credit(env)
     _facture_sur_le_livre(env)
+    _arrete_les_sms(env)
 
 
 def _rattache_les_devis(env):
@@ -94,3 +95,10 @@ def _facture_sur_le_livre(env):
         ligne.qty_invoiced >= ligne.product_uom_qty and ligne.qty_invoiced > ligne.qty_delivered))
     # Comme après une livraison : quantité, montants et états de facturation se recalculent.
     lignes.modified(["qty_delivered"])
+
+
+def _arrete_les_sms(env):
+    """Odoo les avait activés d'office, ou un magasinier en répondant à sa question."""
+    for societe in env["res.company"].search([]):
+        if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
+            societe._quinc_setup_sms()

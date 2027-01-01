@@ -326,6 +326,8 @@ Limites :
 - **le bon de livraison** s'imprime depuis la livraison, sans aucun prix. Le magasinier ou le
   responsable du magasin y note ensuite qui a reçu la marchandise, et quand ; le vendeur le lit sans
   pouvoir l'écrire. Ce nom peut être corrigé, et l'historique de la livraison garde l'ancien ;
+- **aucun SMS ne part au client à la livraison** : ce service payant d'Odoo est éteint, et ne
+  s'active que dans les réglages de l'inventaire, avec les droits d'administration d'Odoo ;
 - **une vente encaissée ne change plus**, sauf par le propriétaire : ni ses articles, ni ses prix, ni
   ses paiements. Un paiement s'enregistre seulement sur l'écran de caisse. Une erreur de moyen de
   paiement se corrige donc avec le propriétaire, et un remboursement se fait à la caisse : commencé

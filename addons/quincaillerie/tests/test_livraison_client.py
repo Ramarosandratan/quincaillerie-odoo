@@ -1,7 +1,9 @@
 """Ce que le magasinier fait d'une commande confirmée : préparer, livrer en plusieurs fois,
 faire signer. Et ce qui en dépend : la politique de facturation, le trajet et le rebut."""
 import re
+import threading
 from importlib.util import module_from_spec, spec_from_file_location
+from unittest.mock import patch
 
 from lxml import etree
 
@@ -473,6 +475,55 @@ class TestPolitiqueDeFacturation(QuincLivraisonCommon):
         self.assertEqual(partielle._create_invoices().invoice_line_ids.quantity, 6)
         self._recoit(partielle.picking_ids.backorder_ids, self.magasinier1)
         self.assertEqual(partielle._create_invoices().invoice_line_ids.quantity, 4)
+
+
+@tagged("post_install", "-at_install")
+class TestSmsDeLivraison(QuincLivraisonCommon):
+    REGLAGES = ("stock_move_sms_validation", "has_received_warning_stock_sms")
+
+    def _reglages(self):
+        return tuple(self.env.company[champ] for champ in self.REGLAGES)
+
+    def _valide_hors_test(self, bon):
+        """Valide comme hors des tests : Odoo y saute sinon la question et l'envoi. L'envoi est
+        remplacé : rien ne part, et l'on sait seulement si Odoo l'a demandé."""
+        with patch.object(threading.current_thread(), "testing", False), \
+                patch.object(type(self.env.registry), "in_test_mode", lambda registre: False), \
+                patch.object(type(self.env["stock.picking"]),
+                             "_message_sms_with_template") as envoi:
+            return self._comme(bon, self.magasinier1).button_validate(), envoi
+
+    def test_aucun_sms_a_la_livraison(self):
+        """Prouve que le magasinier n'est pas interrogé et qu'Odoo ne demande aucun envoi. Ne
+        dit rien du service d'envoi lui-même, jamais appelé ici."""
+        self.client.phone = "+261 20 00 000 00"
+        self.assertEqual(self._reglages(), (False, True))
+        bon = self._vend().picking_ids
+        resultat, envoi = self._valide_hors_test(bon)
+        self.assertIs(resultat, True)
+        self.assertEqual(bon.state, "done")
+        envoi.assert_not_called()
+        # Témoin : avec les réglages d'Odoo, la même livraison pose la question.
+        self.env.company.write(dict(zip(self.REGLAGES, (True, False))))
+        bon = self._vend().picking_ids
+        resultat, envoi = self._valide_hors_test(bon)
+        self.assertEqual(resultat["res_model"], "confirm.stock.sms")
+        self.assertNotEqual(bon.state, "done")
+        # Activés par le propriétaire, ils partent sans rien demander au magasinier.
+        self.env.company.write(dict(zip(self.REGLAGES, (True, True))))
+        resultat, envoi = self._valide_hors_test(bon)
+        self.assertIs(resultat, True)
+        envoi.assert_called_once()
+
+    def test_mise_en_place_et_mise_a_jour(self):
+        script = self._script_de_mise_a_jour()
+        for arrete in (lambda: script._arrete_les_sms(self.env),
+                       self.env.company._quinc_setup_shops):
+            for avant in ((True, False), (True, True)):
+                self.env.company.write(dict(zip(self.REGLAGES, avant)))
+                for _i in range(2):
+                    arrete()
+                    self.assertEqual(self._reglages(), (False, True))
 
 
 @tagged("post_install", "-at_install")

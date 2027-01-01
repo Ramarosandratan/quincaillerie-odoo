@@ -5,7 +5,7 @@
     "license": "LGPL-3",
     "application": True,
     "depends": ["point_of_sale", "stock", "sale_management", "sale_stock", "pos_sale",
-                "purchase", "purchase_stock", "account"],
+                "purchase", "purchase_stock", "account", "stock_sms"],
     "data": [
         "security/quinc_groups.xml",
         "security/ir.model.access.csv",

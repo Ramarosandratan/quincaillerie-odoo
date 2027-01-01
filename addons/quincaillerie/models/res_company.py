@@ -86,6 +86,7 @@ class ResCompany(models.Model):
         company._quinc_setup_pos(warehouses, journals)
         company._quinc_setup_valorisation()
         company._quinc_setup_facturation()
+        company._quinc_setup_sms()
         company._quinc_setup_reassort()
         company._quinc_setup_tarifs()
         company._quinc_setup_credit()
@@ -242,6 +243,12 @@ class ResCompany(models.Model):
         `product.template`. Comme pour les achats, on n'en pose pas un pour tous, qui vaudrait
         aussi pour les services : on retire celui qui s'y trouve."""
         self.env["product.template"]._quinc_retire_politique_globale()
+
+    def _quinc_setup_sms(self):
+        """Aucun SMS au client à la livraison : Odoo l'activerait d'office, par son service
+        payant. La question qu'il pose au premier qui livre est tenue pour réglée : ces
+        SMS s'activent dans les réglages, et non par la réponse d'un magasinier."""
+        self.write({"stock_move_sms_validation": False, "has_received_warning_stock_sms": True})
 
     def _quinc_setup_reassort(self):
         """Chaque magasin peut être réapprovisionné par l'autre, par les routes
