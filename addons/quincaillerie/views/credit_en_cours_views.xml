@@ -4,18 +4,20 @@
         <field name="name">quinc.credit.en.cours.list</field>
         <field name="model">quinc.credit.en.cours</field>
         <field name="arch" type="xml">
+            <!-- Un téléphone ne montre que les trois premières colonnes : qui, combien, et
+                 depuis quand. -->
             <list create="0" edit="0" delete="0">
-                <field name="partner_id"/>
+                <field name="partner_id" width="170px"/>
+                <field name="reste_du" sum="Total"/>
+                <field name="retard"/>
                 <field name="move_id"/>
                 <field name="quinc_warehouse_id" optional="show"/>
                 <field name="invoice_date" optional="show"/>
                 <field name="invoice_date_due"/>
-                <field name="retard"/>
                 <field name="tranche_0_30" sum="Total"/>
                 <field name="tranche_31_60" sum="Total"/>
                 <field name="tranche_61_90" sum="Total"/>
                 <field name="tranche_plus_90" sum="Total"/>
-                <field name="reste_du" sum="Total"/>
                 <field name="currency_id" column_invisible="1"/>
             </list>
         </field>

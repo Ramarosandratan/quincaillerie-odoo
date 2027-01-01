@@ -2,6 +2,8 @@
 accès à la comptabilité ; chaque magasin ne voit que ses factures et ses paiements."""
 import json
 
+from lxml import etree
+
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, tagged
@@ -355,6 +357,29 @@ class TestFacture(QuincFactureCommon):
                 self.assertEqual(f'name="{assistant}"' in commande_vue, est_patron)
 
     # --- Le règlement ---
+
+    def test_la_somme_se_lit_sur_un_telephone(self):
+        """Un écran de 375 px montre les trois premières colonnes d'une liste."""
+        for vue, modele, somme in (
+                ("credit_en_cours", "quinc.credit.en.cours", "reste_du"),
+                ("facture", "account.move", "amount_residual_signed"),
+                ("paiement", "account.payment", "amount_company_currency_signed")):
+            with self.subTest(vue=vue):
+                arch = etree.fromstring(self.env[modele].get_view(
+                    self.env.ref(f"quincaillerie.view_quinc_{vue}_liste").id, "list")["arch"])
+                self.assertIn(somme, [champ.get("name") for champ in arch.findall("field")[:3]])
+
+    def test_partager_est_au_proprietaire(self):
+        for modele in ("account.move", "sale.order", "purchase.order"):
+            for utilisateur, attendu in ((self.vendeur1, False), (self.responsable1, False),
+                                         (self.patron, True)):
+                with self.subTest(modele=modele, utilisateur=utilisateur.login):
+                    actions = self._comme(self.env["ir.actions.actions"], utilisateur)
+                    ids = [a["id"] for a in actions.get_bindings(modele).get("action", [])]
+                    partager = self.env.ref(
+                        f"{'account' if modele == 'account.move' else modele.split('.')[0]}"
+                        f".model_{modele.replace('.', '_')}_action_share")
+                    self.assertEqual(partager.id in ids, attendu)
 
     def test_reglement_en_plusieurs_fois(self):
         ailleurs = self._facture_livree(1, magasin=2)
