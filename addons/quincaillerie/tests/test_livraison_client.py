@@ -48,6 +48,13 @@ class QuincLivraisonCommon(QuincInventaireCommon):
         self.assertEqual(commande.state, "sale")
         return commande.with_env(self.env)
 
+    def _script_de_mise_a_jour(self):
+        spec = spec_from_file_location("quinc_post_migration_livraison", file_path(
+            "quincaillerie/migrations/18.0.1.4.0/post-migration.py"))
+        script = module_from_spec(spec)
+        spec.loader.exec_module(script)
+        return script
+
     def _refuse(self, action, erreur=AccessError, message=None):
         """L'action est refusée, et rien n'en reste."""
         with self.assertRaises(erreur) as refus, self.env.cr.savepoint():
@@ -403,11 +410,29 @@ class TestPolitiqueDeFacturation(QuincLivraisonCommon):
             {"name": "Neuf"})
         self.assertEqual(article.invoice_policy, "order")
 
+    def test_retour_au_livre_dans_les_reglages(self):
+        """Commandé, puis livré de nouveau : les services restent facturés sur la commande."""
+        # Les réglages demandent aussi les droits d'administration d'Odoo.
+        self.patron.groups_id += self.env.ref("base.group_system")
+
+        def choisit(politique):
+            self._comme(self.env["res.config.settings"], self.patron).create(
+                {"default_invoice_policy": politique}).execute()
+            self.env.invalidate_all()
+            return self.env["ir.default"]._get("product.template", "invoice_policy")
+
+        self.assertEqual(choisit("order"), "order")
+        self.assertIsNone(choisit("delivery"))
+        Fiches = self._comme(self.env["product.template"], self.responsable1)
+        services = Fiches.create({"name": "Pose", "type": "service"}) | Fiches.with_context(
+            default_type="service").create({"name": "Transport"})
+        self.assertEqual(services.mapped("invoice_policy"), ["order", "order"])
+        self.assertEqual(Fiches.create({"name": "Neuf"}).invoice_policy, "delivery")
+        self.assertEqual(self.env["res.config.settings"].default_get(
+            ["default_invoice_policy"])["default_invoice_policy"], "delivery")
+
     def test_mise_a_jour(self):
-        spec = spec_from_file_location("quinc_post_migration_livraison", file_path(
-            "quincaillerie/migrations/18.0.1.4.0/post-migration.py"))
-        script = module_from_spec(spec)
-        spec.loader.exec_module(script)
+        script = self._script_de_mise_a_jour()
         archive, service = self.env["product.template"].create([
             {"name": "Ancien", "active": False, "invoice_policy": "order"},
             {"name": "Pose", "type": "service", "invoice_policy": "order"}])
@@ -421,6 +446,33 @@ class TestPolitiqueDeFacturation(QuincLivraisonCommon):
             self.assertEqual((archive.invoice_policy, service.invoice_policy),
                              ("delivery", "order"))
             self.assertIsNone(self.env["ir.default"]._get("product.template", "invoice_policy"))
+
+    def test_mise_a_jour_des_commandes_en_cours(self):
+        script = self._script_de_mise_a_jour()
+        articles = self.article | self.vis
+        articles.invoice_policy = "order"
+        # Livrée en partie ; pas livrée ; facturée en entier d'avance ; facturée puis livrée.
+        partielle, attente, avance, soldee = (self._vend() for _i in range(4))
+        self._recoit(partielle.picking_ids, self.magasinier1, {self.article: 6})
+        (avance | soldee)._create_invoices()
+        self._recoit(soldee.picking_ids, self.magasinier1)
+        commandes = partielle | attente | avance | soldee
+        self.env.flush_all()
+        self.assertEqual(commandes.order_line.mapped("qty_to_invoice"), [10, 10, 0, 0])
+        for _i in range(2):
+            script._facture_sur_le_livre(self.env)
+            self.env.flush_all()
+            self.env.invalidate_all()
+            self.assertEqual(
+                [c.order_line.qty_to_invoice for c in commandes], [6, 0, 0, 0])
+            self.assertEqual(commandes.mapped("invoice_status"),
+                             ["to invoice", "no", "invoiced", "invoiced"])
+            self.assertAlmostEqual(partielle.order_line.untaxed_amount_to_invoice,
+                                   partielle.order_line.price_reduce_taxexcl * 6)
+            self.assertEqual(attente.order_line.untaxed_amount_to_invoice, 0)
+        self.assertEqual(partielle._create_invoices().invoice_line_ids.quantity, 6)
+        self._recoit(partielle.picking_ids.backorder_ids, self.magasinier1)
+        self.assertEqual(partielle._create_invoices().invoice_line_ids.quantity, 4)
 
 
 @tagged("post_install", "-at_install")

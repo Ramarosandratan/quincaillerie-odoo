@@ -135,6 +135,17 @@ class ProductTemplate(models.Model):
         return self.env["ir.default"].sudo()._get(
             "product.template", "invoice_policy") or "delivery"
 
+    @api.model
+    def _quinc_retire_politique_globale(self):
+        """Retire la valeur par défaut posée pour tous : elle vaudrait aussi pour les services.
+        Sans elle, une marchandise se facture sur les quantités livrées, un service sur la
+        commande."""
+        self.env["ir.default"].search([
+            ("field_id", "=", self.env["ir.model.fields"]._get(
+                "product.template", "invoice_policy").id),
+            ("user_id", "=", False), ("company_id", "=", False),
+            ("condition", "=", False)]).unlink()
+
     @api.depends("type")
     def _compute_invoice_policy(self):
         # Un service reste facturé sur la commande, comme dans Odoo : personne n'en valide
@@ -306,6 +317,12 @@ class ResConfigSettings(models.TransientModel):
 
     # Ce que l'écran des réglages annonce tant que rien n'y est choisi.
     default_invoice_policy = fields.Selection(default="delivery")
+
+    def set_values(self):
+        resultat = super().set_values()
+        if self.default_invoice_policy == "delivery":
+            self.env["product.template"]._quinc_retire_politique_globale()
+        return resultat
 
 
 class ReportPlancheCodes(models.AbstractModel):

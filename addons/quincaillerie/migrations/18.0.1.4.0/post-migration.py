@@ -9,8 +9,9 @@ _logger = logging.getLogger(__name__)
 
 def migrate(cr, version):
     """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
-    crédit, facture les marchandises sur les quantités livrées. Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà
-    rempli par Odoo quand il crée la colonne."""
+    crédit, facture les marchandises sur les quantités livrées.
+    Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par
+    Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
     _rattache_les_devis(env)
     _installe_les_tarifs(env)
@@ -76,12 +77,20 @@ def _note_les_prix_en_place(env):
 
 
 def _facture_sur_le_livre(env):
-    """Les articles déjà créés, archivés compris, mais pas les services. Une commande confirmée
-    avant la mise à jour garde, comme le veut Odoo, ce qu'elle avait à facturer jusqu'à sa
-    prochaine livraison."""
+    """Les articles déjà créés, archivés compris, mais pas les services, puis ce qui reste à
+    facturer sur les commandes en cours."""
     for societe in env["res.company"].search([]):
         if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
             societe._quinc_setup_facturation()
     env["product.template"].with_context(active_test=False, tracking_disable=True).search([
         ("type", "=", "consu"), ("invoice_policy", "!=", "delivery"),
     ]).invoice_policy = "delivery"
+    # Odoo ne revient pas de lui-même sur les commandes confirmées : sans cela, elles se
+    # factureraient sur les quantités commandées jusqu'à leur prochaine livraison. Une ligne
+    # déjà toute facturée avant d'être livrée reste soldée : il n'y a rien à rembourser.
+    lignes = env["sale.order.line"].search([
+        ("state", "=", "sale"), ("display_type", "=", False), ("product_id.type", "=", "consu"),
+    ]).filtered(lambda ligne: not (
+        ligne.qty_invoiced >= ligne.product_uom_qty and ligne.qty_invoiced > ligne.qty_delivered))
+    # Comme après une livraison : quantité, montants et états de facturation se recalculent.
+    lignes.modified(["qty_delivered"])

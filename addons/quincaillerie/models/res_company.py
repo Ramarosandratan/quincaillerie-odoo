@@ -240,14 +240,8 @@ class ResCompany(models.Model):
     def _quinc_setup_facturation(self):
         """Les marchandises se facturent sur les quantités livrées, par défaut de
         `product.template`. Comme pour les achats, on n'en pose pas un pour tous, qui vaudrait
-        aussi pour les services : on retire seulement un choix contraire."""
-        Defaut = self.env["ir.default"].sudo()
-        if Defaut._get("product.template", "invoice_policy") == "order":
-            Defaut.search([
-                ("field_id", "=", self.env["ir.model.fields"]._get(
-                    "product.template", "invoice_policy").id),
-                ("user_id", "=", False), ("company_id", "=", False),
-                ("condition", "=", False)]).unlink()
+        aussi pour les services : on retire celui qui s'y trouve."""
+        self.env["product.template"]._quinc_retire_politique_globale()
 
     def _quinc_setup_reassort(self):
         """Chaque magasin peut être réapprovisionné par l'autre, par les routes
