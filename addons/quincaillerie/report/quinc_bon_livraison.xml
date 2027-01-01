@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bon de livraison, signé par le client. Aucun prix, et ni note ni description : ce sont des
+     textes libres, où quelqu'un pourrait en avoir écrit un. -->
+<odoo>
+    <template id="report_bon_livraison">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Bon de livraison <span t-out="o.name"/></h2>
+                        <p t-if="o.state != 'done'">
+                            <strong>Livraison pas encore validée : quantités préparées.</strong>
+                        </p>
+                        <table style="width: 100%; margin: 4mm 0;">
+                            <tr>
+                                <td style="width: 50%; vertical-align: top;">
+                                    <strong>Magasin</strong>
+                                    <div t-out="o.picking_type_id.warehouse_id.name"/>
+                                    <t t-if="o.origin">
+                                        <strong>Commande</strong>
+                                        <div t-out="o.origin"/>
+                                    </t>
+                                    <strong>Date</strong>
+                                    <div t-if="o.state == 'done'" t-field="o.date_done"
+                                         t-options="{'widget': 'date'}"/>
+                                    <div t-else="" t-field="o.scheduled_date"
+                                         t-options="{'widget': 'date'}"/>
+                                </td>
+                                <td style="width: 50%; vertical-align: top;">
+                                    <strong>Client</strong>
+                                    <div t-if="o.partner_id" t-field="o.partner_id"
+                                         t-options="{'widget': 'contact', 'fields': ['name', 'address', 'phone'], 'no_marker': True}"/>
+                                </td>
+                            </tr>
+                        </table>
+                        <table class="table table-sm" name="articles">
+                            <thead>
+                                <tr>
+                                    <th>Article</th>
+                                    <th class="text-end" t-out="'Livré' if o.state == 'done' else 'Préparé'"/>
+                                    <th class="text-end">Reste à livrer</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="lignes[o.id]" t-as="ligne" style="page-break-inside: avoid;">
+                                    <td t-out="ligne['article'].display_name"/>
+                                    <td class="text-end">
+                                        <span t-out="ligne['livre']"
+                                              t-options="{'widget': 'float', 'decimal_precision': 'Product Unit of Measure'}"/>
+                                        <span t-out="ligne['unite'].name"/>
+                                    </td>
+                                    <td class="text-end">
+                                        <span t-out="ligne['reste']"
+                                              t-options="{'widget': 'float', 'decimal_precision': 'Product Unit of Measure'}"/>
+                                        <span t-out="ligne['unite'].name"/>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div style="border: 1px solid #333; padding: 4mm; margin-top: 10mm; page-break-inside: avoid;">
+                            <strong>Reçu par</strong>
+                            <table style="width: 100%; margin-top: 3mm;">
+                                <tr style="height: 30mm;">
+                                    <td style="width: 35%; vertical-align: top;">
+                                        Nom : <span t-out="o.quinc_recu_par or ''"/>
+                                    </td>
+                                    <td style="width: 25%; vertical-align: top;">
+                                        Date : <span t-if="o.quinc_recu_le" t-field="o.quinc_recu_le"/>
+                                    </td>
+                                    <td style="width: 40%; vertical-align: top;">Signature :</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_bon_livraison" model="ir.actions.report">
+        <field name="name">Bon de livraison</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">quincaillerie.report_bon_livraison</field>
+        <field name="report_file">quincaillerie.report_bon_livraison</field>
+        <field name="print_report_name">'Bon de livraison - %s' % object.name</field>
+        <field name="binding_model_id" ref="stock.model_stock_picking"/>
+        <field name="binding_type">report</field>
+        <field name="groups_id" eval="[Command.set([
+            ref('group_quinc_vendeur'), ref('group_quinc_magasinier')])]"/>
+    </record>
+</odoo>

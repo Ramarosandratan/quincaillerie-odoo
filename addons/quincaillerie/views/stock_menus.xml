@@ -61,6 +61,30 @@
         </field>
     </record>
 
+    <!-- Une livraison à un client : notre bon remplace celui d'Odoo, et on note qui a reçu. -->
+    <record id="view_quinc_bons_fiche_livraison" model="ir.ui.view">
+        <field name="name">stock.picking.form.quinc.livraison</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <button name="%(stock.action_report_delivery)d" position="attributes">
+                <attribute name="invisible" add="quinc_livraison_client" separator=" or "/>
+            </button>
+            <button name="%(stock.action_report_delivery)d" position="after">
+                <button name="%(action_report_bon_livraison)d" type="action"
+                        string="Bon de livraison"
+                        invisible="not quinc_livraison_client or state in ('draft', 'cancel')"/>
+            </button>
+            <xpath expr="//group/field[@name='origin']" position="after">
+                <field name="quinc_livraison_client" invisible="1"/>
+                <field name="quinc_recu_par" placeholder="Nom de la personne"
+                       invisible="not quinc_livraison_client or state in ('draft', 'cancel')"/>
+                <field name="quinc_recu_le"
+                       invisible="not quinc_livraison_client or state in ('draft', 'cancel')"/>
+            </xpath>
+        </field>
+    </record>
+
     <!-- Les vues d'Odoo, sans les lignes d'exemple : une liste vide y montrerait des
          bons et des personnes inventés, pris pour de vrais. -->
     <record id="view_quinc_bons_liste" model="ir.ui.view">

@@ -226,6 +226,48 @@ class TestScan(QuincInventaireCommon):
         self.env.invalidate_all()
         self.assertEqual(self._stock(self.article, self.mag1), 7)
 
+    def test_preparation_au_scan(self):
+        """Une commande de trois articles, livrée en deux fois."""
+        clou = self._cree_article("Clou test", barcode="SCAN-CLOU")
+        self._stocke(self.mag1, 10, self.vis)
+        self._stocke(self.mag1, 10, clou)
+        client = self.env["res.partner"].create(
+            {"name": "Client", "is_company": True, "credit_limit": 1e9})
+        commande = self._comme(self.env["sale.order"], self.vendeur1).create({
+            "partner_id": client.id, "order_line": [Command.create(
+                {"product_id": article.id, "product_uom_qty": quantite})
+                for article, quantite in ((self.article, 3), (self.vis, 2), (clou, 4))]})
+        commande.action_confirm()
+        commande = commande.with_env(self.env)
+        bon = commande.picking_ids
+        self.assertEqual(len(bon.move_ids), 3)
+
+        def livre():
+            self.env.invalidate_all()
+            return {ligne.product_id: ligne.qty_delivered for ligne in commande.order_line}
+
+        ecran = self._scanner(bon, self.magasinier1)
+        self._lit(ecran, self.article.barcode, 3)
+        self._lit(ecran, self.vis.barcode, 2)
+        self._lit(ecran, clou.barcode, 1)
+        self.assertEqual(
+            {m.product_id: sum(m.move_line_ids.mapped("qty_picked")) for m in bon.move_ids},
+            {self.article: 3, self.vis: 2, clou: 1})
+        self.assertEqual(ecran.pending_move_ids.product_id, clou)
+        confirmation = self._valide(ecran)
+        self.assertTrue(confirmation)
+        confirmation.process()
+        self.assertEqual(bon.state, "done")
+        self.assertEqual(livre(), {self.article: 3, self.vis: 2, clou: 1})
+        reliquat = bon.backorder_ids
+        self.assertEqual((reliquat.move_ids.product_id, reliquat.move_ids.product_uom_qty),
+                         (clou, 3))
+        ecran = self._scanner(reliquat, self.magasinier1)
+        self._lit(ecran, clou.barcode, 3)
+        self.assertIsNone(self._valide(ecran))
+        self.assertEqual(reliquat.state, "done")
+        self.assertEqual(livre(), {self.article: 3, self.vis: 2, clou: 4})
+
     def test_transfert_entre_magasins_par_scan(self):
         expedition, reception = self._transfert(
             self.mag2, self.mag1, self.article, 4, self.magasinier1)

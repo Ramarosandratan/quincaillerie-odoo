@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.exceptions import UserError, ValidationError
 
 from .ecriture_directe import (
     copie_directement, cree_directement, defauts_saisis, ecrit_directement, ecriture_directe,
@@ -14,6 +15,63 @@ class StockPicking(models.Model):
         string="Autre magasin", compute="_compute_quinc_autre_magasin")
     # Une colonne de liste n'affiche qu'un champ : celui-ci tient lieu de contact.
     quinc_contact = fields.Char(string="Contact", compute="_compute_quinc_contact")
+
+    quinc_livraison_client = fields.Boolean(
+        string="Livraison à un client", compute="_compute_quinc_livraison_client",
+        compute_sudo=True)
+    quinc_recu_par = fields.Char(
+        string="Reçu par", copy=False, tracking=True,
+        help="La personne qui a reçu la marchandise, comme sur le bon de livraison signé.")
+    quinc_recu_le = fields.Date(string="Reçu le", copy=False, tracking=True)
+
+    @api.depends("picking_type_id.code", "location_dest_id.usage")
+    def _compute_quinc_livraison_client(self):
+        for transfert in self:
+            transfert.quinc_livraison_client = (
+                transfert.picking_type_id.code == "outgoing"
+                and transfert.location_dest_id.usage == "customer")
+
+    @api.constrains("quinc_recu_par", "quinc_recu_le")
+    def _check_quinc_recu(self):
+        for transfert in self:
+            if (transfert.quinc_recu_par or transfert.quinc_recu_le) and (
+                    not transfert.quinc_livraison_client):
+                raise ValidationError(self.env._(
+                    "« %s » : on ne note qui a reçu la marchandise que sur une livraison à un "
+                    "client.", transfert.name))
+
+    def _quinc_lignes_du_bon(self):
+        """Par article et par unité, ce que remet cette livraison et ce qu'il restait à livrer
+        après elle : ses reliquats, même livrés depuis, pour qu'un bon réimprimé dise la même
+        chose. Avant la validation, ce qui est préparé."""
+        self.ensure_one()
+
+        def utiles(bons):
+            return bons.move_ids.filtered(lambda m: m.state != "cancel" and not m.scrapped)
+
+        suites = a_suivre = self.backorder_ids
+        while a_suivre:
+            a_suivre = a_suivre.backorder_ids - suites
+            suites |= a_suivre
+        lignes = {}
+
+        def ajoute(mouvement, livre, reste):
+            ligne = lignes.setdefault((mouvement.product_id, mouvement.product_uom), {
+                "article": mouvement.product_id, "unite": mouvement.product_uom,
+                "livre": 0, "reste": 0})
+            ligne["livre"] += livre
+            ligne["reste"] += reste
+
+        mouvements = utiles(self)
+        # Comme à la validation : dès qu'un article est marqué prêt, les autres ne partent pas.
+        partent = mouvements.filtered("picked") or mouvements
+        for mouvement in mouvements:
+            livre = mouvement.quantity if mouvement in partent else 0
+            ajoute(mouvement, livre, 0 if self.state == "done" else max(
+                0, mouvement.product_uom_qty - livre))
+        for mouvement in utiles(suites):
+            ajoute(mouvement, 0, mouvement.product_uom_qty)
+        return list(lignes.values())
 
     @api.depends("quinc_autre_magasin", "partner_id.display_name")
     def _compute_quinc_contact(self):
@@ -170,3 +228,25 @@ class StockPicking(models.Model):
         if {"location_id", "location_dest_id", "picking_type_id"} & vals.keys():
             self._quinc_verifie_emplacements()
         return resultat
+
+
+class ReportBonLivraison(models.AbstractModel):
+    _name = "report.quincaillerie.report_bon_livraison"
+    _description = "Bon de livraison"
+
+    @api.model
+    def _get_report_values(self, docids, data=None):
+        # Tout vient des droits de l'utilisateur, et rien des paramètres de l'adresse (`data`).
+        bons = self.env["stock.picking"].browse(docids)
+        bons.check_access("read")
+        autres = bons.filtered(lambda b: not b.quinc_livraison_client)
+        if autres:
+            raise UserError(self.env._(
+                "Un bon de livraison s'imprime pour une livraison à un client, ce que n'est "
+                "pas : %s.", ", ".join(autres.mapped("name"))))
+        return {
+            "doc_ids": docids,
+            "doc_model": "stock.picking",
+            "docs": bons,
+            "lignes": {bon.id: bon._quinc_lignes_du_bon() for bon in bons},
+        }

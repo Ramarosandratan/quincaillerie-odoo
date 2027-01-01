@@ -19,6 +19,7 @@
         "wizard/quinc_transfert_views.xml",
         "views/stock_quant_views.xml",
         "views/stock_orderpoint_views.xml",
+        "report/quinc_bon_livraison.xml",
         "views/stock_menus.xml",
         "views/vente_menus.xml",
         "report/quinc_planche_codes.xml",

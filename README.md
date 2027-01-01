@@ -254,8 +254,8 @@ Limites :
   à un article simple qui a déjà servi : le propriétaire s'en charge ;
 - **prix de vente, unités et réglages des articles sont réservés au propriétaire** : sur un article
   existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les taxes,
-  les unités de vente et d'achat, la famille, le type, le suivi, les routes et la règle de
-  facturation des achats ; ces champs sont grisés pour les autres sur la fiche article. Lui seul crée
+  les unités de vente et d'achat, la famille, le type, le suivi, les routes et les règles de
+  facturation des achats et des ventes ; ces champs sont grisés pour les autres sur la fiche article. Lui seul crée
   ou modifie une unité de mesure, une liste de prix ou un menu composé, et règle la méthode de coût,
   la valorisation, les comptes de stock, les routes et la famille parente d'une famille. Lui seul lance
   à la main le calcul des réassorts (`run_scheduler`). Un responsable crée un article avec son prix de
@@ -317,7 +317,15 @@ Limites :
 - **un bon ne désigne que les emplacements de son type d'opération** : hors propriétaire, ceux du
   magasin, le client ou le fournisseur du bon et le transit de la société. Le transit entre
   sociétés, un emplacement archivé ou d'une autre société sont refusés. Une sortie faite à la main,
-  sans commande, reste possible vers un client ou un fournisseur : elle n'entre dans aucune dette ;
+  sans commande, reste possible vers un client ou un fournisseur : elle n'entre dans aucune dette.
+  Les emplacements de stock d'un contact sont réservés au propriétaire, et une mise au rebut ne va
+  que dans un emplacement de rebut de la société ou du magasin ;
+- **une marchandise se facture sur les quantités livrées**, un service sur les quantités commandées.
+  Un article créé par un responsable suit toujours cette règle ; le propriétaire peut en choisir une
+  autre, article par article ou pour tous dans les réglages des ventes ;
+- **le bon de livraison** s'imprime depuis la livraison, sans aucun prix. Le magasinier ou le
+  responsable du magasin y note ensuite qui a reçu la marchandise, et quand ; le vendeur le lit sans
+  pouvoir l'écrire. Ce nom peut être corrigé, et l'historique de la livraison garde l'ancien ;
 - **une vente encaissée ne change plus**, sauf par le propriétaire : ni ses articles, ni ses prix, ni
   ses paiements. Un paiement s'enregistre seulement sur l'écran de caisse. Une erreur de moyen de
   paiement se corrige donc avec le propriétaire, et un remboursement se fait à la caisse : commencé

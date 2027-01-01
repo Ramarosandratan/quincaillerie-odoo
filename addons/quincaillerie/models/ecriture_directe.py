@@ -43,6 +43,8 @@ CHAMPS_SAISIS = {
         "location_id", "location_dest_id", "picking_type_id",
         # Ses articles : chaque mouvement est contrôlé à son tour.
         "move_ids", "move_ids_without_package",
+        # À qui la marchandise a été remise, même après la validation.
+        "quinc_recu_par", "quinc_recu_le",
     },
     "stock.move": {
         # Ce qui est demandé, et sa description.
@@ -94,6 +96,8 @@ CHAMPS_DU_BROUILLON = {
 # Ceux qu'aucun écran ne remplit par une valeur par défaut. Une quantité ainsi
 # fournie s'ajouterait aux mouvements qu'Odoo crée lui-même.
 CHAMPS_SANS_DEFAUT = {
+    # Le vendeur signerait sinon la livraison qu'Odoo crée pour sa commande.
+    "stock.picking": {"quinc_recu_par", "quinc_recu_le"},
     "stock.move": {"product_uom_qty", "quantity", "picked"},
     "stock.move.line": {"quantity", "picked"},
     "stock.scrap": {"scrap_qty"},
