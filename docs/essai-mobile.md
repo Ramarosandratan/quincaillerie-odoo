@@ -156,7 +156,7 @@ Constaté sur la base recréée, à la taille d'un écran d'ordinateur :
   défilement lui-même n'a pas été essayé).
 - À la clôture, le montant attendu est affiché avant le comptage.
 - Le champ d'envoi du reçu par courriel montre un exemple en anglais
-  (« e.g. john.doe@mail.com ») ; aucun envoi de courriel n'est configuré.
+  (« e.g. john.doe@example.com ») ; aucun envoi de courriel n'est configuré.
 
 ## Défauts constatés
 
