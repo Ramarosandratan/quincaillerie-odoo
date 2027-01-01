@@ -38,6 +38,18 @@
         <field name="quinc_warehouse_ids" model="stock.warehouse"
                search="[('code', '=', 'MAG1'), ('company_id', '=', ref('base.main_company'))]"/>
     </record>
+    <record id="demo_user_responsable2" model="res.users" context="{'no_reset_password': True}">
+        <field name="name">Responsable Magasin 2 (démonstration)</field>
+        <field name="login">responsable2</field>
+        <field name="password">responsable2</field>
+        <!-- Sans adresse e-mail, impossible d'ouvrir une caisse. -->
+        <field name="email">responsable2@example.com</field>
+        <field name="company_id" ref="base.main_company"/>
+        <field name="company_ids" eval="[Command.set([ref('base.main_company')])]"/>
+        <field name="groups_id" eval="[Command.set([ref('quincaillerie.group_quinc_responsable')])]"/>
+        <field name="quinc_warehouse_ids" model="stock.warehouse"
+               search="[('code', '=', 'MAG2'), ('company_id', '=', ref('base.main_company'))]"/>
+    </record>
     <record id="demo_user_proprietaire" model="res.users" context="{'no_reset_password': True}">
         <field name="name">Propriétaire (démonstration)</field>
         <field name="login">patron</field>

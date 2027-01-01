@@ -10,6 +10,16 @@ from .test_facture_reglement import QuincFactureCommon
 class TestFinDeJournee(QuincFactureCommon):
     MONTANTS = ("caisse", "ecarts", "reglements", "total_a_trouver", "nouveaux_credits")
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Les ventes de la démonstration datent du jour de son installation : on les écarte.
+        paiements = cls.env["account.payment"].search([
+            ("journal_id.quinc_warehouse_id", "!=", False)])
+        paiements.action_draft()
+        paiements.action_cancel()
+        cls.env["sale.order"].search([]).date_order = "2020-01-01"
+
     def _fiche(self, utilisateur, **valeurs):
         fiche = self._comme(self.env["quinc.fin.de.journee"], utilisateur).create(valeurs)
         self.env.flush_all()

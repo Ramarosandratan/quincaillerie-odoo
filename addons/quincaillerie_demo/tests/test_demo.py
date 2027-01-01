@@ -2,11 +2,13 @@ from odoo.tests import tagged
 
 from odoo.addons.quincaillerie.tests.common import QuincCommon
 from odoo.addons.quincaillerie_demo.hooks import _nom_de_la_societe
+from odoo.addons.quincaillerie_demo.ventes import jeu_de_ventes
 
 LOGINS = {
     "demo_user_vendeur1": ("vendeur1", "quincaillerie.group_quinc_vendeur", ["MAG1"]),
     "demo_user_vendeur2": ("vendeur2", "quincaillerie.group_quinc_vendeur", ["MAG2"]),
     "demo_user_responsable1": ("responsable1", "quincaillerie.group_quinc_responsable", ["MAG1"]),
+    "demo_user_responsable2": ("responsable2", "quincaillerie.group_quinc_responsable", ["MAG2"]),
     "demo_user_proprietaire": ("patron", "quincaillerie.group_quinc_proprietaire", []),
     "demo_user_magasinier1": ("magasinier1", "quincaillerie.group_quinc_magasinier", ["MAG1"]),
     "demo_user_magasinier2": ("magasinier2", "quincaillerie.group_quinc_magasinier", ["MAG2"]),
@@ -89,12 +91,14 @@ class TestDemo(QuincCommon):
         tiers = self.env["res.partner"].browse(ids) - comptes.partner_id
         clients = tiers.filtered("customer_rank")
         fournisseurs = tiers.filtered("supplier_rank")
-        self.assertEqual((len(clients), len(fournisseurs)), (6, 4))
-        self.assertEqual(len(clients.filtered("is_company")), 3)
+        self.assertEqual((len(clients), len(fournisseurs)), (7, 4))
+        self.assertEqual(len(clients.filtered("is_company")), 4)
         for tiers_ in tiers:
             self.assertRegex(tiers_.name, r" \(ficti(f|fs|ve)\)$")
             self.assertEqual(tiers_.city, "Antananarivo", tiers_.name)
             self.assertEqual(tiers_.country_id, self.env.ref("base.mg"), tiers_.name)
+            self.assertFalse(tiers_.phone or tiers_.mobile, tiers_.name)
+            self.assertRegex(tiers_.email or "x@example.com", r"@example\.com$", tiers_.name)
 
     def test_utilisateurs_de_demo(self):
         v1 = self.env.ref("quincaillerie_demo.demo_user_vendeur1")
@@ -186,3 +190,72 @@ class TestDemo(QuincCommon):
             ligne.product_uom._compute_price(ligne.price_unit, ligne.product_id.uom_id)
             > ligne.product_id.standard_price
             for ligne in commande.order_line))
+
+    # --- Clients professionnels ---
+
+    def _pro(self, numero):
+        return self.env.ref(f"quincaillerie_demo.demo_client_pro{numero}")
+
+    def _commandes(self, *etats):
+        return self.env["sale.order"].search([
+            ("partner_id", "in", [self._pro(n).id for n in range(1, 5)]),
+            ("state", "in", etats)])
+
+    def test_plafonds_et_tarifs_des_professionnels(self):
+        clients = self.env["res.partner"].union(*(self._pro(n) for n in range(1, 5)))
+        self.assertTrue(all(client.credit_limit > 0 for client in clients))
+        pro = clients.filtered(
+            lambda c: c.property_product_pricelist == self.company.quinc_tarif_pro_id)
+        self.assertEqual(pro, self._pro(1) | self._pro(2))
+        self.assertEqual((clients - pro).property_product_pricelist,
+                         self.company.quinc_tarif_public_id)
+        # Un seul est proche de son plafond, sans le dépasser.
+        proches = clients.filtered(
+            lambda c: 0.8 * c.credit_limit <= c.quinc_dette <= c.credit_limit)
+        self.assertEqual(proches, self._pro(2))
+
+    def test_devis_pret_a_confirmer(self):
+        devis = self._commandes("draft", "sent")
+        self.assertEqual(len(devis), 1)
+        self.assertEqual(devis.warehouse_id, self._magasin("MAG1"))
+        self.assertEqual(devis.pricelist_id, self.company.quinc_tarif_pro_id)
+        for ligne in devis.order_line:
+            self.assertEqual(ligne.price_unit * (1 - ligne.discount / 100),
+                             round(ligne.product_id.list_price * 0.95))
+        # Le vendeur du magasin le confirme sans dépasser le plafond.
+        vendeur = self.env.ref("quincaillerie_demo.demo_user_vendeur1")
+        self.env.invalidate_all()
+        devis.with_user(vendeur).action_confirm()
+        self.assertEqual(devis.state, "sale")
+
+    def test_commande_livree_en_partie_et_reglee_en_partie(self):
+        commande = self._commandes("sale")
+        responsable = self.env.ref("quincaillerie_demo.demo_user_responsable1")
+        self.assertEqual((commande.partner_id, commande.warehouse_id, commande.create_uid),
+                         (self._pro(2), self._magasin("MAG1"), responsable))
+        self.assertEqual(commande.delivery_status, "partial")
+        self.assertEqual(sorted(commande.picking_ids.mapped("state")), ["assigned", "done"])
+        facture = commande.invoice_ids
+        self.assertEqual((len(facture), facture.state, facture.payment_state,
+                          facture.quinc_warehouse_id),
+                         (1, "posted", "partial", self._magasin("MAG1")))
+        for ligne in commande.order_line:
+            self.assertEqual(ligne.qty_invoiced, ligne.qty_delivered)
+        self.assertLess(0, facture.amount_residual)
+        paiement = self.env["account.payment"].search([("partner_id", "=", self._pro(2).id)])
+        self.assertEqual(paiement.journal_id.quinc_warehouse_id, self._magasin("MAG1"))
+        self.assertEqual(paiement.amount, facture.amount_total - facture.amount_residual)
+
+    def test_ventes_dans_la_langue_du_responsable(self):
+        if not self.env["res.lang"].search_count([("code", "=", "fr_FR")]):
+            self.skipTest("Français non installé.")
+        messages = " ".join(str(m) for m in self._commandes(
+            "sale").picking_ids.message_ids.mapped("body"))
+        self.assertIn("transfert a été créé", messages)
+        self.assertNotIn("This transfer", messages)
+
+    def test_ventes_creees_une_seule_fois(self):
+        """La mise à jour d'une démonstration déjà servie n'y ajoute rien."""
+        avant = self.env["sale.order"].search([])
+        jeu_de_ventes(self.env)
+        self.assertEqual(self.env["sale.order"].search([]), avant)
