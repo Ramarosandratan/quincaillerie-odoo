@@ -7,3 +7,10 @@ access_quinc_inventory_conflict_magasinier,Stock modifié depuis un comptage : m
 access_quinc_inventory_warning_magasinier,Articles déjà comptés : magasinier,stock.model_stock_inventory_warning,group_quinc_magasinier,1,1,1,0
 access_quinc_orderpoint_responsable,Seuils minimum : responsable,stock.model_stock_warehouse_orderpoint,group_quinc_responsable,1,1,1,1
 access_quinc_pos_category_magasinier,Familles de caisse : planche de codes du magasinier,point_of_sale.model_pos_category,group_quinc_magasinier,1,0,0,0
+access_quinc_partner_responsable,Clients et leur tarif : responsable,base.model_res_partner,group_quinc_responsable,1,1,1,0
+access_quinc_remise_maximum_proprietaire,Remise maximum du responsable : propriétaire,model_quinc_remise_maximum,group_quinc_proprietaire,1,1,1,0
+access_quinc_regle_ancienne_proprietaire,Anciennes règles de tarif : propriétaire,model_quinc_regle_ancienne,group_quinc_proprietaire,1,0,0,0
+access_quinc_account_payment_vendeur,Paiements : lecture du vendeur (ceux de son magasin),account.model_account_payment,group_quinc_vendeur,1,0,0,0
+access_quinc_reglement_responsable,Saisie d'un règlement : responsable,model_quinc_reglement,group_quinc_responsable,1,1,1,0
+access_quinc_credit_en_cours_vendeur,Crédits en cours : lecture du vendeur (ceux de son magasin),model_quinc_credit_en_cours,group_quinc_vendeur,1,0,0,0
+access_quinc_fin_de_journee_responsable,Fin de journée : responsable,model_quinc_fin_de_journee,group_quinc_responsable,1,1,1,0

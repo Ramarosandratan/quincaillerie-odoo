@@ -311,7 +311,8 @@ class TestFluxSansPrixDachat(QuincSecurityCommon):
             self.env["pos.order"].browse(action["res_id"]), self.responsable1).lines)
 
     def _commande_vente(self, quantite):
-        client = self.env["res.partner"].create({"name": "Client test"})
+        client = self.env["res.partner"].create(
+            {"name": "Client test", "credit_limit": 10000000})
         devis = self.env["sale.order"].with_user(self.vendeur1).create({
             "partner_id": client.id,
             "warehouse_id": self.mag1.id,
@@ -323,7 +324,8 @@ class TestFluxSansPrixDachat(QuincSecurityCommon):
         return devis.sudo()
 
     def test_devis_et_livraison(self):
-        client = self.env["res.partner"].create({"name": "Client test"})
+        client = self.env["res.partner"].create(
+            {"name": "Client test", "credit_limit": 10000000})
         devis = self.env["sale.order"].with_user(self.vendeur1).create({
             "partner_id": client.id,
             "warehouse_id": self.mag1.id,
@@ -1115,7 +1117,8 @@ class TestVendeurEtStock(QuincSecurityCommon):
 
     def _devis_confirme(self):
         devis = self.env["sale.order"].with_user(self.vendeur1).create({
-            "partner_id": self.env["res.partner"].create({"name": "Client test"}).id,
+            "partner_id": self.env["res.partner"].create(
+                {"name": "Client test", "credit_limit": 10000000}).id,
             "warehouse_id": self.mag1.id,
             "order_line": [Command.create(
                 {"product_id": self.article.id, "product_uom_qty": 5})],

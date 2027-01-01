@@ -106,7 +106,8 @@ Réponse :
 
 ## 21. Un vendeur doit-il pouvoir encaisser le devis préparé par un autre vendeur ?
 
-Aujourd'hui la caisse le refuse.
+Aujourd'hui oui, dans le même magasin : chacun y voit, modifie, annule et encaisse les devis de ses
+collègues. Le devis de l'autre magasin reste invisible.
 
 Réponse : 
 
@@ -120,5 +121,114 @@ Réponse :
 
 Renommer une famille d'articles, modifier les conditionnements, retirer un article de la vente ou
 de la caisse : aujourd'hui il le peut, et cela vaut pour les deux magasins.
+
+Réponse :
+
+## Les clients professionnels
+
+Les questions 4, 5 et 8 posent le sujet. Celles-ci portent sur ce que l'application fait
+**aujourd'hui** ; à chaque fois, ce que changer voudrait dire.
+
+## 24. Quels plafonds de crédit, et qui les décide ?
+
+Aujourd'hui, vous seul accordez un plafond, client par client, et il vaut pour les deux magasins.
+Sans plafond, il est de 0 : tout crédit demande l'accord d'un responsable. Ceux de la démonstration
+(600 000 à 2 000 000 Ar) sont inventés.
+Il nous faut la liste des clients et leurs montants. Laisser le responsable fixer un plafond, ou en
+mettre un par défaut pour tous, se règle, mais le contrôle s'affaiblit.
+
+Réponse : 
+
+## 25. Jusqu'où un responsable peut-il dépasser un plafond ?
+
+Aujourd'hui, sans limite : il valide, et son nom et la date sont gardés. Vous ne recevez pas d'alerte.
+Fixer un maximum, au-delà duquel vous seul validez, demande un petit développement.
+
+Réponse : 
+
+## 26. Quelle remise un responsable peut-il accorder ?
+
+Aujourd'hui 10 % au plus sous le tarif du client, à la caisse comme sur un devis ; au-delà, c'est vous.
+Vous changez ce chiffre vous-même, en un geste. Le vendeur n'accorde rien. Une remise accordée sur
+une ligne reste si le vendeur change ensuite la quantité : l'empêcher demande un développement.
+
+Réponse : 
+
+## 27. Quel écart entre le prix public et le prix professionnel ?
+
+Aujourd'hui 5 % de moins sur tous les articles. Le responsable choisit quel client est professionnel.
+Un autre pourcentage, ou un pourcentage par famille (le ciment, le fer…), se règle sans
+développement.
+
+Réponse : 
+
+## 28. Qui encaisse les clients à crédit, et où va cet argent ?
+
+Aujourd'hui, le responsable du magasin, sur la facture, dans des « règlements clients » séparés de la
+caisse : il faut donc une deuxième boîte pour cet argent. Permettre au vendeur d'encaisser donnerait
+à plus de monde la main sur les dettes. Le moyen de paiement (espèces, chèque, MVola…) n'est qu'une
+note dans « Référence » : les totaux par moyen demandent un développement.
+
+Réponse : 
+
+## 29. Quel délai de paiement accordez-vous ?
+
+Aujourd'hui aucun : une facture est due le jour même, et compte en retard dès le lendemain dans
+« Crédits en cours ». Un délai (15 jours, 30 jours, fin de mois) se règle, pour tous ou par client.
+Faut-il bloquer un client trop en retard ? Aujourd'hui, seul le plafond bloque.
+
+Réponse : 
+
+## 30. La livraison est-elle payante ?
+
+Aujourd'hui, rien n'est facturé pour la livraison. Si elle est payante, on ajoute un article
+« Livraison » au devis : à prix fixe c'est immédiat ; selon la distance ou le poids, il faut en écrire la
+règle.
+
+Réponse : 
+
+## 31. Prenez-vous des acomptes ?
+
+Aujourd'hui, vous seul pouvez en enregistrer un, et vous seul encaissez ensuite le devis à la caisse.
+S'ils sont courants, il faut ouvrir ce geste au responsable, avec un contrôle à développer.
+
+Réponse : 
+
+## 32. Le vendeur peut-il créer un client ?
+
+Aujourd'hui non : le responsable crée la fiche. Le vendeur ne peut donc pas faire de devis à un
+nouveau client sans lui. L'ouvrir est simple ; le tarif et le plafond resteraient réservés.
+
+Réponse : 
+
+## 33. Faut-il refuser d'annuler une commande déjà livrée ?
+
+Aujourd'hui, le vendeur ou le responsable du magasin peut annuler une commande confirmée, **même
+livrée, en tout ou en partie**. Ce qui est livré reste dans la dette du client, mais la commande
+annulée ne peut plus être facturée. Le mode d'emploi demande de faire d'abord le « Retour », ou la
+facture ; rien n'y oblige. Une facture ou un règlement, en revanche, ne s'annule que par vous.
+Refuser l'annulation après livraison, ou la réserver au responsable, demande un petit développement.
+
+Réponse : 
+
+## 34. Le nom de celui qui reçoit la marchandise suffit-il ?
+
+Aujourd'hui, le client signe le bon papier, et le magasinier recopie le nom et la date. Ce nom peut
+être corrigé ; l'ancien reste dans l'historique. Une signature sur le téléphone ou une photo du bon
+signé demandent un développement.
+
+Réponse : 
+
+## 35. Le magasinier peut-il voir la référence d'une commande chez le fournisseur ?
+
+Aujourd'hui, elle est cachée dans le nom des documents, mais peut se lire dans certains messages.
+Elle ne dit aucun prix. La cacher partout demande un développement.
+
+Réponse : 
+
+## 36. Un vendeur peut-il reprendre un article sans son ticket ?
+
+Aujourd'hui oui, seul (jamais mélangé à une vente), et au plus au prix du tarif. Le risque : reprendre
+un article qui n'a pas été acheté ici. Le réserver au responsable demande un petit développement.
 
 Réponse : 

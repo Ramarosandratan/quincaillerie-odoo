@@ -1,5 +1,7 @@
 from contextlib import contextmanager
 
+from lxml import etree
+
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, tagged
@@ -77,6 +79,99 @@ class QuincTransfertCommon(QuincAchatsCommon):
 
 @tagged("post_install", "-at_install")
 class TestTransfert(QuincTransfertCommon):
+    def test_transfert_nomme_l_autre_magasin(self):
+        expedition, reception = self._demande()
+        for bon, utilisateur, autre in (
+                (expedition, self.magasinier2, self.mag1), (reception, self.magasinier1, self.mag2),
+                (expedition, self.responsable2, self.mag1), (reception, self.vendeur1, self.mag2),
+                (expedition, self.patron, self.mag1)):
+            with self.subTest(bon=bon.name, utilisateur=utilisateur.login):
+                self.env.invalidate_all()
+                self.assertEqual(
+                    self._comme(bon, utilisateur).quinc_autre_magasin, autre.name)
+        # Le nom est donné, le bon de l'autre magasin reste fermé.
+        self.env.invalidate_all()
+        for bon, utilisateur in ((expedition, self.magasinier1), (reception, self.magasinier2)):
+            with self.subTest(utilisateur=utilisateur.login), self.assertRaises(AccessError):
+                self._comme(bon, utilisateur).read(["quinc_autre_magasin"])
+
+    def test_autre_magasin_sur_reliquat_et_retour(self):
+        expedition, reception = self._demande()
+        mouvement = self._comme(expedition.move_ids, self.magasinier2)
+        mouvement.quantity = 3
+        mouvement.picked = True
+        self._comme(expedition, self.magasinier2).with_context(
+            skip_backorder=True, picking_ids_not_to_backorder=[]).button_validate()
+        reliquat = self._en_cours(expedition) - reception
+        self.assertEqual(reliquat.quinc_autre_magasin, self.mag1.name)
+        retour = self._assistant_de_retour(expedition, self.magasinier2, 1)
+        self.assertEqual(retour.quinc_autre_magasin, self.mag1.name)
+
+    def test_autre_magasin_vide_hors_transfert(self):
+        livraison = self.env["stock.picking"].create({
+            "picking_type_id": self.mag1.out_type_id.id,
+            "location_id": self.mag1.lot_stock_id.id,
+            "location_dest_id": self.env.ref("stock.stock_location_customers").id,
+            "move_ids": [Command.create({
+                "name": "Sortie", "product_id": self.article.id, "product_uom_qty": 1,
+                "location_id": self.mag1.lot_stock_id.id,
+                "location_dest_id": self.env.ref("stock.stock_location_customers").id})]})
+        livraison.action_confirm()
+        self.assertFalse(self._comme(livraison, self.magasinier1).quinc_autre_magasin)
+        # Comme la livraison d'une commande : avec un groupe d'approvisionnement.
+        groupe = self.env["procurement.group"].create({"name": "Commande"})
+        livraison.move_ids.group_id = groupe
+        self.assertEqual(livraison.group_id, groupe)
+        self.env.invalidate_all()
+        self.assertFalse(self._comme(livraison, self.magasinier1).quinc_autre_magasin)
+
+    def test_autre_magasin_vide_sur_un_brouillon(self):
+        """Ce que l'écran envoie avant d'enregistrer ne désigne aucun transfert."""
+        _expedition, reception = self._demande()
+        brouillon = self._comme(self.env["stock.picking"], self.magasinier1).new({
+            "group_id": reception.group_id.id,
+            "picking_type_id": self.mag1.in_type_id.id,
+            "location_id": self.transit.id,
+            "location_dest_id": self.mag1.lot_stock_id.id})
+        self.assertEqual(brouillon.group_id, reception.group_id)
+        self.assertFalse(brouillon.quinc_autre_magasin)
+
+    def test_contact_de_la_liste(self):
+        expedition, reception = self._demande()
+        self.assertEqual(
+            self._comme(expedition, self.magasinier2).quinc_contact, self.mag1.name)
+        self.assertEqual(
+            self._comme(reception, self.magasinier1).quinc_contact, self.mag2.name)
+        commande = self._commande(self.fournisseur, self.mag1, [
+            (self.article, 1, self.unite, 1500)])
+        self.assertEqual(
+            self._comme(commande.picking_ids, self.magasinier1).quinc_contact,
+            self.fournisseur.display_name)
+
+    def test_autre_magasin_sur_les_ecrans(self):
+        for xmlid, mode in (
+                ("quincaillerie.view_quinc_bons_liste", "list"),
+                ("quincaillerie.view_quinc_bons_cartes", "kanban"),
+                ("stock.view_picking_form", "form")):
+            arch = etree.fromstring(self._comme(
+                self.env["stock.picking"], self.magasinier1).get_view(
+                    self.env.ref(xmlid).id, mode)["arch"])
+            with self.subTest(vue=xmlid):
+                self.assertTrue(arch.xpath("//field[@name='quinc_autre_magasin']"))
+                self.assertTrue(arch.xpath(
+                    "//field[@name='partner_id'][@invisible='quinc_autre_magasin']"))
+
+    def test_une_seule_colonne_contact(self):
+        """Sur les listes du magasin, l'autre magasin est à la place du contact."""
+        arch = etree.fromstring(self._comme(
+            self.env["stock.picking"], self.magasinier1).get_view(
+                self.env.ref("quincaillerie.view_quinc_bons_liste").id, "list")["arch"])
+        colonnes = [c.get("name") for c in arch.xpath("/list/field")
+                    if c.get("column_invisible") not in ("True", "1")]
+        self.assertIn("quinc_contact", colonnes)
+        self.assertNotIn("partner_id", colonnes)
+        self.assertNotIn("quinc_autre_magasin", colonnes)
+
     def test_demande_cree_expedition_et_reception(self):
         expedition, reception = self._demande()
         stock1, stock2 = self.mag1.lot_stock_id, self.mag2.lot_stock_id

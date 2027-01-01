@@ -14,13 +14,19 @@ from .res_company import QUINC_SHOPS
 
 GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 
+# Les comptes où vont les ventes et les achats d'un article.
+CHAMPS_COMPTABLES = {
+    "property_account_income_id", "property_account_expense_id",
+    "property_account_creditor_price_difference"}
+
 # Sur un article existant : son prix de vente, et ce qui change son stock, son achat
 # ou son coût dans les deux magasins.
 CHAMPS_RESERVES = {
     "list_price", "lst_price", "uom_id", "uom_po_id", "tracking", "purchase_method",
-    "route_ids", "is_storable", "type", "categ_id",
+    "route_ids", "is_storable", "type", "categ_id", "taxes_id", "supplier_taxes_id",
+    "invoice_policy",
     # La fiche d'une variante : en changer changerait tout ce qui précède.
-    "product_tmpl_id"}
+    "product_tmpl_id"} | CHAMPS_COMPTABLES
 
 CLE_ARTICLES_NEUFS = "quinc_articles_neufs"
 
@@ -105,6 +111,66 @@ class ProductTemplate(models.Model):
     _inherit = "product.template"
 
     standard_price = fields.Float(groups=GROUPE_PROPRIETAIRE)
+    quinc_reglages_reserves = fields.Boolean(
+        compute="_compute_quinc_reglages_reserves",
+        help="Article existant dont l'utilisateur ne change ni le prix ni les réglages : "
+             "ses écrans les grisent.")
+
+    @api.depends_context("uid")
+    def _compute_quinc_reglages_reserves(self):
+        reserves = not _decide_seul(self.env)
+        for fiche in self:
+            fiche.quinc_reglages_reserves = reserves and bool(fiche._origin)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Odoo ajoute les taxes des autres sociétés après avoir créé l'article.
+        fiches = super(ProductTemplate, _pour_creation(self)).create(vals_list)
+        # Un article neuf suit la règle du projet, d'où que vienne un autre choix.
+        _verifie_champs_reserves(
+            fiches.filtered(lambda f: f.type == "consu").with_context(
+                **{CLE_ARTICLES_NEUFS: None}),
+            {"invoice_policy": self._quinc_politique_de_facturation()}, {"invoice_policy"})
+        _verifie_champs_reserves(
+            fiches.with_context(**{CLE_ARTICLES_NEUFS: None}),
+            {champ: self._fields[champ].get_company_dependent_fallback(self)
+             for champ in CHAMPS_COMPTABLES}, CHAMPS_COMPTABLES)
+        return fiches.with_env(self.env)
+
+    @api.model
+    def _quinc_politique_de_facturation(self):
+        """Ce qui se facture pour une marchandise : les quantités livrées, sauf si le
+        propriétaire a choisi autre chose pour tous dans les réglages."""
+        return self.env["ir.default"].sudo()._get(
+            "product.template", "invoice_policy") or "delivery"
+
+    @api.model
+    def _quinc_retire_politique_globale(self):
+        """Retire la valeur par défaut posée pour tous : elle vaudrait aussi pour les services.
+        Sans elle, une marchandise se facture sur les quantités livrées, un service sur la
+        commande."""
+        self.env["ir.default"].search([
+            ("field_id", "=", self.env["ir.model.fields"]._get(
+                "product.template", "invoice_policy").id),
+            ("user_id", "=", False), ("company_id", "=", False),
+            ("condition", "=", False)]).unlink()
+
+    @api.depends("type")
+    def _compute_invoice_policy(self):
+        # Un service reste facturé sur la commande, comme dans Odoo : personne n'en valide
+        # la livraison.
+        super()._compute_invoice_policy()
+        politique = self._quinc_politique_de_facturation()
+        for fiche in self:
+            fiche.invoice_policy = politique if fiche.type == "consu" else "order"
+
+    def copy_data(self, default=None):
+        vals_list = super().copy_data(default=default)
+        if not _decide_seul(self.env):
+            for vals in vals_list:
+                for champ in ({"invoice_policy"} | CHAMPS_COMPTABLES) - (default or {}).keys():
+                    vals.pop(champ, None)
+        return vals_list
 
     def write(self, vals):
         _verifie_archivage(self, vals)
@@ -254,6 +320,19 @@ class ProductProduct(models.Model):
             code = code12 + self._quinc_ean13_checksum(code12)
             if not any(u.search_count([("barcode", "=", code)], limit=1) for u in usages):
                 return code
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = "res.config.settings"
+
+    # Ce que l'écran des réglages annonce tant que rien n'y est choisi.
+    default_invoice_policy = fields.Selection(default="delivery")
+
+    def set_values(self):
+        resultat = super().set_values()
+        if self.default_invoice_policy == "delivery":
+            self.env["product.template"]._quinc_retire_politique_globale()
+        return resultat
 
 
 class ReportPlancheCodes(models.AbstractModel):

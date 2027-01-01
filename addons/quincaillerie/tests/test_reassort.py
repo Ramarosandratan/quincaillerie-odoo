@@ -286,7 +286,8 @@ class TestSeuilsProteges(QuincSeuilsCommon):
     def _devis(self, article):
         """Un devis de 2 unités, fait par le vendeur."""
         return self._comme(self.env["sale.order"], self.vendeur1).create({
-            "partner_id": self.env["res.partner"].create({"name": "Client test"}).id,
+            "partner_id": self.env["res.partner"].create(
+                {"name": "Client test", "credit_limit": 10000000}).id,
             "warehouse_id": self.mag1.id,
             "order_line": [Command.create({"product_id": article.id, "product_uom_qty": 2})]})
 
@@ -369,13 +370,11 @@ class TestSeuilsProteges(QuincSeuilsCommon):
                                      temoin.order_line.date_planned.date())
 
     def test_planificateur_sans_valeur_de_l_appelant(self):
-        """`run_scheduler` est une méthode publique."""
-        for utilisateur in (self.magasinier1, self.responsable1):
-            with self.subTest(utilisateur=utilisateur.login):
-                article = self._article_automatique(utilisateur.login)
-                self._comme(self.env["procurement.group"], utilisateur).with_context(
-                    **self._contexte_force()).run_scheduler(company_id=self.company.id)
-                self._verifie_achat_simple(article, 26)
+        """`run_scheduler` est une méthode publique, réservée au propriétaire."""
+        article = self._article_automatique("Par le propriétaire")
+        self._comme(self.env["procurement.group"], self.patron).with_context(
+            **self._contexte_force()).run_scheduler(company_id=self.company.id)
+        self._verifie_achat_simple(article, 26)
 
     def test_service_achete_sans_valeur_de_l_appelant(self):
         """Un service sous-traité s'achète à la confirmation du devis, sans seuil."""

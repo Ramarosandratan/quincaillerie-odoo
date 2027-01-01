@@ -10,3 +10,14 @@ from . import test_reassort
 from . import test_etiquettes
 from . import test_valeurs_par_defaut
 from . import test_decisions_proprietaire
+from . import test_catalogue_reserve
+from . import test_credit
+from . import test_livraison_client
+from . import test_ventes_magasin
+from . import test_tarifs
+from . import test_facture_reglement
+from . import test_credits_en_cours
+from . import test_fin_de_journee
+from . import test_monnaie
+from . import test_noms_affiches
+from . import test_liens_illisibles

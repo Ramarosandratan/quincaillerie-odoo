@@ -1,5 +1,8 @@
-"""Nom de la société, codes-barres, stock et achats de démonstration, posés à l'installation."""
+"""Nom de la société, codes-barres, stock, achats et ventes de démonstration, posés à
+l'installation."""
 from .achats import RUPTURES_MAG2, jeu_d_achats
+from .ventes import jeu_de_ventes
+
 
 def post_init_hook(env):
     _nom_de_la_societe(env)
@@ -12,6 +15,7 @@ def post_init_hook(env):
     _langue_des_comptes(env)
     # En dernier : les comptes de démonstration ont alors leur langue.
     jeu_d_achats(env, articles)
+    jeu_de_ventes(env)
 
 
 def _nom_de_la_societe(env):

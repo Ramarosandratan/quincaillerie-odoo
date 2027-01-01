@@ -83,11 +83,10 @@ C'est la seule façon de faire passer de la marchandise d'un magasin à l'autre.
 ### Compter le stock (inventaire)
 
 1. « Inventaire ». Les articles sont rangés par famille : touchez une famille.
-2. Faites glisser vers la gauche, touchez la case **« Compté »** de l'article et tapez ce que vous
-   avez compté. « Théorique » est ce que l'ordinateur croit.
-3. Touchez **« Enregistrer »** en haut.
-4. Relisez : toucher ailleurs dans le tableau ouvre la saisie d'une autre ligne avec « 0,00 ».
-   Ne tapez rien si vous ne voulez pas la compter.
+2. **Sur un téléphone**, chaque article est une carte : touchez **« Compter »**, tapez ce que vous avez
+   compté, « Enregistrer ». « Théorique » est ce que l'ordinateur croit.
+3. **Sur un ordinateur**, c'est un tableau : touchez la case **« Compté »** de l'article, tapez, puis
+   « Enregistrer » en haut. Une case laissée vide ne compte rien.
 
 Vous n'avez pas de bouton « Appliquer » quand il y a un écart : **le responsable le valide**.
 Le stock ne change pas avant.
@@ -109,7 +108,7 @@ toucher avant de lire).
    reliquat ? » comme ci-dessus.
 
 En cas d'erreur, la corbeille annule ce qui a été lu. Un article qui n'est pas sur le bon est
-refusé. Quelques messages restent en anglais (« Product not demanded » : article pas prévu).
+refusé. L'écran dit alors « Article non prévu sur ce bon ».
 
 **Compter :** « Scanner », puis « Inventaire » ; lisez les articles ou tapez la quantité au
 crayon. Le stock ne change qu'après l'accord du responsable.
@@ -144,10 +143,13 @@ Vous faites tout ce que fait le [magasinier](#magasinier), plus ce qui suit.
 ### Valider les écarts d'inventaire
 
 1. « Inventaire », loupe, flèche ▾, filtre **« Écarts à valider »**.
-2. Ouvrez la famille, faites glisser vers la gauche. Vérifiez « Théorique », « Compté », « Écart »
-   et « Compteur » (qui a compté).
+2. Vérifiez « Théorique », « Compté » et « Écart » : sur la carte de l'article (téléphone), ou dans le
+   tableau de la famille (ordinateur), où « Compteur » dit aussi qui a compté.
 3. Doute ? Recomptez avant.
 4. **« Appliquer »** : le stock prend la quantité comptée. « Effacer » abandonne le comptage.
+
+**Plusieurs écarts d'un coup** : les lignes que vous n'avez pas le droit de modifier, comme celles de
+l'autre magasin, sont laissées de côté **sans message**. Vérifiez ensuite qu'il ne reste rien à valider.
 
 Une liste devenue vide peut afficher « Votre stock est actuellement vide » : c'est seulement que
 plus aucun écart n'attend. Retirez le filtre.
@@ -226,7 +228,8 @@ n'est envoyé sans votre confirmation. Les autres ne peuvent plus modifier ce se
 | Voir et changer les coûts | ils vous préviennent |
 | Changer le prix de vente d'un article existant, ou le supplément de prix d'une variante | ils vous proposent un prix ; le responsable fixe celui d'un article qu'il crée |
 | Changer, sur un article existant : l'unité de vente ou d'achat, la famille, le type, le suivi du stock, les routes, la règle de facturation des achats | ils vous le demandent |
-| Créer ou modifier une unité de mesure ; changer la méthode de coût ou les comptes de stock d'une famille | ils vous le demandent |
+| Créer ou modifier une unité de mesure ; changer la méthode de coût, les comptes, la famille parente, les routes ou la stratégie d'enlèvement d'une famille | ils vous le demandent |
+| Choisir les comptes d'un article | ils vous le demandent |
 | Corriger un document validé | « Retour », ou comptage validé par le responsable |
 | « Annuler l'ajustement » d'un inventaire | refaire un comptage |
 | Dupliquer une réception d'achat, une livraison de vente ou un transfert | saisir un nouveau document |
@@ -261,7 +264,8 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 
 - un devis qui a un **retour ou un article ajouté en attente** ne peut pas être annulé par vous :
   demandez au magasinier ;
-- à la caisse, vous ne pouvez pas encore encaisser un devis dont le vendeur est un autre vendeur ;
+- vous voyez, modifiez et encaissez à la caisse les devis de tous les vendeurs de votre magasin
+  (menu « Ventes du magasin »), mais pas ceux de l'autre magasin ;
 - si la clôture de la caisse est refusée à cause de la fiche d'un client, prévenez le responsable.
 
 ## Questions au propriétaire
@@ -271,7 +275,8 @@ Vous n'avez **pas** d'écran de réception, d'inventaire ni de scan de stock.
 - Un responsable peut-il renommer une famille d'articles, modifier les conditionnements, ou retirer
   un article de la vente ou de la caisse ? Aujourd'hui oui, pour les deux magasins.
 
-Les autres questions sont dans [la liste complète](questions-proprietaire.md).
+Pour les devis, les livraisons aux clients et le crédit, voir
+[le mode d'emploi des clients professionnels](guide-clients-pro.md). Les autres questions sont dans [la liste complète](questions-proprietaire.md).
 
 ## Ce qui n'a pas été essayé
 

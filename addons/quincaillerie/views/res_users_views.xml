@@ -10,6 +10,9 @@
                     <group>
                         <field name="quinc_warehouse_ids" widget="many2many_tags"
                                options="{'no_create': True}"/>
+                        <field name="quinc_magasin_defaut_id"
+                               domain="[('id', 'in', quinc_warehouse_ids)]"
+                               options="{'no_create': True, 'no_open': True}"/>
                     </group>
                 </page>
             </xpath>

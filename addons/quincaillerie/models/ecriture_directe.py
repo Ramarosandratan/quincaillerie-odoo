@@ -39,10 +39,12 @@ CHAMPS_SAISIS = {
         # L'en-tête du bon.
         "partner_id", "scheduled_date", "priority", "user_id", "note", "origin",
         "move_type", "picking_properties",
-        # Son trajet, vérifié par `_quinc_garde_transfert` et les règles de magasin.
+        # Son trajet, vérifié par `_quinc_garde_transfert` et `_quinc_verifie_trajet`.
         "location_id", "location_dest_id", "picking_type_id",
         # Ses articles : chaque mouvement est contrôlé à son tour.
         "move_ids", "move_ids_without_package",
+        # À qui la marchandise a été remise, même après la validation.
+        "quinc_recu_par", "quinc_recu_le",
     },
     "stock.move": {
         # Ce qui est demandé, et sa description.
@@ -70,6 +72,8 @@ CHAMPS_SAISIS = {
         # Calculés : la liste d'Odoo les renvoie, ils ne sont pas enregistrés.
         "qty_on_hand", "qty_forecast",
     },
+    # Aucun écran : Odoo les écrit avec les droits de qui confirme une commande.
+    "procurement.group": {"partner_id", "move_type"},
 }
 
 # Ceux qui ne se choisissent qu'à la création : le document auquel on se rattache
@@ -80,6 +84,7 @@ CHAMPS_A_LA_CREATION = {
     "stock.move.line": {"move_id", "picking_id", "product_id", "company_id"},
     "stock.scrap": {"company_id"},
     "stock.warehouse.orderpoint": {"name", "company_id"},
+    "procurement.group": {"name", "sale_id"},
 }
 
 # Ceux qui ne changent plus une fois le document confirmé.
@@ -91,9 +96,13 @@ CHAMPS_DU_BROUILLON = {
 # Ceux qu'aucun écran ne remplit par une valeur par défaut. Une quantité ainsi
 # fournie s'ajouterait aux mouvements qu'Odoo crée lui-même.
 CHAMPS_SANS_DEFAUT = {
+    # Le vendeur signerait sinon la livraison qu'Odoo crée pour sa commande.
+    "stock.picking": {"quinc_recu_par", "quinc_recu_le"},
     "stock.move": {"product_uom_qty", "quantity", "picked"},
     "stock.move.line": {"quantity", "picked"},
     "stock.scrap": {"scrap_qty"},
+    # Il rattacherait à une commande les transferts qu'Odoo crée ensuite.
+    "procurement.group": {"sale_id"},
 }
 
 DOCUMENTS = ("picking_id", "move_id")
@@ -121,6 +130,15 @@ def sans_defauts(enregistrements):
               if cle not in CLES_RECOPIEES}
     return enregistrements if len(propre) == len(contexte) else (
         enregistrements.with_context(propre))
+
+
+def contexte_neuf(enregistrements):
+    """Avec la langue et les sociétés seulement. Pour écrire en superutilisateur à la demande
+    d'un utilisateur : plusieurs clés du contexte changent ce qu'Odoo enregistre dans une
+    facture, et elles peuvent venir du navigateur."""
+    contexte = enregistrements.env.context
+    return enregistrements.with_context({
+        cle: contexte[cle] for cle in ("lang", "allowed_company_ids") if cle in contexte})
 
 
 def ecriture_directe(enregistrements):
@@ -215,20 +233,44 @@ def valeurs_saisies(enregistrements, vals, creation=False):
     return verifiees
 
 
+def _trajets(enregistrements):
+    """Ces documents et ceux qu'ils contiennent, avec leurs emplacements."""
+    documents = enregistrements.sudo()
+    contenus = {
+        "stock.picking": lambda: (documents, documents.move_ids, documents.move_line_ids),
+        "stock.move": lambda: (documents, documents.move_line_ids),
+        "stock.move.line": lambda: (documents,),
+    }.get(enregistrements._name, tuple)()
+    return {document: document.location_id | document.location_dest_id
+            for groupe in contenus for document in groupe}
+
+
+def verifie_trajets(enregistrements, avant=None):
+    """Les emplacements que l'utilisateur vient de donner, quel qu'en soit le moyen :
+    champ, document enfant, stock choisi ou valeur par défaut du contexte."""
+    for document, emplacements in _trajets(enregistrements).items():
+        choisis = emplacements - (avant or {}).get(document, emplacements.browse())
+        if choisis:
+            choisis.with_env(enregistrements.env)._quinc_verifie_trajet(document)
+
+
 def cree_directement(modele, vals_list):
     """La création demandée par l'utilisateur, puis le contrôle du document auquel
     il s'est rattaché, y compris par une valeur par défaut du contexte."""
     vals_list = [valeurs_saisies(modele, vals, creation=True) for vals in vals_list]
     crees = pour_odoo(modele).create(vals_list).with_env(modele.env)
     verifie_documents(crees)
+    verifie_trajets(crees)
     return crees
 
 
 def ecrit_directement(enregistrements, vals):
     vals = valeurs_saisies(enregistrements, vals)
+    avant = _trajets(enregistrements)
     resultat = pour_odoo(sans_defauts(enregistrements)).write(vals)
     if vals.keys() & set(DOCUMENTS):
         verifie_documents(enregistrements)
+    verifie_trajets(enregistrements, avant)
     return resultat
 
 
@@ -247,6 +289,7 @@ def copie_directement(enregistrements, default):
         del default["price_unit"]
     copies = pour_odoo(sans_defauts(enregistrements)).copy(default).with_env(enregistrements.env)
     verifie_documents(copies)
+    verifie_trajets(copies)
     return copies
 
 
@@ -254,6 +297,14 @@ def verifie_documents(enregistrements):
     for champ in DOCUMENTS:
         if champ in enregistrements._fields:
             enregistrements.sudo()[champ].with_env(enregistrements.env).check_access("write")
+
+
+def defauts_permis(nom):
+    """Les champs de ce modèle qu'une valeur par défaut peut remplir ; `None` s'il n'a pas de
+    liste fermée."""
+    if nom not in CHAMPS_SAISIS:
+        return None
+    return (CHAMPS_SAISIS[nom] | CHAMPS_A_LA_CREATION[nom]) - CHAMPS_SANS_DEFAUT.get(nom, set())
 
 
 def defauts_saisis(modele, defauts, permis=None):
@@ -268,8 +319,7 @@ def defauts_saisis(modele, defauts, permis=None):
     if env.uid == SUPERUSER_ID or env.user.has_group(GROUPE_PROPRIETAIRE):
         return defauts
     if permis is None:
-        permis = (CHAMPS_SAISIS[modele._name] | CHAMPS_A_LA_CREATION[modele._name]
-                  ) - CHAMPS_SANS_DEFAUT.get(modele._name, set())
+        permis = defauts_permis(modele._name)
     personnels = env["ir.default"]._get_model_defaults(modele._name) if env.su else {}
     filtres = {}
     for nom, valeur in defauts.items():

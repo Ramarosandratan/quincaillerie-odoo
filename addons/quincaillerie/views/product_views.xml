@@ -53,6 +53,134 @@
         </field>
     </record>
 
+    <!-- Prix et réglages d'un article existant : grisés pour qui n'est pas propriétaire. Ce
+         n'est que l'affichage : le refus est dans models/product.py. -->
+    <record id="view_quinc_reglages_reserves" model="ir.ui.view">
+        <field name="name">product.template.form.quinc.reserves</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <!-- Après les vues des autres modules, qui apportent une partie des champs. -->
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="company_id" position="before">
+                <field name="quinc_reglages_reserves" invisible="1"/>
+            </field>
+            <field name="type" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="is_storable" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="tracking" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="list_price" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="uom_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="taxes_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="supplier_taxes_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="categ_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="uom_po_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="purchase_method" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="invoice_policy" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="route_ids" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_quinc_reglages_reserves_variante" model="ir.ui.view">
+        <field name="name">product.product.form.quinc.reserves</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <!-- Après les vues des autres modules, qui apportent une partie des champs. -->
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="lst_price" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_quinc_reglages_reserves_fiche_variante" model="ir.ui.view">
+        <field name="name">product.product.form.quinc.reserves</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_variant_easy_edit_view"/>
+        <!-- Après les vues des autres modules, qui apportent une partie des champs. -->
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="company_id" position="before">
+                <field name="quinc_reglages_reserves" invisible="1"/>
+            </field>
+            <field name="lst_price" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_quinc_reglages_reserves_caisse" model="ir.ui.view">
+        <field name="name">product.product.form.quinc.reserves</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_product_view_form_normalized"/>
+        <!-- Après les vues des autres modules, qui apportent une partie des champs. -->
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="company_id" position="before">
+                <field name="quinc_reglages_reserves" invisible="1"/>
+            </field>
+            <field name="is_storable" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="tracking" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="list_price" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="taxes_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
+    <!-- De même pour une famille : voir models/decisions_proprietaire.py. Les comptes et la
+         valorisation ne se voient qu'avec les droits de comptabilité. -->
+    <record id="view_quinc_famille_reglages_reserves" model="ir.ui.view">
+        <field name="name">product.category.form.quinc.reserves</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="stock.product_category_form_view_inherit"/>
+        <field name="priority">200</field>
+        <field name="arch" type="xml">
+            <field name="parent_id" position="before">
+                <field name="quinc_reglages_reserves" invisible="1"/>
+            </field>
+            <field name="parent_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="route_ids" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+            <field name="removal_strategy_id" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
+        </field>
+    </record>
+
     <!-- Actions groupées des listes d'articles (menu « Actions »). Comme les boutons,
          elles sont réservées à ceux qui peuvent modifier un article : le groupe
          « Point de vente / Administrateur », qu'ont le responsable, le propriétaire

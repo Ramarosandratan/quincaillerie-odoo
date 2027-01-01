@@ -207,6 +207,16 @@ class TestScan(QuincInventaireCommon):
         self.assertEqual(ecran.message_type, "not_found")
         self.assertNotIn(autre, reception.move_line_ids.product_id)
 
+    def test_messages_du_scan_en_francais(self):
+        self.magasinier1.lang = "fr_FR"
+        autre = self._cree_article("Autre test", barcode="SCAN-AUTRE")
+        for code, fois, message in (
+                (autre.barcode, 1, "Article non prévu sur ce bon"),
+                (self.vis.barcode, 3, "Quantité lue supérieure à la quantité attendue")):
+            with self.subTest(code=code):
+                ecran = self._lit(self._scanner(self._reception(), self.magasinier1), code, fois)
+                self.assertIn(message, ecran.message)
+
     def test_expedition_par_scan(self):
         bon = self._sortie(self.mag1, self.magasinier1)
         ecran = self._scanner(bon, self.magasinier1)
@@ -215,6 +225,48 @@ class TestScan(QuincInventaireCommon):
         self.assertEqual(bon.state, "done")
         self.env.invalidate_all()
         self.assertEqual(self._stock(self.article, self.mag1), 7)
+
+    def test_preparation_au_scan(self):
+        """Une commande de trois articles, livrée en deux fois."""
+        clou = self._cree_article("Clou test", barcode="SCAN-CLOU")
+        self._stocke(self.mag1, 10, self.vis)
+        self._stocke(self.mag1, 10, clou)
+        client = self.env["res.partner"].create(
+            {"name": "Client", "is_company": True, "credit_limit": 1e9})
+        commande = self._comme(self.env["sale.order"], self.vendeur1).create({
+            "partner_id": client.id, "order_line": [Command.create(
+                {"product_id": article.id, "product_uom_qty": quantite})
+                for article, quantite in ((self.article, 3), (self.vis, 2), (clou, 4))]})
+        commande.action_confirm()
+        commande = commande.with_env(self.env)
+        bon = commande.picking_ids
+        self.assertEqual(len(bon.move_ids), 3)
+
+        def livre():
+            self.env.invalidate_all()
+            return {ligne.product_id: ligne.qty_delivered for ligne in commande.order_line}
+
+        ecran = self._scanner(bon, self.magasinier1)
+        self._lit(ecran, self.article.barcode, 3)
+        self._lit(ecran, self.vis.barcode, 2)
+        self._lit(ecran, clou.barcode, 1)
+        self.assertEqual(
+            {m.product_id: sum(m.move_line_ids.mapped("qty_picked")) for m in bon.move_ids},
+            {self.article: 3, self.vis: 2, clou: 1})
+        self.assertEqual(ecran.pending_move_ids.product_id, clou)
+        confirmation = self._valide(ecran)
+        self.assertTrue(confirmation)
+        confirmation.process()
+        self.assertEqual(bon.state, "done")
+        self.assertEqual(livre(), {self.article: 3, self.vis: 2, clou: 1})
+        reliquat = bon.backorder_ids
+        self.assertEqual((reliquat.move_ids.product_id, reliquat.move_ids.product_uom_qty),
+                         (clou, 3))
+        ecran = self._scanner(reliquat, self.magasinier1)
+        self._lit(ecran, clou.barcode, 3)
+        self.assertIsNone(self._valide(ecran))
+        self.assertEqual(reliquat.state, "done")
+        self.assertEqual(livre(), {self.article: 3, self.vis: 2, clou: 4})
 
     def test_transfert_entre_magasins_par_scan(self):
         expedition, reception = self._transfert(
@@ -541,3 +593,19 @@ class TestScan(QuincInventaireCommon):
             Command.update(reception.move_ids.id, {"move_line_ids": [
                 Command.update(ligne.id, {"qty_picked": 2})]})]})
         self.assertEqual((ligne.qty_picked, ligne.picked), (2, True))
+
+    def test_crayon_ne_donne_pas_le_comptage_de_l_autre_magasin(self):
+        """L'écran recopie la quantité comptée dans l'assistant."""
+        self._compte(self.quant2, 5, self.magasinier2)
+        self._compte(self.quant1, 7, self.magasinier1)
+        for utilisateur in (self.magasinier1, self.responsable1):
+            for quants in (self.quant2, self.quant1 + self.quant2, self.quant2 + self.quant1):
+                ecran = self._comptage(utilisateur)
+                with self.subTest(qui=utilisateur.login, quants=quants.ids):
+                    with self.assertRaises(AccessError):
+                        self._comme(quants, utilisateur).with_context(
+                            wiz_barcode_id=ecran.id).action_barcode_inventory_quant_edit()
+                    self.assertEqual(ecran.product_qty, 0)
+            self._comme(self.quant1, utilisateur).with_context(
+                wiz_barcode_id=ecran.id).action_barcode_inventory_quant_edit()
+            self.assertEqual(ecran.product_qty, 7)

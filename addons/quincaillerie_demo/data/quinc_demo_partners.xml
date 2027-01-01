@@ -49,6 +49,14 @@
         <field name="country_id" ref="base.mg"/>
         <field name="customer_rank">1</field>
     </record>
+    <record id="demo_client_pro4" model="res.partner">
+        <field name="name">Atelier de soudure Vifotsy (fictif)</field>
+        <field name="is_company" eval="True"/>
+        <field name="street">Lot II K 9 Ankadimbahoaka</field>
+        <field name="city">Antananarivo</field>
+        <field name="country_id" ref="base.mg"/>
+        <field name="customer_rank">1</field>
+    </record>
 
     <!-- Fournisseurs -->
     <record id="demo_fournisseur1" model="res.partner">

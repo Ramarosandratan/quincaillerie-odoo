@@ -4,9 +4,26 @@ Un assistant s'écrit librement par un appel technique (RPC). Les documents qu'i
 modifie gardent leurs contrôles, car il agit avec les droits de l'utilisateur. Ce
 qu'il recopie d'un bon, en revanche, Odoo le lirait en superutilisateur : ces champs
 sont donc lus ici avec les droits de l'utilisateur."""
-from odoo import fields, models
+from odoo import _, fields, models
 
 from odoo.addons.quincaillerie.models.ecriture_directe import CHAMPS_SAISIS, ecriture_directe
+
+
+class WizStockBarcodesRead(models.AbstractModel):
+    _inherit = "wiz.stock.barcodes.read"
+
+    # Le type du document scanné : seul son nom se voit. Le document, lui, est contrôlé.
+    _quinc_liens_libres = frozenset({"res_model_id"})
+
+    def _set_message_info(self, message_type, message):
+        # L'OCA n'a pas traduit ces messages, et Odoo ne cherche la traduction d'un
+        # message Python que dans le module qui l'émet : un `.po` d'ici n'y ferait rien.
+        message = {
+            "Product not demanded": _("Article non prévu sur ce bon"),
+            "Quantities scanned are higher than necessary.": _(
+                "Quantité lue supérieure à la quantité attendue"),
+        }.get(message, message)
+        return super()._set_message_info(message_type, message)
 
 
 class WizStockBarcodesReadPicking(models.TransientModel):
@@ -37,6 +54,15 @@ class WizStockBarcodesReadTodo(models.TransientModel):
     product_qty_reserved = fields.Float(compute_sudo=False)
     product_uom_qty = fields.Float(compute_sudo=False)
     qty_done_rest = fields.Float(compute_sudo=False)
+
+
+class StockQuant(models.Model):
+    _inherit = "stock.quant"
+
+    def action_barcode_inventory_quant_edit(self):
+        # L'OCA recopie la quantité comptée dans l'assistant, que l'utilisateur lit.
+        self.check_access("write")
+        return super().action_barcode_inventory_quant_edit()
 
 
 class StockBarcodesAction(models.Model):

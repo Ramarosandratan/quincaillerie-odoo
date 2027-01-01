@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Listes sans création ni envoi : les règles d'accès les limitent aux magasins de
+         l'utilisateur. Un téléphone ne montre que les trois premières colonnes : la somme
+         en fait partie. -->
+    <record id="view_quinc_facture_liste" model="ir.ui.view">
+        <field name="name">account.move.list.quinc</field>
+        <field name="model">account.move</field>
+        <!-- Ne doit jamais devenir la liste par défaut. -->
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-muted="state == 'cancel'">
+                <field name="name" string="Facture" width="125px"/>
+                <field name="partner_id" string="Client"/>
+                <field name="amount_residual_signed" string="Reste dû" sum="Reste dû"/>
+                <field name="invoice_date"/>
+                <field name="invoice_date_due" string="Échéance" optional="show"/>
+                <field name="quinc_warehouse_id" optional="show"/>
+                <field name="amount_total_signed" string="Total" sum="Total"/>
+                <field name="payment_state" widget="badge"
+                       decoration-success="payment_state == 'paid'"
+                       decoration-warning="payment_state == 'partial'"
+                       decoration-danger="payment_state == 'not_paid'"
+                       invisible="state != 'posted'"/>
+                <field name="state" widget="badge" optional="hide"/>
+                <field name="company_currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_quinc_facture_recherche" model="ir.ui.view">
+        <field name="name">account.move.search.quinc</field>
+        <field name="model">account.move</field>
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="Facture"/>
+                <field name="partner_id" string="Client" operator="child_of"/>
+                <field name="quinc_warehouse_id"/>
+                <filter name="a_payer" string="À payer"
+                        domain="[('state', '=', 'posted'), ('payment_state', 'in', ('not_paid', 'partial'))]"/>
+                <filter name="date" string="Date de facture" date="invoice_date"/>
+                <filter name="par_client" string="Client" context="{'group_by': 'partner_id'}"/>
+                <filter name="par_magasin" string="Magasin"
+                        context="{'group_by': 'quinc_warehouse_id'}"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_quinc_factures" model="ir.actions.act_window">
+        <field name="name">Factures</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[("move_type", "in", ("out_invoice", "out_refund"))]</field>
+        <field name="context">{"create": False}</field>
+        <field name="search_view_id" ref="view_quinc_facture_recherche"/>
+        <field name="view_ids" eval="[
+            Command.clear(),
+            Command.create({'sequence': 1, 'view_mode': 'list',
+                            'view_id': ref('view_quinc_facture_liste')}),
+            Command.create({'sequence': 2, 'view_mode': 'form',
+                            'view_id': ref('account.view_move_form')})]"/>
+    </record>
+
+    <record id="view_quinc_reglement_fiche" model="ir.ui.view">
+        <field name="name">quinc.reglement.form</field>
+        <field name="model">quinc.reglement</field>
+        <field name="arch" type="xml">
+            <form string="Enregistrer un règlement">
+                <p>L'argent va dans les règlements clients du magasin, à la date du jour.</p>
+                <group>
+                    <field name="move_id" options="{'no_open': True}" force_save="1"/>
+                    <field name="partner_id" options="{'no_open': True}"/>
+                    <field name="reste_du"/>
+                    <field name="montant"/>
+                    <field name="reference" placeholder="Chèque, transaction…"/>
+                    <field name="currency_id" invisible="1"/>
+                </group>
+                <footer>
+                    <button name="action_enregistrer" type="object" string="Enregistrer"
+                            class="btn-primary" data-hotkey="q"/>
+                    <button special="cancel" string="Annuler" class="btn-secondary"
+                            data-hotkey="x"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_quinc_reglement" model="ir.actions.act_window">
+        <field name="name">Enregistrer un règlement</field>
+        <field name="res_model">quinc.reglement</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{"default_move_id": active_id}</field>
+    </record>
+
+    <record id="view_quinc_facture_fiche" model="ir.ui.view">
+        <field name="name">account.move.form.quinc</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <!-- Seul le propriétaire envoie une facture ; le magasin l'imprime. -->
+            <xpath expr="//header/button[@name='action_invoice_sent'][1]" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_invoice_sent'][2]" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </xpath>
+            <xpath expr="//header/button[@name='action_print_pdf'][1]" position="before">
+                <button name="%(action_quinc_reglement)d" type="action" class="oe_highlight"
+                        string="Enregistrer un règlement"
+                        groups="quincaillerie.group_quinc_responsable"
+                        invisible="move_type != 'out_invoice' or state != 'posted' or payment_state not in ('not_paid', 'partial') or not quinc_warehouse_id"/>
+            </xpath>
+            <xpath expr="//group[@id='header_left_group']" position="inside">
+                <field name="quinc_warehouse_id" options="{'no_create': True, 'no_open': True}"
+                       invisible="move_type not in ('out_invoice', 'out_refund', 'out_receipt')"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- « Partager » envoie un document hors du magasin : au propriétaire, comme l'envoi d'une
+         facture. Les autres n'y trouvaient qu'un refus. Une fonction, et non une fiche :
+         Odoo protège ces actions des mises à jour. -->
+    <function model="ir.actions.server" name="write">
+        <value eval="[ref('account.model_account_move_action_share'),
+                      ref('sale.model_sale_order_action_share'),
+                      ref('purchase.model_purchase_order_action_share')]"/>
+        <value eval="{'groups_id': [Command.set([ref('group_quinc_proprietaire')])]}"/>
+    </function>
+
+    <record id="view_quinc_paiement_liste" model="ir.ui.view">
+        <field name="name">account.payment.list.quinc</field>
+        <field name="model">account.payment</field>
+        <field name="priority">1000</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-muted="state in ('canceled', 'rejected')">
+                <field name="date"/>
+                <field name="partner_id" string="Client"/>
+                <field name="amount_company_currency_signed" string="Montant" sum="Total"/>
+                <field name="name" string="Règlement"/>
+                <field name="memo" string="Facture et référence"/>
+                <field name="quinc_warehouse_id" optional="show"/>
+                <field name="create_uid" string="Enregistré par" optional="show"/>
+                <field name="state" widget="badge" optional="hide"/>
+                <field name="company_currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_quinc_reglements" model="ir.actions.act_window">
+        <field name="name">Règlements clients</field>
+        <field name="res_model">account.payment</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_quinc_paiement_liste"/>
+        <field name="domain">[("journal_id.quinc_warehouse_id", "!=", False)]</field>
+        <field name="context">{"create": False}</field>
+    </record>
+</odoo>

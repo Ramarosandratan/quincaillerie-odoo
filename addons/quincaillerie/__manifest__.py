@@ -1,11 +1,11 @@
 {
     "name": "Quincaillerie",
-    "version": "18.0.1.3.0",
+    "version": "18.0.1.4.0",
     "author": "Projet quincaillerie-odoo",
     "license": "LGPL-3",
     "application": True,
     "depends": ["point_of_sale", "stock", "sale_management", "sale_stock", "pos_sale",
-                "purchase", "purchase_stock", "account"],
+                "purchase", "purchase_stock", "account", "stock_sms"],
     "data": [
         "security/quinc_groups.xml",
         "security/ir.model.access.csv",
@@ -19,8 +19,17 @@
         "wizard/quinc_transfert_views.xml",
         "views/stock_quant_views.xml",
         "views/stock_orderpoint_views.xml",
+        "report/quinc_bon_livraison.xml",
         "views/stock_menus.xml",
+        "views/facture_views.xml",
+        "views/credit_en_cours_views.xml",
+        "views/fin_de_journee_views.xml",
+        "views/vente_menus.xml",
         "report/quinc_planche_codes.xml",
     ],
+    "assets": {
+        "web.assets_backend": ["quincaillerie/static/src/*"],
+        "point_of_sale._assets_pos": ["quincaillerie/static/src/pos/**/*"],
+    },
     "post_init_hook": "post_init_hook",
 }

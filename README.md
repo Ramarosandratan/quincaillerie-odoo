@@ -73,9 +73,15 @@ docker compose -f docker/docker-compose.yml up -d odoo
 ```
 
 Sans la démonstration, écrire `-u quincaillerie`. Si le scan est déjà installé, l'ajouter à la liste
-de `-u` et sauter la troisième commande. Une mise à jour **n'ajoute pas** les fournisseurs, les
-seuils ni la commande de la démonstration : ils ne sont créés que sur une
-[base neuve](docs/essai-mobile.md#repartir-dune-base-neuve).
+de `-u` et sauter la troisième commande. Une mise à jour **ajoute** à la démonstration les clients
+professionnels et leurs ventes, mais **pas** les fournisseurs, les seuils ni la commande à recevoir :
+ils ne sont créés que sur une [base neuve](docs/essai-mobile.md#repartir-dune-base-neuve). Elle remet
+aussi les articles de la démonstration à leurs valeurs de départ.
+
+En venant d'une version du module antérieure à 18.0.1.4.0, **un devis pas encore confirmé qui n'est pas
+dans un magasin de son vendeur passe au magasin de ce vendeur**. Une commande confirmée garde le
+sien, d'où part la marchandise : si ce n'est pas un magasin de son vendeur, celui-ci ne la voit plus.
+Le journal de la mise à jour donne les numéros.
 
 ### Compte administrateur
 
@@ -137,15 +143,21 @@ ensuite ajouter la langue et la choisir sur chaque fiche utilisateur.
 | `vendeur1` | Vendeur | Magasin 1 |
 | `vendeur2` | Vendeur | Magasin 2 |
 | `responsable1` | Responsable de magasin | Magasin 1 |
+| `responsable2` | Responsable de magasin | Magasin 2 |
 | `magasinier1` | Magasinier | Magasin 1 |
 | `magasinier2` | Magasinier | Magasin 2 |
 | `patron` | Propriétaire | tous |
 
 Le module apporte environ 175 articles avec leurs codes-barres internes, un stock initial
-dans chaque magasin (quelques ruptures au Magasin 2), 6 clients et 4 fournisseurs. Chaque article
+dans chaque magasin (quelques ruptures au Magasin 2), 7 clients et 4 fournisseurs. Chaque article
 a un fournisseur et un prix d'achat ; trente articles ont un seuil minimum dans chaque magasin
 (quatre sont sous leur seuil au Magasin 1, huit au Magasin 2) ; une commande fournisseur
 confirmée attend d'être reçue au Magasin 1.
+
+Quatre clients sont des professionnels, avec un plafond de crédit. Au Magasin 1, un devis attend
+d'être confirmé (« Entreprise de bâtiment Vatolampy »), et une commande est livrée en partie,
+facturée et réglée en partie (« Menuiserie Hazomanga »), tout près de son plafond : un devis de plus
+montre le refus.
 
 **Tout est fictif** : les noms des clients et des fournisseurs, les adresses, et surtout
 les prix de vente et de revient, qui sont des ordres de grandeur inventés en Ariary et non
@@ -155,7 +167,8 @@ des tarifs du marché.
 
 Le stock et les achats sont expliqués, rôle par rôle, dans
 [le mode d'emploi](docs/guide-stock-achats.md) ; ce qui a été essayé est dans
-[l'essai du stock](docs/essai-stock.md). Pour présenter la caisse, ou ouvrir Odoo sur un
+[l'essai du stock](docs/essai-stock.md). De même pour les devis, les livraisons, les factures et le
+crédit : [mode d'emploi](docs/guide-clients-pro.md) et [essai](docs/essai-clients-pro.md). Pour présenter la caisse, ou ouvrir Odoo sur un
 téléphone, voir [l'essai sur mobile](docs/essai-mobile.md). Les points à éclaircir sont dans les
 [questions pour le propriétaire](docs/questions-proprietaire.md).
 
@@ -172,8 +185,8 @@ Bluetooth ou USB se comporte comme un clavier : il n'y a pas de champ à toucher
 - **Compter** : choisir « Inventaire », lire les articles ou taper la quantité au crayon. Le
   comptage n'est appliqué qu'après l'accord du responsable (menu « Inventaire »).
 
-La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Quelques messages de l'OCA restent en anglais
-(« Product not demanded », « Quantities scanned are higher than necessary »).
+La lecture avec l'appareil photo du téléphone demande HTTPS ; elle n'a pas été essayée. Des messages rares
+de l'OCA peuvent encore s'afficher en anglais.
 
 Avec ce module, Odoo valide la **quantité lue** d'une ligne (« Quantité lue » dans les opérations
 détaillées). Corriger la quantité d'une ligne déjà cochée corrige aussi la quantité lue. Une seule
@@ -183,7 +196,14 @@ cochée, il doit aussi augmenter la quantité lue.
 ## Sécurité : limites connues
 
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
-magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Le vendeur consulte
+magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les devis et les
+commandes en font partie (menu « Ventes du magasin ») : ceux de tous les vendeurs du magasin se
+voient, se modifient et s'encaissent, ceux de l'autre magasin non. Il en va de même des
+factures et des paiements, caisse comprise. Le responsable facture ce qui est livré (bouton
+« Créer la facture » de la commande) et encaisse les règlements (bouton « Enregistrer un
+règlement » de la facture), toujours dans le journal « Règlements clients » de son magasin ; il
+n'a aucun autre accès à la comptabilité. Un devis se fait dans le
+« Magasin par défaut » de l'utilisateur. Les clients et leur dette sont communs. Le vendeur consulte
 le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
 le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
 par le responsable du magasin ou le propriétaire. Le menu « À recommander » montre les articles
@@ -197,19 +217,36 @@ générique par le plan malgache (PCG 2005).
 
 Limites :
 
-- **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
-  utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
-  émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),
-  d'autre part aux entrées et sorties d'espèces et aux écarts de clôture
-  (`account.bank.statement.line` des sessions). Ces données de l'autre magasin sont lisibles
-  par un accès technique (RPC) et ne sont pas encore masquées ; à fermer à l'étape 3, avec
-  l'isolation des devis ;
+- **une facture ou un règlement saisi par erreur se corrige avec le propriétaire** : lui seul
+  annule, remet en brouillon ou fait un avoir, y compris quand une marchandise déjà facturée
+  revient. Il lui revient aussi de choisir le magasin d'une facture faite à la main : sans
+  magasin, aucun vendeur ni responsable ne la voit ;
+- **hors propriétaire, un document ne porte que son numéro** quand un autre écran le cite : Odoo y
+  ajouterait le montant, le client, la référence du fournisseur ou l'article, même pour un
+  document que l'utilisateur ne peut pas ouvrir. Un montant, un prix d'achat ou un coût n'y figure
+  jamais. La référence du fournisseur, que porte aussi son bon de livraison, peut en revanche se
+  lire dans le texte d'un message. Les messages et les activités ne peuvent plus se regrouper par
+  nom de document ;
+- **hors propriétaire, nul ne se rattache à une fiche qu'il ne peut pas lire**, par un écran, la
+  fiche d'où on l'ouvre, une valeur par défaut ou un appel technique (RPC) : Odoo en rendrait les
+  montants sans contrôler aucun droit. De même, un écran dont le modèle est fermé au rôle ne
+  répond pas. Le contrôle est commun à tous les modèles
+  (`addons/quincaillerie/models/liens_illisibles.py`) ; un module ajouté plus tard dont un écran a
+  besoin d'un tel lien, sans danger, le déclare dans `_quinc_liens_libres` ;
+- **la valeur du stock** est au coût : hors propriétaire, elle ne se lit ni sur un stock, ni en total
+  d'une liste groupée ou par un appel technique (RPC) ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
   validation d'une facture en comptabilité anglo-saxonne. Relancer les tests des parcours par
   rôle après l'ajout de chaque module communautaire ;
-- un vendeur peut, par un appel technique (RPC) construit à travers **son propre devis**,
+- **le magasin d'une commande confirmée ne change plus**, sauf par le propriétaire : la livraison
+  part de là. Se tromper de magasin s'annule (« Annuler », puis « Mettre en devis ») tant que
+  rien n'est livré ;
+- **une route choisie sur une ligne de devis** qui ferait partir la marchandise de l'autre magasin
+  est refusée hors propriétaire. Si le propriétaire en pose une, lui seul peut confirmer le devis :
+  les autres reçoivent un message qui le dit ;
+- un vendeur peut, par un appel technique (RPC) construit à travers **un devis de son magasin**,
   changer la demande, la date ou l'adresse de la livraison en attente de ce devis sans changer
   le devis ; il ne peut ni la valider, ni toucher aux quantités sorties ;
 - d'un magasin à l'autre, la marchandise passe par l'emplacement de transit de la société
@@ -229,8 +266,12 @@ Limites :
   ajouté plus tard qui a besoin d'un autre champ demandera de la compléter. Les valeurs par
   défaut du contexte ou de l'utilisateur sont filtrées de même. Elles sont retirées avant
   toute validation : une quantité, en particulier, n'est jamais prise dans le contexte. Hors
-  propriétaire, on ne peut pas enregistrer de valeur par défaut personnelle sur les documents de
-  stock ;
+  propriétaire, on ne peut enregistrer de valeur par défaut personnelle sur aucun document ;
+- **les ventes se font en ariary** : le tarif en dollars qu'Odoo installe est archivé, et seul le
+  propriétaire confirme un devis dans une autre monnaie ;
+- **la fin de journée** ne compte ni le fond de caisse, ni les écarts sur les moyens de paiement
+  autres que les espèces, ni les paiements que le propriétaire enregistre dans un autre journal ;
+- **un ticket de caisse se facture avant la clôture** ; après, seul le propriétaire le peut ;
 - **commander à un fournisseur est réservé au propriétaire**, depuis « À recommander » comme
   depuis le bouton « Réapprovisionner » d'une fiche article. Lui seul peut aussi rendre un seuil
   automatique. Quand une sortie, faite par n'importe qui, fait ensuite passer l'article sous le
@@ -244,11 +285,21 @@ Limites :
   ni remettre une valeur dont la variante est archivée, ni ajouter un attribut à plusieurs valeurs
   à un article simple qui a déjà servi : le propriétaire s'en charge ;
 - **prix de vente, unités et réglages des articles sont réservés au propriétaire** : sur un article
-  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les unités
-  de vente et d'achat, la famille, le type, le suivi, les routes et la règle de facturation des
-  achats. Lui seul crée ou modifie une unité de mesure, et règle la méthode de coût, la valorisation
-  et les comptes de stock d'une famille. Un responsable crée un article avec son prix de vente, et
-  modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+  existant, lui seul change le prix de vente (et le supplément de prix d'une variante), les taxes,
+  les unités de vente et d'achat, la famille, le type, le suivi, les routes et les règles de
+  facturation des achats et des ventes ; ces champs sont grisés pour les autres sur la fiche article. Lui seul crée
+  ou modifie une unité de mesure, une liste de prix ou un menu composé, et règle la méthode de coût,
+  la valorisation, les comptes de stock, les routes et la famille parente d'une famille. Lui seul lance
+  à la main le calcul des réassorts (`run_scheduler`). Un responsable crée un article avec son prix de
+  vente, et modifie ensuite son nom, son code-barres, sa description ou sa famille de caisse ;
+- **les réglages comptables des fiches sont réservés au propriétaire**, à la création comme ensuite :
+  les comptes d'un article, les comptes et la stratégie d'enlèvement d'une famille, et, sur un contact,
+  ses comptes, ses délais de paiement et sa position fiscale. Un responsable crée et modifie toujours
+  un client ordinaire. Il crée une famille sans famille parente ni routes, et peut la renommer. Un
+  contact prend les réglages de sa société ; une fiche copiée par un responsable reprend ceux de la
+  société ou de la famille ;
+- **une variante utilisée dans un menu composé ne se supprime pas par un responsable** : Odoo
+  supprimerait aussi sa ligne du menu. Le propriétaire le fait ;
 - **supprimer un article supprime ses seuils** : un responsable ne supprime donc pas un article, ou
   une variante, qui a un seuil dans un autre magasin ou un seuil automatique, même archivé. Le
   propriétaire le fait ;
@@ -260,9 +311,6 @@ Limites :
 - **seul le propriétaire corrige un mouvement de stock déjà validé** (quantité, ligne ajoutée).
   Odoo ne laisse personne supprimer une ligne d'un document validé : le propriétaire met sa
   quantité à zéro. Les autres font un « Retour », ou un comptage que le responsable valide ;
-- **les comptages en cours de l'autre magasin sont lisibles** : la quantité comptée, l'écart et le nom
-  du compteur (`stock.quant`), à l'écran ou par un appel technique (RPC). Ils ne sont pas
-  modifiables. Ils seront masqués à l'étape 3 ;
 - la quantité **prévisionnelle** de l'autre magasin n'est pas fiable hors propriétaire ;
   la quantité en stock, elle, est juste ;
 - un magasinier ou un responsable ne peut ni lire ni choisir le prix d'un mouvement de stock,
@@ -275,8 +323,81 @@ Limites :
   propriétaire reste au coût standard tant qu'il n'y choisit pas « Coût moyen » ;
 - les champs de valorisation des lots (`stock.lot`) ne sont pas protégés (les lots ne
   sont pas utilisés) ;
-- une liste de prix « basée sur le coût » calculerait des prix faux à la caisse hors
-  propriétaire (aucune n'est configurée) ;
+- **les prix de vente suivent le tarif du client**, « Public » ou « Professionnel » (5 % de moins
+  que le prix de la fiche, réglable par le propriétaire). Le responsable choisit le tarif d'un
+  client, sur sa fiche. Le vendeur ne change ni le prix, ni la remise, ni le tarif d'un devis ; le
+  responsable accorde jusqu'à 10 % sous le tarif (menu « Ventes du magasin », « Remise maximum du
+  responsable », réservé au propriétaire) ; au-delà, c'est le propriétaire. La limite porte sur le
+  prix payé, qu'on baisse le prix ou qu'on saisisse une remise. Un vendeur garde une remise déjà
+  accordée en changeant la quantité ; une copie, ou un changement de client, reprend le tarif.
+  Hors propriétaire, un devis porte la date du jour et n'a pas de quantité négative ;
+- **les acomptes se font avec le propriétaire**, sur un devis, sur une facture ou à la caisse. Lui
+  seul encaisse donc à la caisse un devis qui a déjà un acompte ;
+- **une commande à crédit tient dans le plafond du client**, commun aux deux magasins. Le
+  propriétaire accorde ce plafond sur la fiche du client ; sans lui il est de 0, et tout crédit est
+  à valider. La dette compte les factures ouvertes et les commandes confirmées pas encore facturées
+  des deux magasins. Au-delà, personne ne confirme le devis tel quel : le responsable du magasin
+  clique sur « Valider le crédit », qui garde son nom et la date. La validation vaut pour ce client
+  et ce montant ; elle tombe si le devis grossit, change de client ou est annulé. Un devis facturé à
+  un autre client que l'acheteur est toujours à valider ;
+- **un devis payé en entier à la caisse n'est pas à crédit**. Payé en partie, le reste l'est : s'il
+  dépasse le plafond, la caisse refuse la vente tant que le responsable n'a pas validé le devis.
+  Rembourser à la caisse un devis encaissé rouvre la dette : annulez aussi la commande. La caisse
+  n'a pas de « compte client », et personne ne peut lui en ajouter ;
+- **la dette d'une commande confirmée reste à son client** : hors propriétaire, on ne change ni le
+  client ni l'adresse de facturation, et on ne détache pas de sa société un contact qui a un
+  plafond. Une commande annulée après livraison compte encore pour ce qui est livré ;
+- **on ne livre que ce qui est commandé** : hors propriétaire, une livraison plus grande que la
+  commande, ou avec un article ajouté, est refusée. Le vendeur augmente d'abord la commande, ce qui
+  contrôle le crédit. Pour un échange, recevez le retour avant de livrer le remplacement. La
+  quantité livrée ne se saisit pas à la main sur la commande : un service (pose, transport) qui se
+  facture à la quantité livrée demande donc le propriétaire ;
+- **un bon ne désigne que les emplacements de son type d'opération** : hors propriétaire, ceux du
+  magasin, le client ou le fournisseur du bon et le transit de la société. Le transit entre
+  sociétés, un emplacement archivé ou d'une autre société sont refusés. Une sortie faite à la main,
+  sans commande, reste possible vers un client ou un fournisseur : elle n'entre dans aucune dette.
+  Les emplacements de stock d'un contact sont réservés au propriétaire, et une mise au rebut ne va
+  que dans un emplacement de rebut de la société ou du magasin ;
+- **une marchandise se facture sur les quantités livrées**, un service sur les quantités commandées.
+  Un article créé par un responsable suit toujours cette règle ; le propriétaire peut en choisir une
+  autre, article par article ou pour tous dans les réglages des ventes ;
+- **le bon de livraison** s'imprime depuis la livraison, sans aucun prix. Le magasinier ou le
+  responsable du magasin y note ensuite qui a reçu la marchandise, et quand ; le vendeur le lit sans
+  pouvoir l'écrire. Ce nom peut être corrigé, et l'historique de la livraison garde l'ancien ;
+- **aucun SMS ne part au client à la livraison** : ce service payant d'Odoo est éteint, et ne
+  s'active que dans les réglages de l'inventaire, avec les droits d'administration d'Odoo ;
+- **une vente encaissée ne change plus**, sauf par le propriétaire : ni ses articles, ni ses prix, ni
+  ses paiements. Un paiement s'enregistre seulement sur l'écran de caisse. Une erreur de moyen de
+  paiement se corrige donc avec le propriétaire, et un remboursement se fait à la caisse : commencé
+  depuis la liste des commandes (« Retourner les produits »), il ne peut pas y être payé ;
+- **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, coupures de monnaie,
+  imprimantes…) : les autres rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs
+  réglages ;
+- **un tarif ne se calcule jamais sur le coût**, même par le propriétaire : le prix annoncé au
+  client laisserait deviner le coût. Un nouveau tarif doit être ajouté aux tarifs proposés dans les
+  réglages de chaque caisse ; sinon la caisse vend au prix public à ses clients ;
+- **à la caisse, le serveur contrôle chaque vente** selon l'utilisateur connecté. Un prix convenu
+  sur un devis ou payé à l'achat (retour) est admis. Un article suivi en stock peut être repris sans
+  son ticket, au plus au prix du tarif ; un service, seulement à partir de son ticket. Hors
+  propriétaire, un retour sans ticket se fait seul, jamais dans la même commande qu'une vente. Il n'y
+  a pas de pourboire. Une vente faite hors connexion n'est contrôlée qu'au retour du réseau : si elle
+  est refusée, elle **reste sur l'appareil**, un message le dit, et la caisse ne se clôture pas depuis
+  cet appareil. Le responsable ou le propriétaire se connecte sur
+  ce même appareil et ouvre la caisse : la vente part alors à son nom. Ne pas vider les données du
+  navigateur avant, et ne pas clôturer depuis un autre appareil ;
+- **un prix changé pendant qu'une caisse est ouverte** ne bloque pas les ventes faites à l'ancien
+  prix : elles sont acceptées et signalées dans l'historique de la commande de caisse. Deux prix sont
+  admis, celui du moment et celui de l'ouverture de la caisse, que ce soit la fiche de l'article ou
+  une règle de tarif qui a changé (le module garde toutes les anciennes valeurs des règles). Un prix
+  changé deux fois dans la journée n'est donc plus admis à sa valeur intermédiaire, ni les anciens
+  suppléments d'une variante ou d'un menu composé : changer les prix caisses fermées ;
+- **le vendeur ne crée ni ne modifie un client** : la caisse lui montre un bouton « Nouveau », refusé à
+  l'enregistrement. Le responsable le fait. « Partager » un document est réservé au propriétaire ;
+- **les taxes sont celles de l'article**, selon la position fiscale du client : hors propriétaire, ni
+  les unes ni l'autre ne se changent sur un devis ou à la caisse. Une ligne déjà faite garde ses taxes
+  quand sa quantité change, même si l'article en a changé depuis ; une copie, ou un autre client,
+  reprend celles du jour. À la caisse, seules les taxes du moment sont admises : les changer caisses
+  fermées ;
 - l'administrateur technique ne voit les coûts que s'il reçoit le rôle Propriétaire ;
 - l'inscription libre est ouverte sur la page de connexion (réglage par défaut d'Odoo) :
   à fermer avant tout serveur accessible depuis internet.
@@ -315,6 +436,8 @@ Règle : la 19.0 n'est retenue que si les cinq modules OCA prévus existent sur 
 | `docs/essai-mobile.md` | guide et résultats de l'essai de la caisse sur mobile |
 | `docs/guide-stock-achats.md` | mode d'emploi du stock et des achats, par rôle |
 | `docs/essai-stock.md` | résultats de l'essai du stock et des achats |
+| `docs/guide-clients-pro.md` | mode d'emploi des devis, livraisons, factures et crédits, par rôle |
+| `docs/essai-clients-pro.md` | résultats de l'essai des clients professionnels |
 | `docs/questions-proprietaire.md` | questions à poser au propriétaire |
 | `docs/superpowers/specs/` | document de conception |
 | `docs/superpowers/plans/` | plans de réalisation, par étape |

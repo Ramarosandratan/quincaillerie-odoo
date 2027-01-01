@@ -5,12 +5,15 @@
         <field name="sequence">1</field>
     </record>
 
+    <!-- La colonne « Remise » du devis se voit ainsi sans activer l'option d'Odoo, qui
+         montrerait au client le prix avant son tarif. -->
     <record id="group_quinc_vendeur" model="res.groups">
         <field name="name">Vendeur</field>
         <field name="category_id" ref="module_category_quincaillerie"/>
         <field name="implied_ids" eval="[
             Command.link(ref('point_of_sale.group_pos_user')),
-            Command.link(ref('sales_team.group_sale_salesman'))]"/>
+            Command.link(ref('sales_team.group_sale_salesman')),
+            Command.link(ref('sale.group_discount_per_so_line'))]"/>
     </record>
 
     <record id="group_quinc_magasinier" model="res.groups">

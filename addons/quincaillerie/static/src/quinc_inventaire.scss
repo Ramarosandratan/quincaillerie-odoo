@@ -1,0 +1,11 @@
+// Les cartes de l'inventaire sont groupées par famille. Odoo range les groupes en
+// colonnes côte à côte, qu'un téléphone ferait défiler de côté : ici, l'un sous l'autre.
+.o_quinc_inventaire .o_kanban_renderer.o_kanban_grouped {
+    flex-direction: column;
+    align-items: stretch;
+
+    > .o_kanban_group {
+        flex: 0 0 auto;
+        width: 100%;
+    }
+}
