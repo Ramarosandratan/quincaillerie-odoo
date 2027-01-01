@@ -84,6 +84,7 @@ class PosOrderLine(models.Model):
         if (self.sale_order_line_id.is_downpayment or self.product_id
                 and self.product_id == self.order_id.session_id.config_id.down_payment_product_id):
             _refuse_les_acomptes(self.env)
+        self._quinc_verifie_taxes()
         self._quinc_verifie_montant()
         if not self.qty:
             return False
@@ -151,6 +152,36 @@ class PosOrderLine(models.Model):
         raise AccessError(self.env._(
             "« %(article)s » : le prix est celui du tarif (%(tarif)s). Seul un responsable "
             "accorde une remise ou change un prix.", **valeurs))
+
+    def _quinc_verifie_taxes(self):
+        """Les taxes et la position fiscale viennent de la caisse. C'est leur résultat, ce que
+        paie le client, qui est contrôlé."""
+        if self.tax_ids_after_fiscal_position not in self._quinc_taxes_admises():
+            raise AccessError(self.env._(
+                "« %s » : les taxes sont celles de l'article, selon la position fiscale du "
+                "client. Rechargez la page de la caisse si elles viennent de changer ; sinon, "
+                "demandez au propriétaire.", self.product_id.display_name))
+
+    def _quinc_taxes_admises(self):
+        """Celles du ticket que l'on rend ou du devis que l'on encaisse, sinon celles de
+        l'article : une liste de jeux de taxes."""
+        if self.qty < 0 and self._quinc_prix_paye() is not None:
+            return [self.refunded_orderline_id.tax_ids_after_fiscal_position]
+        if self._quinc_prix_convenu() is not None:
+            devis = self.sale_order_line_id
+            position = devis.order_id.fiscal_position_id
+            # La caisse l'applique aux taxes du devis, et le serveur à celles de la caisse.
+            return [position.map_tax(position.map_tax(devis.tax_id))]
+        config = self.order_id.session_id.config_id
+        connues = config.fiscal_position_ids
+        du_client = self.order_id.partner_id.with_company(
+            config.company_id).property_account_position_id
+        positions = [du_client] if du_client else []
+        if not du_client & connues:
+            # La caisse prend alors la sienne.
+            positions.append(config.default_fiscal_position_id & connues)
+        taxes = self.product_id.taxes_id._filter_taxes_by_company(config.company_id)
+        return [position.map_tax(taxes) for position in positions]
 
     def _quinc_verifie_montant(self):
         """Le sous-total vient de la caisse : il doit être celui du prix et de la remise."""

@@ -3,7 +3,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 from odoo.tools.misc import file_path
 
 from ..models import sale_order
@@ -629,6 +629,190 @@ class TestTarifs(TarifsCommon):
         self.assertEqual(self._comme(self.article, self.patron).standard_price, cout)
 
 
+class TaxesCommon(TarifsCommon):
+    """Une taxe de 20 % hors prix sur l'article, et une position fiscale qui la retire."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        pays = cls.env.ref("base.mg").id
+        groupe = cls.env["account.tax.group"].create(
+            {"name": "Essai", "company_id": cls.company.id, "country_id": pays})
+        cls.taxe, cls.autre_taxe = cls.env["account.tax"].create([{
+            "name": nom, "type_tax_use": "sale", "amount": taux, "company_id": cls.company.id,
+            "country_id": pays, "tax_group_id": groupe.id, "price_include_override": "tax_excluded",
+        } for nom, taux in (("Taxe d'essai", 20), ("Petite taxe", 1))])
+        cls.article.taxes_id = cls.taxe
+        cls.exonere = cls.env["account.fiscal.position"].create({
+            "name": "Exonéré", "company_id": cls.company.id,
+            "tax_ids": [Command.create({"tax_src_id": cls.taxe.id})]})
+        cls.client_exonere = cls.env["res.partner"].create({
+            "name": "Ambassade", "credit_limit": 10000000,
+            "property_account_position_id": cls.exonere.id})
+
+
+@tagged("post_install", "-at_install")
+class TestTaxesDuDevis(TaxesCommon):
+    def test_taxes_non_modifiables(self):
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(utilisateur)
+            ligne = self._comme(devis.order_line, utilisateur)
+            self.assertEqual((ligne.tax_id, devis.amount_total), (self.taxe, 24000))
+            Ligne = ligne.browse()
+            neuve = {"order_id": devis.id, "product_id": self.article.id}
+            for taxes in ([Command.clear()], [Command.set([])],
+                          [Command.set(self.autre_taxe.ids)], [Command.unlink(self.taxe.id)]):
+                sans = {"tax_id": taxes}
+                for geste, action in {
+                    "écriture": lambda: ligne.write(sans),
+                    "avec la quantité": lambda: ligne.write({**sans, "product_uom_qty": 3}),
+                    "à travers le devis": lambda: devis.with_user(utilisateur).write(
+                        {"order_line": [Command.update(ligne.id, sans)]}),
+                }.items():
+                    with self.subTest(qui=utilisateur.login, geste=geste, taxes=taxes):
+                        self._refuse(action, "taxes")
+            for taxes in ([Command.clear()], [Command.set(self.autre_taxe.ids)]):
+                sans = {"tax_id": taxes}
+                for geste, action in {
+                    "création": lambda: Ligne.create({**neuve, **sans}),
+                    "devis neuf": lambda: self._devis(utilisateur, ligne=sans),
+                    "contexte": lambda: Ligne.with_context(
+                        default_tax_id=taxes).create(neuve),
+                    "copie": lambda: ligne.copy({**neuve, **sans}),
+                }.items():
+                    with self.subTest(qui=utilisateur.login, geste=geste, taxes=taxes):
+                        self._refuse(action, "taxes")
+            ligne.write({"tax_id": [Command.set(self.taxe.ids)], "product_uom_qty": 3})
+            self.assertEqual(devis.amount_total, 36000)
+            self._comme(devis, utilisateur).action_confirm()
+            self._refuse(lambda: ligne.write({"tax_id": [Command.clear()]}), "taxes")
+            ligne.write({"product_uom_qty": 4})
+            self.assertEqual((devis.state, devis.amount_total), ("sale", 48000))
+
+    def test_position_fiscale_du_client(self):
+        """La choisir à la main reviendrait à retirer les taxes."""
+        force = {"fiscal_position_id": self.exonere.id}
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(utilisateur)
+            vu = self._comme(devis, utilisateur)
+            for geste, action in {
+                "écriture": lambda: vu.write(force),
+                "création": lambda: self._devis(utilisateur, **force),
+                "contexte": lambda: vu.browse().with_context(
+                    default_fiscal_position_id=self.exonere.id).create(self._valeurs()),
+                "copie": lambda: vu.copy(force),
+            }.items():
+                with self.subTest(qui=utilisateur.login, geste=geste):
+                    self._refuse(action, "position fiscale")
+            vu.write({"fiscal_position_id": False, "client_order_ref": "x"})
+            # Celle du client, elle, s'applique, et part avec lui.
+            sans_taxe = self._devis(utilisateur, self.client_exonere)
+            self.assertEqual(sans_taxe.amount_total, 20000)
+            self._refuse(lambda: self._comme(sans_taxe, utilisateur).write(
+                {"fiscal_position_id": False}), "position fiscale")
+            self._comme(sans_taxe, utilisateur).write({"partner_id": self.client.id})
+            self.assertEqual((sans_taxe.order_line.tax_id, sans_taxe.amount_total),
+                             (self.taxe, 24000))
+            self._comme(sans_taxe, utilisateur).write({"partner_id": self.client_exonere.id})
+            self.assertEqual(sans_taxe.amount_total, 20000)
+
+    def test_adresse_de_livraison_exoneree(self):
+        """Celle du client compte ; celle d'un autre ne retire pas les taxes."""
+        ailleurs = {"partner_shipping_id": self.client_exonere.id}
+        for utilisateur in (self.vendeur1, self.responsable1):
+            devis = self._devis(utilisateur)
+            vu = self._comme(devis, utilisateur)
+            self._refuse(lambda: vu.write(ailleurs), "position fiscale")
+            self._refuse(lambda: self._devis(utilisateur, **ailleurs), "position fiscale")
+        # Les devis d'abord : ceux d'après seraient livrés au dépôt d'office.
+        devis, confirme = self._devis(self.vendeur1), self._devis(self.vendeur1)
+        self._comme(confirme, self.vendeur1).action_confirm()
+        self.assertEqual((devis | confirme).mapped("amount_total"), [24000, 24000])
+        depot = self.env["res.partner"].create({
+            "name": "Zone franche", "type": "delivery", "parent_id": self.client.id})
+        depot.property_account_position_id = self.exonere
+        livre = {"partner_shipping_id": depot.id}
+        self._comme(devis, self.vendeur1).write(livre)
+        self.assertEqual(devis.amount_total, 20000)
+        self._refuse(lambda: self._comme(confirme, self.vendeur1).write(livre), "taxes")
+        self.assertEqual(confirme.amount_total, 24000)
+
+    def test_taxes_retirees_par_le_proprietaire(self):
+        """Sa décision vaut pour ce devis et ce client, comme une remise."""
+        devis = self._devis(self.vendeur1)
+        self._comme(devis.order_line, self.patron).write({"tax_id": [Command.clear()]})
+        self.assertEqual(devis.amount_total, 20000)
+        vu = self._comme(devis, self.vendeur1)
+        vu.order_line.write({"product_uom_qty": 3})
+        self.assertEqual(devis.amount_total, 30000)
+        self.assertEqual(vu.copy().amount_total, 36000)
+        vu.write({"partner_id": self.client_pro.id})
+        self.assertEqual((devis.order_line.price_unit, devis.amount_total), (9500, 34200))
+        # Il choisit aussi la position fiscale ; le vendeur continue le devis.
+        self._comme(devis, self.patron).write({"fiscal_position_id": self.exonere.id})
+        self._comme(devis, self.patron).action_update_taxes()
+        vu.order_line.write({"product_uom_qty": 1})
+        self._comme(self.env["sale.order.line"], self.vendeur1).create(
+            {"order_id": devis.id, "product_id": self.article.id})
+        self.assertEqual(devis.amount_total, 19000)
+        self.assertEqual(vu.copy().fiscal_position_id.id, False)
+
+    def test_taxe_ajoutee_a_l_article(self):
+        """Un devis d'avant garde ses taxes ; les mettre à jour reste permis."""
+        self.article.taxes_id = False
+        devis = self._devis(self.vendeur1)
+        # Une note d'avant ce contrôle ne dit rien des taxes.
+        note = dict(devis.order_line.quinc_prix_verifie)
+        note.pop("taxes")
+        devis.order_line.quinc_prix_verifie = note
+        self.article.taxes_id = self.taxe
+        vu = self._comme(devis, self.vendeur1)
+        vu.order_line.write({"product_uom_qty": 3})
+        self.assertEqual(devis.amount_total, 30000)
+        vu.action_update_taxes()
+        self.assertEqual(devis.amount_total, 36000)
+        self._refuse(lambda: vu.order_line.write({"tax_id": [Command.clear()]}), "taxes")
+
+    def test_article_optionnel_et_menu(self):
+        devis = self._devis(self.vendeur1)
+        option = self._comme(self.env["sale.order.option"], self.vendeur1).create(
+            {"order_id": devis.id, "product_id": self.article.id})
+        option.add_option_to_order()
+        self.assertEqual(devis.amount_total, 36000)
+        lot = self.env["product.combo"].create({
+            "name": "x", "combo_item_ids": [Command.create({"product_id": self.article.id})]})
+        menu = self._cree_article("Menu", type="combo", is_storable=False, list_price=500,
+                                  combo_ids=[Command.set(lot.ids)])
+        self.assertFalse(self._devis(
+            self.vendeur1, ligne={"product_id": menu.id}).order_line.tax_id)
+
+    def test_ecran_du_devis(self):
+        """Par l'écran : les taxes se lisent sans se changer, et suivent l'article."""
+        for utilisateur, reservees in (
+                (self.vendeur1, True), (self.responsable1, True), (self.patron, False)):
+            with self.subTest(qui=utilisateur.login):
+                ecran = Form(self._comme(self.env["sale.order"], utilisateur))
+                ecran.partner_id = self.client_exonere
+                with ecran.order_line.new() as ligne:
+                    ligne.product_id = self.article
+                    if reservees:
+                        with self.assertRaisesRegex(AssertionError, "not editable"):
+                            ligne.tax_id.clear()
+                # Le client change après la saisie des lignes.
+                ecran.partner_id = self.client
+                devis = ecran.save().with_env(self.env)
+                if reservees:
+                    self.assertEqual((devis.order_line.tax_id, devis.amount_total),
+                                     (self.taxe, 12000))
+                    self.assertFalse(devis.fiscal_position_id)
+                ecran = Form(self._comme(devis, utilisateur))
+                self.assertEqual(ecran.quinc_taxes_reservees, reservees)
+                with ecran.order_line.edit(0) as ligne:
+                    ligne.product_uom_qty = 5
+                ecran.save()
+                self.assertEqual(devis.order_line.product_uom_qty, 5)
+
+
 @tagged("post_install", "-at_install")
 class TestRemisesCaisse(TarifsCommon):
     @classmethod
@@ -1195,3 +1379,78 @@ class TestRemisesCaisse(TarifsCommon):
             donnees = self._comme(self.session, utilisateur).load_data([])
             self.assertEqual(
                 donnees["pos.config"]["data"][0]["_quinc_remise_max"], plafond)
+
+
+@tagged("post_install", "-at_install")
+class TestTaxesALaCaisse(TaxesCommon):
+    """Les taxes et la position fiscale d'une vente viennent du navigateur."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.config = cls._caisse("Caisse Magasin 1")
+        cls.session = cls.env["pos.session"].create({"config_id": cls.config.id})
+        cls.session.set_opening_control(0, "")
+        cls.especes = cls.config.payment_method_ids.filtered("is_cash_count")
+
+    _commande = TestRemisesCaisse._commande
+    _envoie = TestRemisesCaisse._envoie
+    _refuse_envoi = TestRemisesCaisse._refuse_envoi
+
+    def _ligne(self, taxes=None, taux=20, quantite=1, **valeurs):
+        """`taxes` : celles qu'envoie la caisse ; `taux` : ce qu'elle fait payer."""
+        taxes = self.taxe if taxes is None else taxes
+        total = 10000 * quantite
+        return {"product_id": self.article.id, "qty": quantite, "price_unit": 10000,
+                "discount": 0, "tax_ids": [Command.set(taxes.ids)], "price_subtotal": total,
+                "price_subtotal_incl": total * (1 + taux / 100), **valeurs}
+
+    def test_taxes_de_l_article(self):
+        aucune = self.env["account.tax"]
+        for utilisateur in (self.vendeur1, self.responsable1):
+            vente = self._envoie(utilisateur, self._commande(self._ligne()))
+            self.assertEqual(vente.amount_total, 12000)
+            for nom, commande in {
+                "sans taxe": self._commande(self._ligne(aucune, 0)),
+                "autre taxe": self._commande(self._ligne(self.autre_taxe, 1)),
+                "position choisie": self._commande(
+                    self._ligne(taux=0), fiscal_position_id=self.exonere.id),
+            }.items():
+                with self.subTest(qui=utilisateur.login, nom=nom):
+                    self._refuse_envoi(utilisateur, commande, "taxes")
+            # Après coup, la clôture passerait d'autres taxes en comptabilité.
+            self._refuse(lambda: self._comme(vente, utilisateur).write(
+                {"fiscal_position_id": self.exonere.id}))
+        self.assertTrue(self._envoie(self.patron, self._commande(self._ligne(aucune, 0))))
+
+    def test_position_fiscale_du_client(self):
+        vente = {"partner_id": self.client_exonere.id, "fiscal_position_id": self.exonere.id}
+        self.assertTrue(self._envoie(self.vendeur1, self._commande(self._ligne(taux=0), **vente)))
+        # Si la caisse ne connaît pas cette position, elle vend avec les taxes de l'article.
+        self.assertTrue(self._envoie(self.vendeur1, self._commande(
+            self._ligne(), partner_id=self.client_exonere.id)))
+        self._refuse_envoi(self.vendeur1, self._commande(
+            self._ligne(taux=0), **{**vente, "partner_id": self.client.id}), "taxes")
+
+    def test_retour_avec_les_taxes_payees(self):
+        vente = self._envoie(self.vendeur1, self._commande(self._ligne()))
+        lien = {"refunded_orderline_id": vente.lines.id}
+        self.article.taxes_id = self.autre_taxe
+        self._refuse_envoi(self.vendeur1, self._commande(
+            self._ligne(self.autre_taxe, 1, -1, **lien)), "taxes")
+        self.assertEqual(self._envoie(self.vendeur1, self._commande(
+            self._ligne(quantite=-1, **lien))).amount_total, -12000)
+
+    def test_devis_encaisse_avec_ses_taxes(self):
+        aucune = self.env["account.tax"]
+        devis = self._devis(self.vendeur1, ligne={"product_uom_qty": 1})
+        lien = {"sale_order_origin_id": devis.id, "sale_order_line_id": devis.order_line.id}
+        self._refuse_envoi(
+            self.vendeur1, self._commande(self._ligne(aucune, 0, **lien)), "taxes")
+        self._comme(devis.order_line, self.patron).write({"tax_id": [Command.clear()]})
+        # Un autre article du même ticket garde les siennes.
+        self._refuse_envoi(self.vendeur1, self._commande(
+            self._ligne(aucune, 0, **lien), self._ligne(aucune, 0)), "taxes")
+        self.assertEqual(self._envoie(self.vendeur1, self._commande(
+            self._ligne(aucune, 0, **lien), self._ligne())).amount_total, 22000)
+        self.assertEqual(devis.state, "sale")

@@ -310,7 +310,7 @@ class SaleOrderLine(models.Model):
     def write(self, values):
         self._quinc_verifie_ce_qui_est_du(values)
         credit = {}
-        if (CHAMPS_DU_PRIX | {"tax_id"}) & values.keys():
+        if CHAMPS_DU_PRIX & values.keys():
             devis = self.order_id | self.order_id.browse(values.get("order_id") or [])
             credit = SuiviCredit.hors_suivi(devis)._quinc_releve_le_credit()
         resultat = super().write(values)

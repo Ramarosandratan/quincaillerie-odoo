@@ -38,7 +38,8 @@ TOLERANCE_DATE = timedelta(hours=1)
 CHAMPS_DU_PRIX = {
     "price_unit", "discount", "product_id", "order_id", "product_uom", "product_uom_qty",
     "product_packaging_id", "product_packaging_qty", "product_no_variant_attribute_value_ids",
-    "combo_item_id", "linked_line_id", "is_downpayment", "quantity", "uom_id"}
+    "combo_item_id", "linked_line_id", "is_downpayment", "quantity", "uom_id", "tax_id"}
+
 
 def _marge_d_arrondi(prix):
     """Le prix est enregistré au centième, et la remise au centième de pour cent."""
@@ -83,7 +84,8 @@ def _releve_les_prix(lignes, vals):
             releve[ligne.id] = {
                 "devis": ligne.order_id, "article": ligne.product_id,
                 "unite": ligne[ligne._quinc_unite], "prix": ligne.price_unit,
-                "remise": ligne.discount, "tarif": ligne._quinc_prix_du_tarif()[0],
+                "remise": ligne.discount, "taxes": ligne._quinc_taxes(),
+                "tarif": ligne._quinc_prix_du_tarif()[0],
                 "net": _prix_net(ligne), "par": ligne.quinc_prix_verifie["par"]}
     return releve
 
@@ -122,11 +124,13 @@ def _verifie_les_prix(lignes, avant=None):
             raise AccessError(env._(
                 "« %s » : une quantité négative revient à une remise. Un retour se fait à la "
                 "caisse ; sinon, demandez au propriétaire.", ligne.product_id.display_name))
+        releve = (avant or {}).get(ligne.id)
+        if not ligne._quinc_taxes_permises(releve):
+            ligne._quinc_refuse_les_taxes()
         tarif, affiche = ligne._quinc_prix_du_tarif()
         if _net_permis(_prix_net(ligne), tarif, plafond):
             ligne._quinc_note_le_prix(env.uid)
             continue
-        releve = (avant or {}).get(ligne.id)
         if _prix_deja_accorde(ligne, releve, tarif, affiche):
             ligne._quinc_note_le_prix(releve["par"])
             continue
@@ -152,12 +156,13 @@ def _verifie_la_note(modele, vals_list):
 
 
 def _sans_les_prix(lignes, vals_list, default):
-    """Une copie prend le tarif du jour : la remise valait pour l'original."""
+    """Une copie prend le tarif et les taxes du jour : une remise valait pour l'original."""
     env = lignes.env
     if not _prix_controles(env) or env.user._quinc_remise_permise(env.company) is None:
         return vals_list
     for vals in vals_list:
-        for champ in {"price_unit", "technical_price_unit", "discount"} - (default or {}).keys():
+        for champ in {"price_unit", "technical_price_unit", "discount",
+                      "tax_id"} - (default or {}).keys():
             vals.pop(champ, None)
     return vals_list
 
@@ -191,12 +196,23 @@ class QuincPrixVerifie(models.AbstractModel):
         return {"devis": self.order_id.id, "article": self.product_id.id,
                 "unite": self[self._quinc_unite].id,
                 "prix": float_round(self.price_unit, precision_digits=2),
-                "remise": float_round(self.discount, precision_digits=2)}
+                "remise": float_round(self.discount, precision_digits=2),
+                "taxes": self._quinc_taxes()}
 
     def _quinc_prix_est_verifie(self):
         note = self.quinc_prix_verifie
+        # Les taxes manquent aux notes prises avant qu'elles ne soient contrôlées.
         return bool(note) and self._quinc_etat_du_prix() == {
-            cle: valeur for cle, valeur in note.items() if cle != "par"}
+            "taxes": self._quinc_taxes(),
+            **{cle: valeur for cle, valeur in note.items() if cle != "par"}}
+
+    def _quinc_taxes(self):
+        """Les identifiants des taxes de la ligne. Un article optionnel n'en a pas encore."""
+        return []
+
+    def _quinc_taxes_permises(self, avant):
+        """`avant` : l'état de la ligne avant l'écriture, si le serveur l'avait contrôlé."""
+        return True
 
     def _quinc_note_le_prix(self, par):
         """`par` : qui a accordé ce prix ; faux s'il n'y a pas de prix à noter. L'appelant
@@ -224,13 +240,18 @@ class SaleOrder(models.Model):
         compute="_compute_quinc_prix_reserves",
         help="L'utilisateur ne change ni les prix, ni les remises, ni le tarif : ses écrans "
              "les grisent.")
+    quinc_taxes_reservees = fields.Boolean(
+        compute="_compute_quinc_prix_reserves",
+        help="L'utilisateur ne change ni les taxes, ni la position fiscale.")
 
     @api.depends("company_id")
     @api.depends_context("uid")
     def _compute_quinc_prix_reserves(self):
         for devis in self:
-            devis.quinc_prix_reserves = self.env.user._quinc_remise_permise(
-                devis.company_id or self.env.company) == 0
+            plafond = self.env.user._quinc_remise_permise(
+                devis.company_id or self.env.company)
+            devis.quinc_prix_reserves = plafond == 0
+            devis.quinc_taxes_reservees = plafond is not None
 
     def _compute_warehouse_id(self):
         """Odoo prend le magasin du vendeur du devis, qui est souvent celui du client :
@@ -287,18 +308,28 @@ class SaleOrder(models.Model):
         if "warehouse_id" in values:
             self._quinc_verifie_magasin_fige(values["warehouse_id"])
         avant = {}
-        if _prix_controles(self.env) and {"partner_id", "pricelist_id"} & values.keys():
-            avant = {devis.id: (devis.partner_id, devis.pricelist_id) for devis in self.sudo()}
+        if _prix_controles(self.env) and {
+                "partner_id", "pricelist_id", "partner_shipping_id",
+                "fiscal_position_id"} & values.keys():
+            avant = {devis.id: (devis.partner_id, devis.pricelist_id, devis.fiscal_position_id)
+                     for devis in self.sudo()}
         if "date_order" in values and any(
                 _change(devis, "date_order", values["date_order"]) for devis in self.sudo()):
             self._quinc_verifie_la_date(fields.Datetime.to_datetime(values["date_order"]))
         resultat = super(SaleOrder, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS})).write(values)
         for devis in self.browse(avant):
-            client, tarif = avant[devis.id]
-            if (devis.partner_id, devis.pricelist_id) != (client, tarif):
+            client, tarif, position = avant[devis.id]
+            if devis.fiscal_position_id != position:
+                devis._quinc_verifie_la_position()
+            # Selon la position fiscale, un prix taxes comprises change aussi.
+            taxes_a_revoir = (
+                devis.partner_id != client or devis.fiscal_position_id != position)
+            if taxes_a_revoir or devis.pricelist_id != tarif:
                 devis._quinc_suit_le_tarif(
                     choisi="pricelist_id" in values and devis.pricelist_id != tarif)
+            if taxes_a_revoir:
+                devis._quinc_suit_les_taxes()
         return resultat
 
     @api.model_create_multi
@@ -308,6 +339,7 @@ class SaleOrder(models.Model):
             for devis in commandes:
                 devis._quinc_verifie_la_date(devis.date_order)
                 devis._quinc_verifie_le_tarif()
+                devis._quinc_verifie_la_position()
         return commandes
 
     def _quinc_verifie_la_date(self, date):
@@ -319,10 +351,11 @@ class SaleOrder(models.Model):
 
     def copy_data(self, default=None):
         vals_list = super().copy_data(default=default)
-        if (_prix_controles(self.env) and "pricelist_id" not in (default or {})
+        if (_prix_controles(self.env)
                 and self.env.user._quinc_remise_permise(self.env.company) is not None):
             for vals in vals_list:
-                vals.pop("pricelist_id", None)
+                for champ in {"pricelist_id", "fiscal_position_id"} - (default or {}).keys():
+                    vals.pop(champ, None)
         return vals_list
 
     def _quinc_tarif_du_client(self):
@@ -360,6 +393,36 @@ class SaleOrder(models.Model):
                             "Les prix de cette commande confirmée ont été accordés à son "
                             "client : seul un responsable la passe à un autre."))
                     ligne._quinc_remet_au_tarif()
+
+    def _quinc_verifie_la_position(self):
+        """Elle remplace ou retire des taxes : hors propriétaire, c'est celle du client."""
+        self.ensure_one()
+        if self.env.user._quinc_remise_permise(self.company_id) is None:
+            return
+        devis = self.sudo()
+        client, livraison = devis.partner_id, devis.partner_shipping_id
+        if livraison.commercial_partner_id != client.commercial_partner_id:
+            # Livrer chez un client exonéré n'exonère pas celui qui achète.
+            livraison = None
+        if devis.fiscal_position_id != devis.env["account.fiscal.position"].with_company(
+                devis.company_id)._get_fiscal_position(client, livraison):
+            raise AccessError(self.env._(
+                "La position fiscale du devis est celle du client et de ses adresses. Seul le "
+                "propriétaire en choisit une autre."))
+
+    def _quinc_suit_les_taxes(self):
+        """Après un changement de client ou de position fiscale : les taxes que le
+        propriétaire avait choisies valaient pour l'ancien."""
+        self.ensure_one()
+        if self.env.user._quinc_remise_permise(self.company_id) is None:
+            return
+        for ligne in self.order_line:
+            attendues = ligne.sudo()._quinc_taxes_de_l_article()
+            if not ligne.sudo()._quinc_a_un_prix() or ligne.sudo().tax_id == attendues:
+                continue
+            if self.state == "sale":
+                ligne._quinc_refuse_les_taxes()
+            ligne.tax_id = attendues
 
     def _recompute_prices(self):
         resultat = super(SaleOrder, self.with_context(
@@ -422,6 +485,30 @@ class SaleOrderLine(models.Model):
     def _quinc_a_un_prix(self):
         """Une ligne d'acompte n'a pas de tarif : voir `_quinc_verifie_acomptes`."""
         return bool(self.product_id) and not self.display_type and not self.is_downpayment
+
+    def _quinc_taxes(self):
+        return sorted(self.tax_id.ids)
+
+    def _quinc_taxes_de_l_article(self):
+        """Celles qu'Odoo met lui-même sur la ligne (voir son `_compute_tax_id`)."""
+        self.ensure_one()
+        if self.product_type == "combo":
+            return self.env["account.tax"]
+        ligne = self.with_company(self.company_id)
+        return ligne.order_id.fiscal_position_id.map_tax(
+            ligne.product_id.taxes_id._filter_taxes_by_company(ligne.company_id))
+
+    def _quinc_taxes_permises(self, avant):
+        # Une ligne garde aussi celles qu'elle avait, sur le même devis et pour le même
+        # article : l'article a pu en changer depuis, ou le propriétaire les choisir.
+        return self.tax_id == self._quinc_taxes_de_l_article() or bool(avant) and (
+            avant["devis"] == self.order_id and avant["article"] == self.product_id
+            and avant["taxes"] == self._quinc_taxes())
+
+    def _quinc_refuse_les_taxes(self):
+        raise AccessError(self.env._(
+            "« %s » : les taxes sont celles de l'article, selon la position fiscale du client. "
+            "Seul le propriétaire en choisit d'autres.", self.product_id.display_name))
 
     def _quinc_verifie_acomptes(self, vals=None):
         """Hors propriétaire, aucune ligne d'acompte ne se crée ni ne se modifie, et aucune
@@ -530,6 +617,7 @@ class SaleOrderLine(models.Model):
         if avant is not None:
             _verifie_les_prix(self, avant)
         return resultat
+
 
 class SaleOrderOption(models.Model):
     _name = "sale.order.option"

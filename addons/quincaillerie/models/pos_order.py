@@ -22,7 +22,7 @@ EN_COURS = ("draft", "cancel")
 # lignes le sont aussi (voir pos_order_line.py).
 CHAMPS_DU_REGLEMENT = {
     "amount_paid", "amount_return", "amount_total", "amount_tax", "amount_difference",
-    "payment_ids", "session_id", "config_id"}
+    "payment_ids", "session_id", "config_id", "fiscal_position_id"}
 
 
 class PosOrder(models.Model):

@@ -141,6 +141,18 @@
             <xpath expr="//field[@name='pricelist_id'][not(@invisible)]" position="attributes">
                 <attribute name="readonly">quinc_prix_reserves or state in ['cancel', 'sale']</attribute>
             </xpath>
+            <field name="fiscal_position_id" position="before">
+                <field name="quinc_taxes_reservees" invisible="1"/>
+            </field>
+            <field name="fiscal_position_id" position="attributes">
+                <attribute name="readonly" add="(quinc_taxes_reservees)" separator=" or "/>
+            </field>
+            <xpath expr="//field[@name='order_line']/list//field[@name='tax_id']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_taxes_reservees)" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='tax_id']" position="attributes">
+                <attribute name="readonly" add="(parent.quinc_taxes_reservees)" separator=" or "/>
+            </xpath>
             <xpath expr="//field[@name='order_line']/list//field[@name='price_unit']" position="attributes">
                 <attribute name="readonly" add="(parent.quinc_prix_reserves)" separator=" or "/>
             </xpath>
