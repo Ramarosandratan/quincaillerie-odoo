@@ -770,6 +770,8 @@ class TestCredit(QuincSecurityCommon):
 
     def test_commande_facturee_comptee_une_fois(self):
         devis = self._confirme(self.vendeur1, 8)
+        # Une marchandise ne se facture qu'une fois livrée.
+        self._livre(devis.picking_ids, self.magasinier1, 8)
         facture = devis._create_invoices()
         self.assertEqual(self._dette(), 800000)
         facture.action_post()

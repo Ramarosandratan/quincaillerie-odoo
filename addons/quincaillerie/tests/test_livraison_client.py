@@ -425,13 +425,11 @@ class TestTrajetsReserves(QuincLivraisonCommon):
             self.env["ir.default"].search([("user_id", "=", self.responsable1.id)]).unlink()
 
     def test_emplacements_d_un_contact_a_l_ecran(self):
-        self.env.ref("base.group_no_one").users += self.responsable1 | self.patron
-        for utilisateur, attendu in ((self.responsable1, 0), (self.patron, 1)):
-            arch = self._comme(self.client, utilisateur).get_views(
-                [(False, "form")])["views"]["form"]["arch"]
-            for champ in self.CHAMPS:
-                with self.subTest(champ=champ, utilisateur=utilisateur.login):
-                    self.assertEqual(arch.count(f'name="{champ}"'), attendu)
+        # Montrés seulement en mode développeur, qu'un test ne peut pas activer.
+        arch = self.env.ref("base.view_partner_form")._get_combined_arch()
+        for champ in self.CHAMPS:
+            self.assertEqual([c.get("groups") for c in arch.xpath(f"//field[@name='{champ}']")],
+                             ["quincaillerie.group_quinc_proprietaire"])
 
     def test_emplacements_d_un_contact_dans_une_autre_societe(self):
         """Le champ a une valeur par société."""

@@ -13,7 +13,7 @@
                         </p>
                         <table style="width: 100%; margin: 4mm 0;">
                             <tr>
-                                <td style="width: 50%; vertical-align: top;">
+                                <td style="width: 50%; vertical-align: top; padding: 1mm 2mm;">
                                     <strong>Magasin</strong>
                                     <div t-out="o.picking_type_id.warehouse_id.name"/>
                                     <t t-if="o.origin">
@@ -26,7 +26,7 @@
                                     <div t-else="" t-field="o.scheduled_date"
                                          t-options="{'widget': 'date'}"/>
                                 </td>
-                                <td style="width: 50%; vertical-align: top;">
+                                <td style="width: 50%; vertical-align: top; padding: 1mm 2mm;">
                                     <strong>Client</strong>
                                     <div t-if="o.partner_id" t-field="o.partner_id"
                                          t-options="{'widget': 'contact', 'fields': ['name', 'address', 'phone'], 'no_marker': True}"/>
@@ -36,20 +36,21 @@
                         <table class="table table-sm" name="articles">
                             <thead>
                                 <tr>
-                                    <th>Article</th>
-                                    <th class="text-end" t-out="'Livré' if o.state == 'done' else 'Préparé'"/>
-                                    <th class="text-end">Reste à livrer</th>
+                                    <th style="padding: 1mm 2mm;">Article</th>
+                                    <th class="text-end" style="padding: 1mm 2mm;"
+                                        t-out="'Livré' if o.state == 'done' else 'Préparé'"/>
+                                    <th class="text-end" style="padding: 1mm 2mm;">Reste à livrer</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr t-foreach="lignes[o.id]" t-as="ligne" style="page-break-inside: avoid;">
-                                    <td t-out="ligne['article'].display_name"/>
-                                    <td class="text-end">
+                                    <td style="padding: 1mm 2mm;" t-out="ligne['article'].display_name"/>
+                                    <td class="text-end" style="padding: 1mm 2mm;">
                                         <span t-out="ligne['livre']"
                                               t-options="{'widget': 'float', 'decimal_precision': 'Product Unit of Measure'}"/>
                                         <span t-out="ligne['unite'].name"/>
                                     </td>
-                                    <td class="text-end">
+                                    <td class="text-end" style="padding: 1mm 2mm;">
                                         <span t-out="ligne['reste']"
                                               t-options="{'widget': 'float', 'decimal_precision': 'Product Unit of Measure'}"/>
                                         <span t-out="ligne['unite'].name"/>
@@ -61,13 +62,13 @@
                             <strong>Reçu par</strong>
                             <table style="width: 100%; margin-top: 3mm;">
                                 <tr style="height: 30mm;">
-                                    <td style="width: 35%; vertical-align: top;">
+                                    <td style="width: 35%; vertical-align: top; padding: 1mm 2mm;">
                                         Nom : <span t-out="o.quinc_recu_par or ''"/>
                                     </td>
-                                    <td style="width: 25%; vertical-align: top;">
+                                    <td style="width: 25%; vertical-align: top; padding: 1mm 2mm;">
                                         Date : <span t-if="o.quinc_recu_le" t-field="o.quinc_recu_le"/>
                                     </td>
-                                    <td style="width: 40%; vertical-align: top;">Signature :</td>
+                                    <td style="width: 40%; vertical-align: top; padding: 1mm 2mm;">Signature :</td>
                                 </tr>
                             </table>
                         </div>
