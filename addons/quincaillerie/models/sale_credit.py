@@ -7,6 +7,7 @@ res_partner.py ; les devis, leur magasin et leurs prix, dans sale_order.py.
 """
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import float_compare
 
 from .ecriture_directe import Marque
 from .product import _change, _decide_seul
@@ -25,6 +26,9 @@ CHAMPS_DE_VALIDATION = (
 # Ce dont dépend le montant que doit le client d'une commande.
 CHAMPS_DU_CREDIT = {
     "state", "order_line", "partner_id", "partner_invoice_id", "fiscal_position_id"}
+
+# Ce qu'Odoo tire des livraisons et des factures : la dette en dépend.
+CHAMPS_CALCULES = {"qty_delivered", "qty_delivered_method", "qty_invoiced"}
 
 CLE_SUIVI_CREDIT = "quinc_suivi_credit"
 
@@ -225,9 +229,13 @@ class SaleOrder(models.Model):
                 self._quinc_montant_total(), note["montant"]) <= 0)
 
     def _quinc_verifie_la_validation(self, vals_list):
-        # Même au propriétaire : il valide par le bouton, à son nom et à la date du jour.
+        """`self` : les commandes écrites, ou vide à la création. Même au propriétaire : il
+        valide par le bouton, à son nom et à la date du jour. L'effacer est refusé aussi, la
+        commande garderait son crédit sans personne pour en répondre."""
         if not self.env.su and any(
-                vals.get(champ) for vals in vals_list for champ in CHAMPS_DE_VALIDATION):
+                any(_change(devis, champ, vals[champ]) for devis in self.sudo())
+                if self else vals[champ]
+                for vals in vals_list for champ in CHAMPS_DE_VALIDATION if champ in vals):
             raise AccessError(self.env._(
                 "Seul le bouton « Valider le crédit » enregistre une validation."))
 
@@ -273,9 +281,7 @@ class SaleOrderLine(models.Model):
         if not _appel_du_client(self.env):
             return
         for ligne in self.sudo():
-            champs = {"qty_delivered_method", "invoice_lines"}
-            if ligne.qty_delivered_method == "stock_move":
-                champs.add("qty_delivered")
+            champs = CHAMPS_CALCULES | {"invoice_lines"}
             if any(mouvement.state != "cancel" for mouvement in ligne.move_ids):
                 champs |= {"order_id", "product_id"}
             for nom in sorted(champs & vals.keys()):
@@ -290,8 +296,13 @@ class SaleOrderLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         lignes = super().create(vals_list)
-        if _appel_du_client(self.env) and lignes.sudo().invoice_lines:
-            raise AccessError(self.env._("Une ligne neuve n'a pas encore de facture."))
+        # Les lignes, et non les valeurs reçues : une valeur par défaut a pu les remplir.
+        # `qty_delivered_method`, lui, est toujours recalculé à la création.
+        if _appel_du_client(self.env) and any(
+                ligne.invoice_lines or ligne.qty_delivered or ligne.qty_invoiced
+                for ligne in lignes.sudo()):
+            raise AccessError(self.env._(
+                "Une ligne neuve n'a encore ni livraison ni facture."))
         devis = SuiviCredit.hors_suivi(lignes.order_id)
         devis._quinc_suit_le_credit({d.id: {"etat": d.state} for d in devis.sudo()})
         return lignes
@@ -305,6 +316,24 @@ class SaleOrderLine(models.Model):
         resultat = super().write(values)
         self.env["sale.order"]._quinc_suit_le_credit(credit)
         return resultat
+
+    def _quinc_trop_livree(self):
+        """Vrai si les livraisons faites, retours déduits, dépassent la commande. Comparé
+        aussi dans l'unité de l'article : un demi-rouleau de trop disparaîtrait dans
+        l'arrondi du rouleau."""
+        self.ensure_one()
+        if float_compare(self.qty_delivered, self.product_uom_qty,
+                         precision_rounding=self.product_uom.rounding) > 0:
+            return True
+        unite = self.product_id.uom_id
+        sorties, retours = self._get_outgoing_incoming_moves()
+        livre = sum(
+            sens * mouvement.product_uom._compute_quantity(
+                mouvement.quantity, unite, round=False)
+            for sens, mouvements in ((1, sorties), (-1, retours))
+            for mouvement in mouvements if mouvement.state == "done")
+        commande = self.product_uom._compute_quantity(self.product_uom_qty, unite)
+        return float_compare(livre, commande, precision_rounding=unite.rounding) > 0
 
     def unlink(self):
         if _appel_du_client(self.env) and any(

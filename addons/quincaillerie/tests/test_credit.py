@@ -191,6 +191,20 @@ class TestCredit(QuincSecurityCommon):
                             devis, utilisateur).copy({champ: valeur}))
                         self._refuse_l_acces(lambda: self._devis(
                             utilisateur, warehouse_id=self.mag1.id, **{champ: valeur}))
+        # L'effacer non plus : la commande garderait son crédit, sans personne pour en répondre.
+        valide = self._devis(self.vendeur1, 15)
+        self._comme(valide, self.responsable1).action_quinc_valider_credit()
+        autre = self._devis(self.vendeur1, 1)
+        for utilisateur in self.restreints1 | self.patron:
+            for champ in fausse:
+                with self.subTest(utilisateur=utilisateur.login, efface=champ):
+                    self._refuse_l_acces(
+                        lambda: self._comme(valide, utilisateur).write({champ: False}))
+                    self._refuse_l_acces(
+                        lambda: self._comme(autre | valide, utilisateur).write({champ: False}))
+            self._comme(valide, utilisateur).write(
+                {"quinc_credit_valide_par": self.responsable1.id})
+        self.assertEqual(valide.quinc_credit_valide_par, self.responsable1)
         contexte = {f"default_{champ}": valeur for champ, valeur in fausse.items()}
         neuf = self._comme(self.env["sale.order"], self.vendeur1).with_context(
             **contexte).create(self._valeurs(15))
@@ -403,6 +417,168 @@ class TestCredit(QuincSecurityCommon):
         self._confirme(self.vendeur1, 4)
         self._refuse(lambda: self._confirme(self.vendeur1, 1))
 
+    def test_quantite_livree_reservee_aux_livraisons(self):
+        """Elle fait la dette autant que la quantité commandée."""
+        service = self._cree_article("Pose", 100000)
+        service.write({"type": "service", "is_storable": False})
+        devis = self._confirme(self.vendeur1, 1)
+        autre = self._devis(self.vendeur1, 1)
+        ligne = self.env["sale.order.line"].create(
+            {"order_id": devis.id, "product_id": service.id, "product_uom_qty": 1})
+        self.assertEqual(ligne.qty_delivered_method, "manual")
+        neuve = {"order_id": devis.id, "product_id": service.id}
+        for utilisateur in self.restreints1:
+            vue, Lignes = self._comme(ligne, utilisateur), self._comme(
+                self.env["sale.order.line"], utilisateur)
+            for champ, valeur in (
+                    ("qty_delivered", 50), ("qty_invoiced", 50),
+                    ("qty_delivered_method", "stock_move")):
+                gestes = {
+                    "écriture": lambda: vue.write({champ: valeur}),
+                    "à travers le devis": lambda: self._comme(devis, utilisateur).write(
+                        {"order_line": [Command.update(ligne.id, {champ: valeur})]}),
+                    "à travers un autre devis": lambda: self._comme(autre, utilisateur).write(
+                        {"order_line": [Command.update(ligne.id, {champ: valeur})]}),
+                    "lot": lambda: (self._comme(autre.order_line, utilisateur) | vue).write(
+                        {champ: valeur}),
+                }
+                if champ == "qty_delivered_method" and utilisateur != self.magasinier1:
+                    # Odoo ignore la valeur reçue à la création.
+                    with self.env.cr.savepoint() as retour:
+                        for creee in (
+                                Lignes.create({**neuve, champ: valeur}),
+                                Lignes.with_context(
+                                    **{f"default_{champ}": valeur}).create(neuve)):
+                            self.assertEqual(creee.qty_delivered_method, "manual")
+                        retour.rollback()
+                    self.env.invalidate_all()
+                elif utilisateur != self.magasinier1:
+                    gestes.update({
+                        "création": lambda: Lignes.create({**neuve, champ: valeur}),
+                        "contexte": lambda: Lignes.with_context(
+                            **{f"default_{champ}": valeur}).create(neuve),
+                        "copie": lambda: vue.copy({**neuve, champ: valeur}),
+                    })
+                for geste, action in gestes.items():
+                    with self.subTest(
+                            utilisateur=utilisateur.login, champ=champ, geste=geste):
+                        self._refuse_l_acces(action)
+            vue.write({"qty_delivered": 0, "qty_delivered_method": "manual"})
+        self.assertEqual(self._dette(), 200000)
+        self._comme(ligne, self.patron).write({"qty_delivered": 2})
+        self.assertEqual(self._dette(), 300000)
+
+    # --- Livrer plus que la commande ---
+
+    TROP_LIVRE = "La livraison dépasse la commande : faites augmenter la commande"
+
+    def _livre(self, bon, utilisateur, quantite):
+        """Valide la livraison avec cette quantité ; le reste fait un reliquat."""
+        vu = self._comme(bon, utilisateur)
+        for mouvement in vu.move_ids:
+            mouvement.write({"quantity": quantite, "picked": True})
+        vu.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(bon.state, "done")
+
+    def test_livraison_plus_grande_que_la_commande(self):
+        for utilisateur in self.magasinier1 | self.responsable1:
+            with self.subTest(utilisateur=utilisateur.login):
+                devis = self._confirme(self.vendeur1, 5)
+                self._refuse(lambda: self._livre(devis.picking_ids, utilisateur, 30),
+                             message=self.TROP_LIVRE)
+                # En partie, puis trop sur le reliquat.
+                self._livre(devis.picking_ids, utilisateur, 2)
+                reliquat = devis.picking_ids.filtered(lambda t: t.state != "done")
+                self._refuse(lambda: self._livre(reliquat, utilisateur, 4),
+                             message=self.TROP_LIVRE)
+                # Le vendeur augmente la commande, le crédit est contrôlé, puis on livre.
+                ligne = self._comme(devis.order_line, self.vendeur1)
+                self._refuse(lambda: ligne.write({"product_uom_qty": 11}))
+                ligne.write({"product_uom_qty": 6})
+                self._livre(reliquat, utilisateur, 4)
+                self.assertEqual(devis.order_line.qty_delivered, 6)
+                self._facture_et_paie(devis)
+        # Le propriétaire n'est pas limité.
+        devis = self._confirme(self.vendeur1, 1)
+        self._livre(devis.picking_ids, self.patron, 3)
+        self.assertEqual(self._dette(), 300000)
+
+    def _facture_et_paie(self, devis):
+        facture = devis._create_invoices()
+        facture.action_post()
+        self.env["account.payment.register"].with_context(
+            active_model="account.move", active_ids=facture.ids).create({})._create_payments()
+        self.assertEqual(self._dette(), 0)
+
+    def test_livraison_apres_un_retour(self):
+        """Ce qui est revenu se livre de nouveau, une fois."""
+        for utilisateur in self.magasinier1 | self.responsable1:
+            with self.subTest(utilisateur=utilisateur.login):
+                devis = self._confirme(self.vendeur1, 2)
+                self._livre(devis.picking_ids, utilisateur, 2)
+                livraison = devis.picking_ids
+                for bon, quantite in ((livraison, 2), (None, 2)):
+                    source = bon or devis.picking_ids.sorted("id")[-1]
+                    assistant = self._comme(
+                        self.env["stock.return.picking"], utilisateur).with_context(
+                            active_model="stock.picking", active_id=source.id).create({})
+                    assistant.product_return_moves.quantity = quantite
+                    suite = self.env["stock.picking"].browse(
+                        assistant.action_create_returns()["res_id"])
+                    if not bon:
+                        self._refuse(lambda: self._livre(suite, utilisateur, 3),
+                                     message=self.TROP_LIVRE)
+                    self._livre(suite, utilisateur, quantite)
+                self.assertEqual(devis.order_line.qty_delivered, 2)
+                self._facture_et_paie(devis)
+
+    def test_livraison_dans_une_autre_unite(self):
+        """Commandé en rouleaux, livré au mètre."""
+        metre = self.env.ref("uom.product_uom_meter")
+        rouleau = self.env["uom.uom"].create({
+            "name": "Rouleau de 25 m", "category_id": metre.category_id.id,
+            "uom_type": "bigger", "factor_inv": 25, "rounding": 1})
+        cable = self._cree_article("Câble", 1000)
+        cable.write({"uom_id": metre.id, "uom_po_id": metre.id})
+        self.env["stock.quant"]._update_available_quantity(
+            cable, self.mag1.lot_stock_id, 1000)
+        devis = self._confirme(self.vendeur1, order_line=[Command.create(
+            {"product_id": cable.id, "product_uom": rouleau.id, "product_uom_qty": 2})])
+        bon = devis.picking_ids
+        bon.move_ids.product_uom = metre
+        bon.move_ids.product_uom_qty = 50
+        # 55 mètres font encore 2 rouleaux, une fois arrondis.
+        for trop in (55, 75):
+            self._refuse(lambda: self._livre(bon, self.magasinier1, trop),
+                         message=self.TROP_LIVRE)
+        self._livre(bon, self.magasinier1, 50)
+        self.assertEqual(devis.order_line.qty_delivered, 2)
+
+    def test_lot_de_livraisons(self):
+        juste, trop = self._confirme(self.vendeur1, 2), self._confirme(self.vendeur1, 2)
+        for devis, quantite in ((juste, 2), (trop, 3)):
+            for mouvement in self._comme(devis.picking_ids, self.magasinier1).move_ids:
+                mouvement.write({"quantity": quantite, "picked": True})
+        bons = (juste | trop).picking_ids
+        for utilisateur in self.magasinier1 | self.responsable1:
+            self._refuse(lambda: self._comme(bons, utilisateur).with_context(
+                skip_backorder=True).button_validate(), message=self.TROP_LIVRE)
+        self.assertNotIn("done", bons.mapped("state"))
+
+    def test_article_ajoute_a_la_livraison(self):
+        """Odoo l'ajouterait à la commande, livré et jamais commandé."""
+        devis = self._confirme(self.vendeur1, 2)
+        bon = devis.picking_ids
+        ajout = {"name": "Vis", "product_id": self.vis.id, "product_uom_qty": 500,
+                 "quantity": 500, "picked": True, "location_id": bon.location_id.id,
+                 "location_dest_id": bon.location_dest_id.id}
+        for utilisateur in self.magasinier1 | self.responsable1:
+            def action():
+                self._comme(bon, utilisateur).write({"move_ids": [Command.create(ajout)]})
+                self._livre(bon, utilisateur, 2)
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(action, message=self.TROP_LIVRE)
+
     def test_facture_liee_a_la_main(self):
         facture = self._facture(900000, self.autre)
         lien = {"invoice_lines": [Command.link(facture.invoice_line_ids.id)]}
@@ -472,6 +648,8 @@ class TestCredit(QuincSecurityCommon):
             with self.subTest(utilisateur=utilisateur.login), \
                     Form(self._comme(self.client, utilisateur)) as fiche:
                 fiche.phone = "020"
+                # Avant ce module, seuls les comptables les voyaient.
+                self.assertEqual((fiche.quinc_dette, fiche.credit_limit), (0, 1000000))
                 if modifiable:
                     fiche.credit_limit = 1200000
                 else:
@@ -564,12 +742,177 @@ class TestCredit(QuincSecurityCommon):
                         with self.env.cr.savepoint():
                             self._vend(session, f"quinc-impaye-{etat}{paye}",
                                        self._du_devis(devis, 3), paye=paye, state=etat)
-                    except ValidationError:
-                        pass  # Odoo : pas de paiement sur une vente déjà clôturée.
+                    except (ValidationError, AccessError):
+                        pass  # Pas de paiement ni de ligne sur une vente déjà clôturée.
                     except UserError as refus:
                         self.assertIn(MESSAGE, str(refus))
                     self.env.invalidate_all()
                     self.assertEqual(devis.state, "draft")
+
+    def _devis_paye(self, reference):
+        session = self._ouvre_caisse()
+        devis = self._devis(self.vendeur1, 3, self.sans_plafond)
+        return devis, self._vend(session, reference, self._du_devis(devis, 3))
+
+    def test_paiement_enregistre_par_la_caisse_seule(self):
+        """Effacer le paiement d'un devis encaissé en ferait un crédit que nul n'a validé."""
+        devis, vente = self._devis_paye("quinc-paiement-1")
+        paiement = vente.payment_ids
+        session, especes = vente.session_id, paiement.payment_method_id
+        brouillon = self._vend(
+            session, "quinc-brouillon", [(self.article, 1, {})], state="draft")
+        autre_moyen = session.config_id.payment_method_ids - especes
+        for utilisateur in self.restreints1:
+            vu, Paiement = self._comme(paiement, utilisateur), self._comme(
+                self.env["pos.payment"], utilisateur)
+            valeurs = {"pos_order_id": brouillon.id, "payment_method_id": especes.id,
+                       "amount": 5}
+            gestes = {
+                "écriture": lambda: vu.write({"amount": 0}),
+                "moyen": lambda: vu.write({"payment_method_id": autre_moyen[:1].id}),
+                "déplacé": lambda: vu.write({"pos_order_id": brouillon.id}),
+                "lot": lambda: (vu | self._comme(brouillon.payment_ids, utilisateur)).write(
+                    {"amount": 0}),
+                "brouillon": lambda: self._comme(
+                    brouillon.payment_ids, utilisateur).write({"amount": 0}),
+                "suppression": vu.unlink,
+                "création": lambda: Paiement.create(valeurs),
+                "création négative": lambda: Paiement.create(
+                    {**valeurs, "pos_order_id": vente.id, "amount": -300000}),
+                "contexte": lambda: Paiement.with_context(
+                    default_pos_order_id=vente.id).create(
+                        {"payment_method_id": especes.id, "amount": -300000}),
+                "marque imitée": lambda: vu.with_context(
+                    quinc_encaissement="encaissement",
+                    quinc_traitement="traitement-odoo").write({"amount": 0}),
+                "copie": lambda: vu.copy({"amount": -300000}),
+                "assistant": lambda: self._comme(
+                    self.env["pos.make.payment"], utilisateur).with_context(
+                        active_id=vente.id).create({
+                            "config_id": session.config_id.id, "amount": -300000,
+                            "payment_method_id": especes.id}).check(),
+            }
+            for commande in (
+                    Command.update(paiement.id, {"amount": 0}), Command.delete(paiement.id),
+                    Command.unlink(paiement.id), Command.clear(), Command.set([]),
+                    Command.create({"amount": -300000, "payment_method_id": especes.id})):
+                for nom, ticket in (("ticket", vente), ("brouillon", brouillon)):
+                    if ticket == brouillon and commande[0] > Command.DELETE:
+                        continue
+                    gestes[f"{nom} {commande}"] = lambda c=commande, t=ticket: self._comme(
+                        t, utilisateur).write({"payment_ids": [c]})
+            for geste, action in gestes.items():
+                with self.subTest(utilisateur=utilisateur.login, geste=geste):
+                    self._refuse_l_acces(action)
+        self.assertEqual((vente.amount_paid, sum(vente.payment_ids.mapped("amount"))),
+                         (300000, 300000))
+        self.assertEqual((devis.state, self._dette(self.sans_plafond)), ("sale", 0))
+
+    def test_ticket_encaisse_fige(self):
+        """Tout ce qui dit qu'un devis a été payé, ticket et lignes."""
+        devis, vente = self._devis_paye("quinc-fige-1")
+        brouillon = self._vend(
+            vente.session_id, "quinc-fige-2", [(self.article, 1, {})], state="draft")
+        ajout = {"product_id": self.article.id, "qty": 1, "price_unit": 100000,
+                 "price_subtotal": 100000, "price_subtotal_incl": 100000}
+        for utilisateur in self.restreints1:
+            vu, lignes = self._comme(vente, utilisateur), self._comme(vente.lines, utilisateur)
+            gestes = {
+                "ligne ajoutée": lambda: lignes.create({**ajout, "order_id": vente.id}),
+                "ligne ajoutée au total": lambda: vu.write(
+                    {"amount_total": 400000, "lines": [Command.create(ajout)]}),
+                "ligne déplacée": lambda: self._comme(
+                    brouillon.lines, utilisateur).write({"order_id": vente.id}),
+                "ligne copiée": lambda: lignes.copy({"order_id": vente.id}),
+                "création payée": lambda: vu.create({
+                    "session_id": vente.session_id.id, "company_id": self.company.id,
+                    "amount_tax": 0, "amount_total": 100000, "amount_paid": 100000,
+                    "amount_return": 0, "state": "paid", "lines": [Command.create(ajout)]}),
+                "brouillon payé": lambda: self._comme(
+                    brouillon, utilisateur).write({"state": "paid"}),
+                "brouillon payé par le bouton": lambda: self._comme(
+                    brouillon, utilisateur).action_pos_order_paid(),
+            }
+            for champs in ({"amount_paid": 0}, {"amount_total": 400000}, {"amount_return": 5},
+                           {"amount_tax": 5}, {"state": "draft"}, {"state": "cancel"},
+                           {"state": "done"}, {"state": "invoiced"}):
+                gestes[str(champs)] = lambda c=champs: vu.write(c)
+            for champs in ({"qty": 1}, {"product_id": self.vis.id}, {"price_subtotal_incl": 1},
+                           {"sale_order_line_id": False}, {"order_id": brouillon.id}):
+                gestes[f"ligne {champs}"] = lambda c=champs: lignes.write(c)
+            for geste, action in gestes.items():
+                with self.subTest(utilisateur=utilisateur.login, geste=geste):
+                    with self.assertRaises(UserError), self.env.cr.savepoint():
+                        action()
+                        self.env.flush_all()
+                    self.env.invalidate_all()
+            # Le reste s'écrit encore, et la même valeur aussi.
+            if utilisateur != self.magasinier1:
+                vu.write({"general_note": "x", "amount_total": 300000, "state": "paid"})
+                lignes.write({"customer_note": "x", "qty": 3})
+        self.assertEqual((devis.state, self._dette(self.sans_plafond)), ("sale", 0))
+
+    def test_ticket_encaisse_repris_par_un_autre_envoi(self):
+        """Un envoi de la caisse ne touche que sa propre vente."""
+        devis, vente = self._devis_paye("quinc-reprise-1")
+        paiement, session = vente.payment_ids, vente.session_id
+        for numero, commande in enumerate((
+                Command.update(paiement.id, {"amount": 0}), Command.link(paiement.id),
+                Command.set(paiement.ids), Command.delete(paiement.id))):
+            for etat in ("paid", "draft"):
+                with self.subTest(commande=commande, etat=etat):
+                    try:
+                        with self.env.cr.savepoint():
+                            self._vend(
+                                session, f"quinc-reprise-{numero}{etat}",
+                                [(self.article, 1, {})], state=etat, payment_ids=[commande])
+                    except (UserError, ValueError):
+                        pass
+                    self.env.invalidate_all()
+                    self.assertEqual(
+                        (paiement.pos_order_id, paiement.amount), (vente, 300000))
+        self.assertEqual(self._dette(self.sans_plafond), 0)
+
+    def test_ticket_facture_apres_coup(self):
+        """Le bouton « Facture » de la caisse écrit dans un ticket encaissé."""
+        for numero, utilisateur in enumerate((self.vendeur1, self.responsable1)):
+            with self.subTest(utilisateur=utilisateur.login):
+                _devis, vente = self._devis_paye(f"quinc-facture-{numero}")
+                self._comme(vente, utilisateur).action_pos_order_invoice()
+                self.assertEqual((vente.state, vente.account_move.payment_state),
+                                 ("invoiced", "paid"))
+                self.assertEqual(self._dette(self.sans_plafond), 0)
+                vente.session_id.action_pos_session_closing_control()
+                self.assertEqual(vente.session_id.state, "closed")
+
+    def test_acompte_deduit_a_la_caisse(self):
+        """L'acompte se prend avec le propriétaire, et se déduit du reste dû."""
+        acompte = self._cree_article("Acompte", 0)
+        acompte.write({"type": "service", "is_storable": False})
+        session = self._ouvre_caisse()
+        session.config_id.down_payment_product_id = acompte
+        devis = self._confirme(self.vendeur1, 3)
+        ligne = devis.order_line
+
+        def montant(quantite, **liens):
+            return Command.create({
+                "product_id": acompte.id, "qty": quantite, "price_unit": 100000,
+                "price_subtotal": 100000 * quantite, "price_subtotal_incl": 100000 * quantite,
+                "sale_order_origin_id": devis.id, **liens})
+
+        total = {"amount_total": 100000, "amount_paid": 100000, "paye": 100000}
+        self._vend(session, "quinc-acompte-1", [], self.patron, lines=[montant(1)], **total)
+        self.assertEqual(self._dette(), 200000)
+        prise = devis.order_line.filtered("is_downpayment").filtered("product_id")
+        self._vend(
+            session, "quinc-acompte-2", [], self.patron, amount_total=200000,
+            amount_paid=200000, paye=200000, lines=[
+                Command.create({
+                    "product_id": self.article.id, "qty": 3, "price_unit": 100000,
+                    "price_subtotal": 300000, "price_subtotal_incl": 300000,
+                    "sale_order_origin_id": devis.id, "sale_order_line_id": ligne.id}),
+                montant(-1, sale_order_line_id=prise.id)])
+        self.assertEqual(self._dette(), 0)
 
     def test_devis_encaisse_en_partie(self):
         """Le reste est à crédit : dans le plafond, ou validé d'abord."""

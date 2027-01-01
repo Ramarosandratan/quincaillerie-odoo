@@ -11,7 +11,7 @@ from odoo.tools import float_compare, float_is_zero
 from .ecriture_directe import (
     Marque, copie_directement, cree_directement, defauts_saisis, ecrit_directement,
     ecriture_directe, traitement_d_odoo)
-from .product import GROUPE_PROPRIETAIRE
+from .product import GROUPE_PROPRIETAIRE, _decide_seul
 
 # Ce qu'un devis confirmé reporte sur sa livraison : la demande, jamais la
 # quantité sortie du stock.
@@ -393,6 +393,7 @@ class StockMove(models.Model):
         faits = super(StockMove, self.with_context(
             **{CLE_VALIDATION: MARQUE_VALIDATION}))._action_done(
                 cancel_backorder=cancel_backorder).with_env(self.env)
+        faits._quinc_verifie_les_livraisons()
         faits._quinc_verifie_sorties_du_transit()
         par_transit = faits._quinc_par_le_transit()
         if par_transit:
@@ -402,6 +403,27 @@ class StockMove(models.Model):
         # Une fois ajusté ce que l'autre magasin attend.
         faits._quinc_verifie_entrees_du_transit()
         return faits
+
+    def _quinc_verifie_les_livraisons(self):
+        """Hors propriétaire, on ne livre au client que ce qui est commandé : ce qui part en
+        plus serait à crédit sans que personne l'ait accordé. Vaut aussi pour un article
+        ajouté au bon, qu'Odoo mettrait ensuite sur la commande."""
+        if _decide_seul(self.env):
+            return
+        # L'utilisateur vient de valider ces mouvements avec ses propres droits.
+        livres = self.sudo().filtered(
+            lambda m: m.state == "done" and not m.scrapped and m.quantity
+            and m.location_dest_id.usage == "customer"
+            and (m.sale_line_id or m.picking_id.sale_id))
+        for mouvement in livres:
+            if not mouvement.sale_line_id or mouvement.sale_line_id._quinc_trop_livree():
+                raise UserError(_(
+                    "La livraison dépasse la commande : faites augmenter la commande.\n"
+                    "« %(article)s », %(commande)s : le vendeur augmente la quantité sur la "
+                    "commande, puis vous livrez.",
+                    article=mouvement.product_id.display_name,
+                    commande=(mouvement.sale_line_id.order_id
+                              or mouvement.picking_id.sale_id).name))
 
     def _quinc_suit_le_transfert(self):
         """Après la validation de ces mouvements, en superutilisateur : rien ne

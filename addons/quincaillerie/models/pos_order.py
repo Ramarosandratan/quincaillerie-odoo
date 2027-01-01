@@ -3,7 +3,8 @@ import logging
 from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
-from .ecriture_directe import Marque, sans_defauts
+from .ecriture_directe import Marque, en_traitement, sans_defauts
+from .pos_payment import ENCAISSEES, en_encaissement
 from .product import GROUPE_PROPRIETAIRE, _change
 from .sale_credit import CLE_ENCAISSEMENT, MARQUE_ENCAISSEMENT
 from .sale_order import CLE_FLUX_DEVIS, MARQUE_FLUX_DEVIS, _appel_du_client
@@ -16,6 +17,12 @@ MARQUE_VERIFIEE = Marque("vente-verifiee")
 
 # Une commande dans l'un de ces états n'est pas une vente.
 EN_COURS = ("draft", "cancel")
+
+# Ce qui dit qu'une vente a été payée, et combien. Figé une fois la vente encaissée ; ses
+# lignes le sont aussi (voir pos_order_line.py).
+CHAMPS_DU_REGLEMENT = {
+    "amount_paid", "amount_return", "amount_total", "amount_tax", "amount_difference",
+    "payment_ids", "session_id", "config_id"}
 
 
 class PosOrder(models.Model):
@@ -51,6 +58,18 @@ class PosOrder(models.Model):
             CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS,
             CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).sync_from_ui(orders)
 
+    @api.model
+    def _process_order(self, order, existing_order):
+        if _appel_du_client(self.env) and order.get("state") in ("done", "invoiced"):
+            raise AccessError(self.env._(
+                "La caisse envoie une vente payée ; Odoo la clôture ou la facture ensuite."))
+        return super()._process_order(order, existing_order)
+
+    def action_pos_order_invoice(self):
+        # Le bouton « Facture » d'un ticket encaissé en change l'état.
+        return super(PosOrder, self.with_context(
+            **{CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).action_pos_order_invoice()
+
     def _quinc_est_reglee(self):
         """Vrai si de vrais moyens de paiement couvrent toute la vente. L'état « payée »
         vient de la caisse : il ne suffit pas."""
@@ -78,20 +97,41 @@ class PosOrder(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         ventes = super().create(vals_list)
-        ventes.filtered(lambda vente: vente.state not in EN_COURS)._quinc_verifie_vente()
+        encaissees = ventes.filtered(lambda vente: vente.state not in EN_COURS)
+        encaissees._quinc_verifie_vente()
+        if encaissees and _appel_du_client(self.env):
+            self._quinc_refuse_l_encaissement()
         return ventes
 
     def write(self, vals):
         en_cours = (self.filtered(lambda vente: vente.state in EN_COURS)
                     if vals.get("state") else self.browse())
-        if "amount_total" in vals and _appel_du_client(self.env):
-            # Le total d'une vente déjà encaissée.
-            en_cours |= self.filtered(
-                lambda vente: vente.state not in EN_COURS
-                and _change(vente.sudo(), "amount_total", vals["amount_total"]))
+        if _appel_du_client(self.env):
+            self._quinc_verifie_le_reglement(vals)
         resultat = super().write(vals)
         en_cours.filtered(lambda vente: vente.state not in EN_COURS)._quinc_verifie_vente()
         return resultat
+
+    def _quinc_verifie_le_reglement(self, vals):
+        """Hors propriétaire, une vente devient payée par la caisse seule, et ce qu'elle a
+        encaissé ne change plus."""
+        for vente in self.sudo():
+            if (vals.get("state") in ENCAISSEES and vente.state != vals["state"]
+                    and not en_encaissement(self.env) and not en_traitement(self)):
+                self._quinc_refuse_l_encaissement()
+            if vente.state not in ENCAISSEES:
+                continue
+            for nom in sorted(CHAMPS_DU_REGLEMENT & vals.keys()):
+                if vals[nom] if nom == "payment_ids" else _change(vente, nom, vals[nom]):
+                    raise AccessError(self.env._(
+                        "La vente %(vente)s est encaissée : « %(libelle)s » (%(champ)s) ne "
+                        "change plus. Faites un retour à la caisse, ou demandez au "
+                        "propriétaire.", vente=vente.pos_reference or vente.name, champ=nom,
+                        libelle=self._fields[nom].get_description(
+                            self.env, ["string"])["string"]))
+
+    def _quinc_refuse_l_encaissement(self):
+        raise AccessError(self.env._("Une vente s'encaisse à la caisse, avec son paiement."))
 
     def _quinc_verifie_vente(self):
         """Refuse une vente dont un prix ou une remise dépasse ce que peut accorder

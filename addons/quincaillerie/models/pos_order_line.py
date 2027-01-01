@@ -4,22 +4,21 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError
 
 from .decisions_proprietaire import CLE_TARIF_AU, TarifAu
+from .pos_payment import ENCAISSEES
 from .product import GROUPE_PROPRIETAIRE, _change
 from .sale_order import (
     _appel_du_client, _marge_d_arrondi, _prix_net, _refuse_les_acomptes,
     _verifie_devis_accessibles)
 
-# Ce que paie le client. Une fois la vente encaissée, l'écrire la fait contrôler de nouveau.
+# Ce que paie le client.
 CHAMPS_DU_PRIX = {
     "product_id", "qty", "price_unit", "discount", "price_subtotal", "price_subtotal_incl",
     "tax_ids", "order_id", "refunded_orderline_id", "combo_parent_id", "combo_line_ids"}
 
-# Ce qui justifie le prix d'une vente encaissée : les détacher permettrait de se servir
-# deux fois du même devis ou du même ticket.
+# Ce qui justifie ce prix : les détacher permettrait de se servir deux fois du même devis ou
+# du même ticket.
 LIENS_DU_PRIX = {
     "order_id", "sale_order_origin_id", "sale_order_line_id", "refunded_orderline_id"}
-
-ENCAISSEES = ("paid", "done", "invoiced")
 
 
 class PosOrderLine(models.Model):
@@ -47,23 +46,27 @@ class PosOrderLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         lignes = super().create(vals_list)
-        lignes._quinc_ventes_encaissees()._quinc_verifie_vente()
+        encaissees = lignes.order_id.filtered(lambda vente: vente.state in ENCAISSEES)
+        # Le motif précis d'abord : un prix refusé, une caisse clôturée.
+        encaissees._quinc_verifie_vente()
+        if encaissees and _appel_du_client(self.env):
+            self._quinc_refuse_de_changer()
         return lignes
 
     def write(self, vals):
-        liens = LIENS_DU_PRIX & vals.keys()
-        if liens and _appel_du_client(self.env):
-            for ligne in self.sudo().filtered(lambda l: l.order_id.state in ENCAISSEES):
-                if any(_change(ligne, lien, vals[lien]) for lien in liens):
-                    raise AccessError(self.env._(
-                        "Une vente encaissée garde son devis et son ticket d'origine."))
-        resultat = super().write(vals)
-        if CHAMPS_DU_PRIX & vals.keys():
-            self._quinc_ventes_encaissees()._quinc_verifie_vente()
-        return resultat
+        if _appel_du_client(self.env):
+            figes = (CHAMPS_DU_PRIX | LIENS_DU_PRIX) & vals.keys()
+            cible = self.order_id.browse(vals.get("order_id") or []).sudo()
+            for ligne in self.sudo():
+                if (ligne.order_id.state in ENCAISSEES or cible.state in ENCAISSEES) and any(
+                        _change(ligne, nom, vals[nom]) for nom in figes):
+                    self._quinc_refuse_de_changer()
+        return super().write(vals)
 
-    def _quinc_ventes_encaissees(self):
-        return self.order_id.filtered(lambda vente: vente.state not in ("draft", "cancel"))
+    def _quinc_refuse_de_changer(self):
+        raise AccessError(self.env._(
+            "Une vente encaissée garde ses articles, ses prix, son devis et son ticket "
+            "d'origine. Faites un retour à la caisse, ou demandez au propriétaire."))
 
     def _quinc_reglees(self, article):
         """Parmi ces ventes, celles de cet article qui ont été payées à la caisse, et leurs
