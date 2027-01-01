@@ -459,6 +459,37 @@ class TestLiensIllisibles(QuincFactureCommon):
                 note = self._comme(fiche, utilisateur).message_post(body="Vu")
                 self.assertEqual(note.read(["record_name"])[0]["record_name"], fiche.name)
 
+    def test_actions_depuis_sa_fiche(self):
+        """Le navigateur joint la fiche ouverte à chaque action ; Odoo crée alors, en
+        superutilisateur, des fiches que ce contexte suit : bons, reliquat, facture, paiement."""
+        def depuis(fiche, utilisateur):
+            return self._comme(fiche, utilisateur).with_context(
+                active_model=fiche._name, active_id=fiche.id, active_ids=fiche.ids)
+
+        for vendeur in (self.vendeur1, self.responsable1):
+            with self.subTest(vendeur=vendeur.login):
+                devis = self._comme(self.env["sale.order"], vendeur).create({
+                    "partner_id": self.client.id, "order_line": [Command.create({
+                        "product_id": self.article.id, "product_uom_qty": 10})]})
+                depuis(devis, vendeur).action_confirm()
+                commande = devis.with_env(self.env)
+                bon = commande.picking_ids
+                self.assertEqual(bon.move_ids.product_uom_qty, 10)
+                vu = depuis(bon, self.magasinier1)
+                vu.move_ids.write({"quantity": 6, "picked": True})
+                action = vu.button_validate()
+                self.assertEqual(action["res_model"], "stock.backorder.confirmation")
+                Form(vu.env[action["res_model"]].with_context(
+                    action["context"])).save().process()
+                self.assertEqual((bon.state, bon.backorder_ids.move_ids.product_uom_qty),
+                                 ("done", 4))
+                depuis(commande, self.responsable1).action_quinc_creer_facture()
+                facture = commande.invoice_ids
+                self.assertEqual(facture.state, "posted")
+                paiement = depuis(facture, self.responsable1).action_quinc_enregistrer_reglement(
+                    1000)
+                self.assertEqual(paiement.amount, 1000)
+
     def test_envoyer_son_devis(self):
         for utilisateur in (self.vendeur1, self.responsable1):
             with self.subTest(utilisateur=utilisateur.login):
