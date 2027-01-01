@@ -111,12 +111,16 @@ def _ajoute_rattachements(liens, modele, valeurs):
         types = [t for t in types if t] or [contexte.get("active_model")]
         noms = {t if isinstance(t, str) else _nom_du_modele(modele, t) for t in types}
         vises = [modele.env[n] for n in noms if n in modele.env]
-        for fiche in fiches:
-            if isinstance(fiche, str):
-                _ajoute_texte(liens, vises, fiche)
-            elif fiche:
-                for vise in vises:
-                    _ajoute(liens, vise, fiche)
+        _ajoute_fiches(liens, vises, fiches)
+
+
+def _ajoute_fiches(liens, modeles, fiches):
+    for fiche in fiches:
+        if isinstance(fiche, str):
+            _ajoute_texte(liens, modeles, fiche)
+        elif fiche:
+            for modele in modeles:
+                _ajoute(liens, modele, fiche)
 
 
 def _nom_du_modele(modele, valeur):
@@ -165,10 +169,16 @@ def _defauts_retenus(modele):
             if permis is None or nom in permis}
 
 
-def verifie_liens(modele, *listes_de_valeurs):
-    """Refuse si ces valeurs nomment une fiche que l'utilisateur ne peut pas lire. Ses droits sont
-    les siens même quand Odoo agit en superutilisateur. Un contrôle par modèle visé."""
+def verifie_liens(modele, *listes_de_valeurs, fiches_actives=True):
+    """Refuse si ces valeurs, ou les fiches d'où l'on ouvre l'écran (`active_id`, `active_ids`),
+    nomment une fiche que l'utilisateur ne peut pas lire. Ses droits sont les siens même quand
+    Odoo agit en superutilisateur. Un contrôle par modèle visé."""
     liens = defaultdict(set)
+    contexte = modele.env.context
+    actif = contexte.get("active_model")
+    if fiches_actives and isinstance(actif, str) and actif in modele.env:
+        _ajoute_fiches(liens, [modele.env[actif]], [
+            contexte.get("active_id"), contexte.get("active_ids")])
     for valeurs in listes_de_valeurs:
         _ajoute_valeurs(liens, modele, valeurs)
     for nom, identifiants in liens.items():
@@ -224,7 +234,7 @@ class Base(models.AbstractModel):
 
     def write(self, vals):
         if ecriture_directe(self):
-            verifie_liens(self, vals)
+            verifie_liens(self, vals, fiches_actives=False)
         return super().write(vals)
 
 

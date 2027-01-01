@@ -1,8 +1,11 @@
 """Hors propriétaire, nul ne se rattache à une fiche qu'il ne lit pas : Odoo en rendrait les
 montants par `onchange`, qui ne contrôle aucun droit."""
 import json
+import re
+from html import unescape
 
 from odoo import Command, api
+from odoo.addons.mail.tools.discuss import Store
 from odoo.exceptions import AccessError
 from odoo.tests import Form, tagged
 from odoo.tools.safe_eval import safe_eval
@@ -50,11 +53,13 @@ class TestLiensIllisibles(QuincFactureCommon):
             {champ: {} for champ in (*champs, *modifies)}, **contexte)
 
     def _tous_refuses(self, cas, message=LIEN_REFUSE):
-        """`cas` : {nom: appel, qui reçoit l'utilisateur}."""
+        """`cas` : {nom: appel, qui reçoit l'utilisateur} ; `message` : un motif."""
         for utilisateur in self.restreints:
             for nom, appel in cas.items():
                 with self.subTest(utilisateur=utilisateur.login, cas=nom):
-                    self._refuse(lambda: appel(utilisateur), message=message)
+                    with self.assertRaisesRegex(AccessError, message), self.env.cr.savepoint():
+                        appel(utilisateur)
+                    self.env.invalidate_all()
 
     # --- Les quatre fuites constatées ---
 
@@ -71,7 +76,7 @@ class TestLiensIllisibles(QuincFactureCommon):
             for code, commande in {
                 "remplacer": lambda i: [[6, 0, [i]]], "lier": lambda i: [[4, i]],
                 "modifier": lambda i: [[1, i, {}]], "liste": lambda i: [i]}.items()
-        }, message=None)
+        }, f"{LIEN_REFUSE}|{ECRAN_REFUSE}")
         # Le propriétaire, lui, en voit le total.
         vu = self._ecran(self.patron, "purchase.order", {}, ["order_line", "amount_total"],
                          default_order_line=[[6, 0, ligne.ids]])
@@ -122,6 +127,87 @@ class TestLiensIllisibles(QuincFactureCommon):
             for cherche, trouvee in ((self.achat.name, activite), (REFERENCE, activite.browse())):
                 self.assertEqual(Activites.search(
                     [("res_name", "ilike", cherche), ("id", "=", activite.id)]).ids, trouvee.ids)
+
+    def test_chercher_un_message_par_son_document(self):
+        for utilisateur in (*self.restreints, self.patron):
+            message = self.achat.with_user(self.patron).message_post(
+                body="Pour information", partner_ids=utilisateur.partner_id.ids)
+            Messages = self._comme(self.env["mail.message"], utilisateur)
+            proprietaire = utilisateur == self.patron
+            for cherche, trouve in ((self.achat.name, True), (REFERENCE, proprietaire),
+                                    ("introuvable", False)):
+                with self.subTest(utilisateur=utilisateur.login, cherche=cherche):
+                    trouves = Messages.search([("record_name", "ilike", cherche)])
+                    self.assertEqual(message.id in trouves.ids, trouve)
+                    noms = dict(Messages.name_search(cherche, limit=None))
+                    self.assertEqual(message.id in noms, trouve)
+            self.assertFalse(Messages.search_count([("record_name", "=", "introuvable")]))
+            self.assertFalse(Messages.name_search("introuvable"))
+
+    # --- Ce que disent les messages ---
+
+    def _sans_separateurs(self, texte):
+        return re.sub(r"[\s.,]", "", unescape(texte))
+
+    def test_aucun_montant_dans_les_messages(self):
+        """La référence du fournisseur peut s'y lire ; un prix d'achat ou un montant de l'autre
+        magasin, jamais, même dans le suivi des modifications."""
+        prix, prix_facture = 654987, 888321
+        self.article.list_price = 345678
+        achat = self._commande(
+            self.fournisseur, self.mag1, [(self.article, 3, self.unite, prix)])
+        achat.partner_ref = REFERENCE
+        self._recoit(achat.picking_ids, self.magasinier1)
+        partenaires = self.env["res.users"].union(*self.restreints).partner_id.ids
+        facture = self.env["account.move"].with_user(self.patron).create({
+            "move_type": "in_invoice", "partner_id": self.fournisseur.id, "ref": REFERENCE,
+            "invoice_date": "2026-12-01", "invoice_line_ids": [Command.create({
+                "product_id": self.article.id, "quantity": 3, "price_unit": prix_facture})]})
+        facture.action_post()
+        vente = self._livree(magasin=2)
+        facture2 = self._facture(vente, self.responsable2)
+        paiement = self._regle(facture2, 123457, self.responsable2)
+        # Le propriétaire prévient chacun, sur chaque document.
+        for document in (achat, facture, vente, facture2, paiement):
+            document = self._comme(document, self.patron)
+            document.message_post(body="À voir", partner_ids=partenaires)
+            for utilisateur in self.restreints:
+                document.activity_schedule(
+                    "mail.mail_activity_data_todo", user_id=utilisateur.id, summary="À voir")
+        # L'acheteur change, puis le prix : Odoo garde l'ancien et le nouveau montant dans le fil.
+        self.cr.flush()
+        achat = self._comme(achat, self.patron)
+        achat.user_id = self.responsable1
+        achat.order_line.price_unit = prix + 1000
+        self.cr.flush()
+        montants = {prix, prix + 1000, prix_facture, 345678, 123457}
+        for document in (achat, facture, vente, facture2):
+            montants |= {document.amount_untaxed, document.amount_total}
+        montants |= {3 * prix, facture2.amount_residual}
+        montants = {str(round(montant)) for montant in montants}
+        self.assertTrue(all(len(montant) >= 6 for montant in montants), montants)
+        for forme in ("654 987", "654\u202f987", "654&nbsp;987", "654,987.00", "654987"):
+            self.assertIn(str(prix), self._sans_separateurs(forme))
+
+        def lus(utilisateur):
+            messages = self._comme(self.env["mail.message"], utilisateur).search([])
+            activites = self._comme(self.env["mail.activity"], utilisateur).search([])
+            if utilisateur != self.patron:
+                prevenus = {(d._name, d.id) for d in (achat, facture, vente, facture2, paiement)}
+                self.assertLessEqual(prevenus, {(m.model, m.res_id) for m in messages})
+                self.assertLessEqual(prevenus, {(a.res_model, a.res_id) for a in activites})
+            textes = messages.read(["subject", "body", "record_name", "display_name"])
+            textes += activites.read(["summary", "note", "res_name", "display_name"])
+            # Ce que reçoit le fil de discussion, suivi des modifications compris.
+            textes.append(Store(messages, for_current_user=True).get_result())
+            return self._sans_separateurs(str(textes))
+
+        # Témoin : le propriétaire, lui, lit dans ses messages le montant de l'achat.
+        self.assertIn(str(round(achat.amount_untaxed)), lus(self.patron))
+        for utilisateur in self.restreints:
+            with self.subTest(utilisateur=utilisateur.login):
+                texte = lus(utilisateur)
+                self.assertEqual([m for m in montants if m in texte], [])
 
     # --- Toutes les façons de nommer une fiche ---
 
@@ -232,6 +318,29 @@ class TestLiensIllisibles(QuincFactureCommon):
             }.items():
                 with self.subTest(utilisateur=utilisateur.login, geste=nom):
                     self._refuse(lambda: appel(utilisateur))
+
+    def test_par_la_fiche_active(self):
+        """Un assistant prend dans le contexte la fiche d'où on l'ouvre."""
+        autre, sienne = self._livree(magasin=2), self._livree()
+        actives = {
+            "liste": {"active_ids": autre.ids}, "seule": {"active_id": autre.id},
+            "lot": {"active_id": sienne.id, "active_ids": (sienne | autre).ids}}
+        modele = "sale.advance.payment.inv"
+        self._tous_refuses({
+            f"{geste}, {nom}": lambda u, a=appel, c=contexte: a(
+                u, active_model="sale.order", **c)
+            for nom, contexte in actives.items() for geste, appel in {
+                "écran": lambda u, **c: self._ecran(
+                    u, modele, {}, ["sale_order_ids", "currency_id"], **c),
+                "défauts": lambda u, **c: self._appel(
+                    u, modele, "default_get", ["sale_order_ids"], **c),
+                "création": lambda u, **c: self._appel(u, modele, "create", [{}], **c),
+                "enregistrement": lambda u, **c: self._appel(
+                    u, modele, "web_save", {}, {"sale_order_ids": {}}, **c),
+            }.items()}, f"{LIEN_REFUSE}|{ECRAN_REFUSE}")
+        for utilisateur in (self.vendeur1, self.responsable1):
+            self._ecran(utilisateur, modele, {}, ["sale_order_ids"],
+                        active_model="sale.order", active_ids=sienne.ids)
 
     def test_valeurs_sans_danger(self):
         """Ni valeur vide, ni ligne neuve, ni fiche disparue ne sont des liens."""
