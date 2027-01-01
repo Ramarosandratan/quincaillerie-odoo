@@ -132,6 +132,15 @@ def sans_defauts(enregistrements):
         enregistrements.with_context(propre))
 
 
+def contexte_neuf(enregistrements):
+    """Avec la langue et les sociétés seulement. Pour écrire en superutilisateur à la demande
+    d'un utilisateur : plusieurs clés du contexte changent ce qu'Odoo enregistre dans une
+    facture, et elles peuvent venir du navigateur."""
+    contexte = enregistrements.env.context
+    return enregistrements.with_context({
+        cle: contexte[cle] for cle in ("lang", "allowed_company_ids") if cle in contexte})
+
+
 def ecriture_directe(enregistrements):
     """Vrai si c'est l'utilisateur qui écrit, et qu'il n'est pas propriétaire."""
     env = enregistrements.env

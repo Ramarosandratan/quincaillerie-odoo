@@ -13,10 +13,11 @@ livraison reste refusé.
 from datetime import timedelta
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tools import float_round
 
-from .ecriture_directe import Marque, sans_defauts
+from .account_move import aujourd_hui, verifie_responsable
+from .ecriture_directe import Marque, contexte_neuf, sans_defauts
 from .product import _change, _decide_seul
 
 # Le contexte peut venir du navigateur. La marque est donc reconnue par son
@@ -370,6 +371,46 @@ class SaleOrder(models.Model):
         return super(SaleOrder, self.with_context(
             **{CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS}))._action_cancel()
 
+    # --- La facture ---
+
+    def _prepare_invoice(self):
+        return {**super()._prepare_invoice(), "quinc_warehouse_id": self.warehouse_id.id}
+
+    def _get_invoice_grouping_keys(self):
+        # Une facture, un magasin : même le propriétaire n'en réunit pas deux.
+        return super()._get_invoice_grouping_keys() + ["quinc_warehouse_id"]
+
+    def action_quinc_creer_facture(self):
+        """Le responsable du magasin facture ce qui est livré de ces commandes, et pas encore
+        facturé. La facture est validée : lui ne pourrait pas la compléter."""
+        self.check_access("write")
+        magasins = self.sudo().warehouse_id
+        verifie_responsable(self.env, magasins, self.env._(
+            "Seul le responsable du magasin, ou le propriétaire, crée une facture."))
+        if any(commande.state != "sale" for commande in self):
+            raise UserError(self.env._("Seule une commande confirmée se facture."))
+        factures = self._quinc_facture_le_livre().with_env(self.env)
+        action = {
+            "type": "ir.actions.act_window", "res_model": "account.move",
+            "name": self.env._("Factures"), "context": {"create": False}}
+        if len(factures) == 1:
+            return {**action, "view_mode": "form", "res_id": factures.id}
+        return {**action, "view_mode": "list,form", "domain": [("id", "in", factures.ids)]}
+
+    def _quinc_facture_le_livre(self):
+        """L'appelant a contrôlé l'utilisateur et les commandes."""
+        commandes = contexte_neuf(self).sudo()
+        # `final` déduit un acompte, et ce qui est revenu depuis la dernière facture.
+        factures = commandes._create_invoices(final=True)
+        if any(facture.move_type != "out_invoice" or facture.amount_total <= 0
+               for facture in factures):
+            raise UserError(self.env._(
+                "Le total à facturer n'est pas positif. S'il y a un avoir à faire au client, "
+                "demandez au propriétaire."))
+        factures.invoice_date = aujourd_hui(factures)
+        factures.action_post()
+        return factures
+
 
 class SaleOrderLine(models.Model):
     _name = "sale.order.line"
@@ -556,7 +597,10 @@ class SaleAdvancePaymentInv(models.TransientModel):
     _inherit = "sale.advance.payment.inv"
 
     def _create_invoices(self, sale_orders):
-        # Ses lignes d'acompte seraient refusées de toute façon ; ici, avant la facture.
-        if self.advance_payment_method != "delivered" and not _decide_seul(self.env):
-            _refuse_les_acomptes(self.env)
+        if not _decide_seul(self.env):
+            if self.advance_payment_method != "delivered":
+                _refuse_les_acomptes(self.env)
+            raise AccessError(self.env._(
+                "Le responsable du magasin facture par le bouton « Créer la facture » de la "
+                "commande ; cet assistant est réservé au propriétaire."))
         return super()._create_invoices(sale_orders)

@@ -21,6 +21,7 @@
         "views/stock_orderpoint_views.xml",
         "report/quinc_bon_livraison.xml",
         "views/stock_menus.xml",
+        "views/facture_views.xml",
         "views/vente_menus.xml",
         "report/quinc_planche_codes.xml",
     ],

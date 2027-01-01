@@ -185,7 +185,11 @@ cochée, il doit aussi augmenter la quantité lue.
 Chaque vendeur, magasinier ou responsable ne voit et ne modifie que les opérations des
 magasins qui lui sont attribués (fiche utilisateur, onglet « Magasins »). Les devis et les
 commandes en font partie (menu « Ventes du magasin ») : ceux de tous les vendeurs du magasin se
-voient, se modifient et s'encaissent, ceux de l'autre magasin non. Un devis se fait dans le
+voient, se modifient et s'encaissent, ceux de l'autre magasin non. Il en va de même des
+factures et des paiements, caisse comprise. Le responsable facture ce qui est livré (bouton
+« Créer la facture » de la commande) et encaisse les règlements (bouton « Enregistrer un
+règlement » de la facture), toujours dans le journal « Règlements clients » de son magasin ; il
+n'a aucun autre accès à la comptabilité. Un devis se fait dans le
 « Magasin par défaut » de l'utilisateur. Les clients et leur dette sont communs. Le vendeur consulte
 le stock des deux magasins (menu « Stock du magasin », « Consulter le stock ») sans pouvoir
 le corriger. Le magasinier compte le stock (menu « Inventaire ») ; un écart n'est appliqué que
@@ -200,13 +204,10 @@ générique par le plan malgache (PCG 2005).
 
 Limites :
 
-- **comptabilité de la caisse de l'autre magasin** : deux règles standard d'Odoo donnent aux
-  utilisateurs de la caisse un accès en lecture à tous les magasins, d'une part aux factures
-  émises à la caisse (`account.move` et `account.move.line` liés aux commandes de caisse),
-  d'autre part aux entrées et sorties d'espèces et aux écarts de clôture
-  (`account.bank.statement.line` des sessions). Ces données de l'autre magasin sont lisibles
-  par un accès technique (RPC) et ne sont pas encore masquées ; à fermer à l'étape 3, avec
-  les factures par magasin ;
+- **une facture ou un règlement saisi par erreur se corrige avec le propriétaire** : lui seul
+  annule, remet en brouillon ou fait un avoir, y compris quand une marchandise déjà facturée
+  revient. Il lui revient aussi de choisir le magasin d'une facture faite à la main : sans
+  magasin, aucun vendeur ni responsable ne la voit ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la

@@ -11,6 +11,7 @@ QUINC_CASH_METHOD = "Espèces"
 # Moyens de paiement non liquides, communs aux caisses : un journal de banque et
 # un moyen de paiement chacun. Pas de crédit client à la caisse.
 QUINC_BANK_METHODS = ["MVola", "Orange Money", "Airtel Money", "Chèque"]
+QUINC_REGLEMENTS = "Règlements clients"
 
 
 QUINC_TARIF_PUBLIC = "Public"
@@ -84,6 +85,7 @@ class ResCompany(models.Model):
         warehouses = company._quinc_setup_warehouses()
         journals = company._quinc_setup_journals()
         company._quinc_setup_pos(warehouses, journals)
+        company._quinc_setup_reglements()
         company._quinc_setup_valorisation()
         company._quinc_setup_facturation()
         company._quinc_setup_sms()
@@ -180,6 +182,33 @@ class ResCompany(models.Model):
             ) or Journal.create(
                 {"name": name, "type": journal_type, "company_id": self.id})
         return journals
+
+    def _quinc_setup_reglements(self):
+        """Un journal d'espèces par magasin pour les règlements des clients, distinct de la
+        caisse du comptoir. Comme pour elle, Odoo crée avec lui son compte de trésorerie ; les
+        règlements y vont directement, sans passer par un compte d'attente."""
+        self.ensure_one()
+        societe = self.with_company(self).with_context(lang="en_US")
+        Journal = societe.env["account.journal"].with_context(active_test=False)
+        for nom, code in QUINC_SHOPS:
+            magasin = societe._quinc_shop_warehouse(nom, code)
+            if not magasin or Journal.search_count(
+                    [("quinc_warehouse_id", "=", magasin.id)], limit=1):
+                continue
+            nom_du_journal = f"{QUINC_REGLEMENTS} – {nom}"
+            journal = Journal.search([
+                ("company_id", "=", self.id), ("type", "=", "cash"),
+                ("name", "=", nom_du_journal)], limit=1)
+            if journal:
+                journal.quinc_warehouse_id = magasin
+            else:
+                journal = Journal.create({
+                    "name": nom_du_journal, "type": "cash", "company_id": self.id,
+                    "quinc_warehouse_id": magasin.id})
+            modes = journal.inbound_payment_method_line_ids | (
+                journal.outbound_payment_method_line_ids)
+            modes.filtered(lambda mode: not mode.payment_account_id).payment_account_id = (
+                journal.default_account_id)
 
     def _quinc_payment_method(self, name, journal):
         Method = self.env["pos.payment.method"].with_context(active_test=False)

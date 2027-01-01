@@ -374,6 +374,48 @@
         <field name="groups" eval="[Command.link(ref('group_quinc_proprietaire'))]"/>
     </record>
 
+    <!-- Factures : mêmes règles qu'aux ventes. Un rôle de magasin ne voit que des factures
+         clients ; les écritures, les factures des fournisseurs et les lignes de coût des ventes
+         (`cogs`, en valorisation automatique) ne lui sont jamais montrées. Qui écrit est dans
+         models/comptabilite_reservee.py. -->
+    <record id="rule_quinc_account_move_global" model="ir.rule">
+        <field name="name">Factures : clients et magasins autorisés seulement</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="domain_force">[("move_type", "in", ("out_invoice", "out_refund", "out_receipt")), ("quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
+    </record>
+    <record id="rule_quinc_account_move_magasin" model="ir.rule">
+        <field name="name">Factures : toutes celles des magasins autorisés</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="domain_force">[("quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
+    </record>
+    <record id="rule_quinc_account_move_line_global" model="ir.rule">
+        <field name="name">Lignes de facture : clients et magasins autorisés seulement</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[("move_id.move_type", "in", ("out_invoice", "out_refund", "out_receipt")), ("move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids), ("display_type", "!=", "cogs")] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
+    </record>
+    <record id="rule_quinc_account_move_line_magasin" model="ir.rule">
+        <field name="name">Lignes de facture : toutes celles des magasins autorisés</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[("move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)]</field>
+        <field name="groups" eval="[Command.link(ref('group_quinc_vendeur'))]"/>
+    </record>
+    <record id="rule_quinc_account_payment_global" model="ir.rule">
+        <field name="name">Paiements : magasins autorisés</field>
+        <field name="model_id" ref="account.model_account_payment"/>
+        <field name="domain_force">[("quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
+    </record>
+    <record id="rule_quinc_account_partial_reconcile_global" model="ir.rule">
+        <field name="name">Rapprochements des factures : magasins autorisés</field>
+        <field name="model_id" ref="account.model_account_partial_reconcile"/>
+        <field name="domain_force">["|", ("debit_move_id.move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids), ("credit_move_id.move_id.quinc_warehouse_id", "in", user.quinc_warehouse_ids.ids)] if user._quinc_est_cloisonne() else [(1, "=", 1)]</field>
+    </record>
+    <record id="rule_quinc_reglement_auteur" model="ir.rule">
+        <field name="name">Saisie d'un règlement : la sienne</field>
+        <field name="model_id" ref="model_quinc_reglement"/>
+        <field name="domain_force">[("create_uid", "=", user.id)]</field>
+    </record>
+
     <record id="rule_quinc_transfert_demande_magasin" model="ir.rule">
         <field name="name">Demandes de transfert : magasins autorisés</field>
         <field name="model_id" ref="model_quinc_transfert_demande"/>

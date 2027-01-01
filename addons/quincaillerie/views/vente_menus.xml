@@ -115,6 +115,20 @@
                         confirm="Accorder ce crédit au client et confirmer la commande ?"
                         invisible="state not in ('draft', 'sent') or not quinc_depasse_plafond"/>
             </xpath>
+            <!-- Le propriétaire garde l'assistant d'Odoo, pour les acomptes. -->
+            <xpath expr="//button[@id='create_invoice']" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </xpath>
+            <xpath expr="//button[@id='create_invoice_percentage']" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </xpath>
+            <xpath expr="//button[@id='create_invoice']" position="before">
+                <button name="action_quinc_creer_facture" type="object"
+                        string="Créer la facture" class="btn-primary"
+                        groups="quincaillerie.group_quinc_responsable,!quincaillerie.group_quinc_proprietaire"
+                        confirm="Facturer au client ce qui est livré ? La facture ne se modifie plus ensuite."
+                        invisible="state != 'sale' or invoice_status != 'to invoice'"/>
+            </xpath>
             <xpath expr="//group[@name='partner_details']" position="inside">
                 <field name="quinc_client_dette"
                        groups="quincaillerie.group_quinc_vendeur,quincaillerie.group_quinc_magasinier"/>
@@ -225,6 +239,12 @@
               groups="group_quinc_vendeur"/>
     <menuitem id="menu_quinc_ventes_a_livrer" name="Commandes à livrer" sequence="20"
               parent="menu_quinc_ventes_racine" action="action_quinc_commandes_a_livrer"
+              groups="group_quinc_vendeur"/>
+    <menuitem id="menu_quinc_ventes_factures" name="Factures" sequence="30"
+              parent="menu_quinc_ventes_racine" action="action_quinc_factures"
+              groups="group_quinc_vendeur"/>
+    <menuitem id="menu_quinc_ventes_reglements" name="Règlements clients" sequence="50"
+              parent="menu_quinc_ventes_racine" action="action_quinc_reglements"
               groups="group_quinc_vendeur"/>
     <menuitem id="menu_quinc_ventes_remise" name="Remise maximum du responsable" sequence="90"
               parent="menu_quinc_ventes_racine" action="action_quinc_remise_maximum"

@@ -53,8 +53,9 @@ class PosOrder(models.Model):
     @api.model
     def sync_from_ui(self, orders):
         # Encaisser un devis le confirme, et réduit ou annule sa livraison (voir
-        # sale_order.py).
-        return super(PosOrder, self.with_context(**{
+        # sale_order.py). Les valeurs par défaut du contexte rempliraient les factures et les
+        # paiements qu'Odoo crée ici en superutilisateur.
+        return super(PosOrder, sans_defauts(self).with_context(**{
             CLE_FLUX_DEVIS: MARQUE_FLUX_DEVIS,
             CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).sync_from_ui(orders)
 
@@ -67,7 +68,7 @@ class PosOrder(models.Model):
 
     def action_pos_order_invoice(self):
         # Le bouton « Facture » d'un ticket encaissé en change l'état.
-        return super(PosOrder, self.with_context(
+        return super(PosOrder, sans_defauts(self).with_context(
             **{CLE_ENCAISSEMENT: MARQUE_ENCAISSEMENT})).action_pos_order_invoice()
 
     def _quinc_est_reglee(self):

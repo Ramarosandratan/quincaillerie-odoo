@@ -9,7 +9,8 @@ _logger = logging.getLogger(__name__)
 
 def migrate(cr, version):
     """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
-    crédit, facture les marchandises sur les quantités livrées, arrête les SMS de livraison.
+    crédit, facture les marchandises sur les quantités livrées, arrête les SMS de livraison, crée
+    les journaux de règlements des clients et donne leur magasin aux factures.
     Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà rempli par
     Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
@@ -19,6 +20,8 @@ def migrate(cr, version):
     _active_le_plafond_de_credit(env)
     _facture_sur_le_livre(env)
     _arrete_les_sms(env)
+    _installe_les_reglements(env)
+    _rattache_les_factures(env)
 
 
 def _rattache_les_devis(env):
@@ -102,3 +105,27 @@ def _arrete_les_sms(env):
     for societe in env["res.company"].search([]):
         if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
             societe._quinc_setup_sms()
+
+
+def _installe_les_reglements(env):
+    """Le magasin des paiements, champ calculé et enregistré, est déjà rempli par Odoo."""
+    for societe in env["res.company"].search([]):
+        if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
+            societe._quinc_setup_reglements()
+
+
+def _rattache_les_factures(env):
+    """Une facture prend le magasin de sa caisse ou de sa commande. Faite à la main, sans l'un
+    ni l'autre, elle prend celui de son vendeur, qui la voyait jusqu'ici."""
+    for facture in env["account.move"].search([
+            ("move_type", "in", env["account.move"].get_sale_types(include_receipts=True)),
+            ("quinc_warehouse_id", "=", False)], order="id"):
+        facture._quinc_rattache_au_magasin()
+        vendeur = facture.invoice_user_id
+        if (not facture.quinc_warehouse_id and vendeur and vendeur._quinc_est_cloisonne()
+                and not facture.line_ids.sale_line_ids):
+            facture.quinc_warehouse_id = vendeur._quinc_magasin_pour(facture.company_id)
+        if not facture.quinc_warehouse_id:
+            _logger.warning(
+                "La facture %s n'a pas de magasin, ou en réunit deux : seul le propriétaire la "
+                "voit. Il peut y choisir un magasin.", facture.name or facture.id)

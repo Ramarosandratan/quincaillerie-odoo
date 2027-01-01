@@ -10,3 +10,5 @@ access_quinc_pos_category_magasinier,Familles de caisse : planche de codes du ma
 access_quinc_partner_responsable,Clients et leur tarif : responsable,base.model_res_partner,group_quinc_responsable,1,1,1,0
 access_quinc_remise_maximum_proprietaire,Remise maximum du responsable : propriétaire,model_quinc_remise_maximum,group_quinc_proprietaire,1,1,1,0
 access_quinc_regle_ancienne_proprietaire,Anciennes règles de tarif : propriétaire,model_quinc_regle_ancienne,group_quinc_proprietaire,1,0,0,0
+access_quinc_account_payment_vendeur,Paiements : lecture du vendeur (ceux de son magasin),account.model_account_payment,group_quinc_vendeur,1,0,0,0
+access_quinc_reglement_responsable,Saisie d'un règlement : responsable,model_quinc_reglement,group_quinc_responsable,1,1,1,0
