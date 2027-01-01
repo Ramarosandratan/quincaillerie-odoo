@@ -10,6 +10,9 @@ CHAMPS_DU_TARIF = {"property_product_pricelist", "specific_property_product_pric
 
 # Le plafond de crédit ; décocher le second remet le premier à sa valeur par défaut.
 CHAMPS_DU_PLAFOND = {"credit_limit", "use_partner_credit_limit"}
+# D'où vient et où part la marchandise de ce contact : ailleurs, elle sortirait du stock sans
+# être comptée comme livrée.
+CHAMPS_DU_TRAJET = {"property_stock_customer", "property_stock_supplier"}
 # Ceux qui lisent les champs de crédit d'Odoo, et tous nos rôles.
 LECTEURS_DU_PLAFOND = (
     f"account.group_account_invoice,account.group_account_readonly,{ROLES_DE_MAGASIN}")
@@ -88,6 +91,10 @@ class ResPartner(models.Model):
         raise AccessError(self.env._(
             "Seul le propriétaire accorde ou change le plafond de crédit d'un client."))
 
+    def _quinc_refuse_le_trajet(self):
+        raise AccessError(self.env._(
+            "Seul le propriétaire choisit les emplacements de stock d'un contact."))
+
     def _quinc_releve_les_plafonds(self):
         """La société de chaque contact, et s'il a un plafond quelque part."""
         clients = self.sudo()
@@ -129,6 +136,10 @@ class ResPartner(models.Model):
                 societe = client.commercial_partner_id - client
                 if client.credit_limit != (societe.credit_limit if societe else defaut):
                     self._quinc_refuse_le_plafond()
+            for champ in CHAMPS_DU_TRAJET:
+                defaut = self._fields[champ].get_company_dependent_fallback(self)
+                if any(client[champ].id != defaut.id for client in clients.sudo()):
+                    self._quinc_refuse_le_trajet()
         return clients
 
     def write(self, vals):
@@ -142,6 +153,9 @@ class ResPartner(models.Model):
         if any(_change(client, champ, vals[champ]) for client in self.sudo()
                for champ in CHAMPS_DU_PLAFOND & vals.keys()):
             self._quinc_refuse_le_plafond()
+        if any(_change(client, champ, vals[champ]) for client in self.sudo()
+               for champ in CHAMPS_DU_TRAJET & vals.keys()):
+            self._quinc_refuse_le_trajet()
         if not {"parent_id", "is_company", "commercial_partner_id"} & vals.keys():
             return super().write(vals)
         avant = self._quinc_releve_les_plafonds()

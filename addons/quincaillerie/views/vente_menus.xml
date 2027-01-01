@@ -176,6 +176,21 @@
         </field>
     </record>
 
+    <!-- Mode développeur : seul le propriétaire les change (voir models/res_partner.py). -->
+    <record id="view_quinc_contact_emplacements" model="ir.ui.view">
+        <field name="name">res.partner.form.quinc.emplacements</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="stock.view_partner_stock_form"/>
+        <field name="arch" type="xml">
+            <field name="property_stock_customer" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </field>
+            <field name="property_stock_supplier" position="attributes">
+                <attribute name="groups">quincaillerie.group_quinc_proprietaire</attribute>
+            </field>
+        </field>
+    </record>
+
     <record id="view_quinc_remise_maximum_fiche" model="ir.ui.view">
         <field name="name">quinc.remise.maximum.form</field>
         <field name="model">quinc.remise.maximum</field>
