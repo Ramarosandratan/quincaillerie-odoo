@@ -64,7 +64,7 @@ class QuincFactureCommon(QuincLivraisonCommon):
         return session.with_env(self.env)
 
     def _vente_de_caisse(self, session, uuid, paiements, utilisateur=None, facture=False,
-                         contexte=None):
+                         contexte=None, devis=None):
         """`paiements` : {moyen de paiement: montant}, par tranches de 100 000 Ar."""
         total = sum(paiements.values())
         self._comme(self.env["pos.order"], utilisateur or session.user_id).with_context(
@@ -77,7 +77,9 @@ class QuincFactureCommon(QuincLivraisonCommon):
                 "amount_paid": total, "amount_return": 0,
                 "lines": [Command.create({
                     "product_id": self.article.id, "qty": total / 100000, "price_unit": 100000,
-                    "price_subtotal": total, "price_subtotal_incl": total})],
+                    "price_subtotal": total, "price_subtotal_incl": total,
+                    **({"sale_order_origin_id": devis.id,
+                        "sale_order_line_id": devis.order_line.id} if devis else {})})],
                 "payment_ids": [Command.create({
                     "amount": montant, "payment_method_id": moyen.id,
                 }) for moyen, montant in paiements.items()]}])

@@ -341,6 +341,22 @@ class ResCompany(models.Model):
                 valeurs["restrict_price_control"] = True
             if valeurs:
                 caisse.write(valeurs)
+        societe._quinc_archive_les_tarifs_etrangers()
+
+    def _quinc_archive_les_tarifs_etrangers(self):
+        """Ceux d'une autre monnaie, comme le tarif en dollars qu'Odoo installe. Un tarif qui a
+        servi à une commande confirmée reste ; aucun client ne le reçoit plus (voir
+        sale_monnaie.py)."""
+        monnaies = self.env["res.company"].search([]).currency_id
+        for tarif in self.env["product.pricelist"].search([
+                ("company_id", "in", (self.id, False)),
+                ("currency_id", "!=", self.currency_id.id)]):
+            # Un tarif commun peut être celui d'une autre société.
+            if not tarif.company_id and tarif.currency_id in monnaies:
+                continue
+            if not self.env["sale.order"].search_count(
+                    [("pricelist_id", "=", tarif.id), ("state", "=", "sale")], limit=1):
+                tarif.active = False
 
     def _quinc_setup_credit(self):
         """Le plafond de crédit des clients. Sans plafond accordé par le propriétaire, il est
