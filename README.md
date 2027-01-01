@@ -211,6 +211,12 @@ Limites :
 - **hors propriétaire, un document ne porte que son numéro** quand un autre écran le cite : Odoo y
   ajouterait le montant, le client, la référence du fournisseur ou l'article, même pour un
   document que l'utilisateur ne peut pas ouvrir ;
+- **hors propriétaire, nul ne se rattache à une fiche qu'il ne peut pas lire**, par un écran, une
+  valeur par défaut ou un appel technique (RPC) : Odoo en rendrait les montants sans contrôler
+  aucun droit. De même, un écran dont le modèle est fermé au rôle ne répond pas. Le contrôle est
+  commun à tous les modèles (`addons/quincaillerie/models/liens_illisibles.py`) ; un module ajouté
+  plus tard dont un écran a besoin d'un tel lien, sans danger, le déclare dans
+  `_quinc_liens_libres` ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
