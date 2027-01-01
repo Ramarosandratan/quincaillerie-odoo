@@ -12,7 +12,6 @@ from . import pos_payment
 from . import pos_session
 from . import procurement_group
 from . import product_supplierinfo
-from . import purchase_order
 from . import quinc_remise_maximum
 from . import quinc_transfert
 from . import report_pos_order
@@ -34,3 +33,4 @@ from . import stock_return_picking
 from . import stock_scrap
 from . import stock_warehouse
 from . import quinc_fin_de_journee
+from . import noms_affiches

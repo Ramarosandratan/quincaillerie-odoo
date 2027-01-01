@@ -208,6 +208,9 @@ Limites :
   annule, remet en brouillon ou fait un avoir, y compris quand une marchandise déjà facturée
   revient. Il lui revient aussi de choisir le magasin d'une facture faite à la main : sans
   magasin, aucun vendeur ni responsable ne la voit ;
+- **hors propriétaire, un document ne porte que son numéro** quand un autre écran le cite : Odoo y
+  ajouterait le montant, le client, la référence du fournisseur ou l'article, même pour un
+  document que l'utilisateur ne peut pas ouvrir ;
 - **coûts** : tout code, standard ou communautaire, qui lit le coût avec les droits de
   l'utilisateur peut provoquer une erreur d'accès pour les rôles restreints. Cas connus non
   couverts : un réapprovisionnement « à la commande » déclenché par un utilisateur, la
