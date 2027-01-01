@@ -19,6 +19,7 @@ GROUPE_PROPRIETAIRE = "quincaillerie.group_quinc_proprietaire"
 CHAMPS_RESERVES = {
     "list_price", "lst_price", "uom_id", "uom_po_id", "tracking", "purchase_method",
     "route_ids", "is_storable", "type", "categ_id", "taxes_id", "supplier_taxes_id",
+    "invoice_policy",
     # La fiche d'une variante : en changer changerait tout ce qui précède.
     "product_tmpl_id"}
 
@@ -119,7 +120,36 @@ class ProductTemplate(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         # Odoo ajoute les taxes des autres sociétés après avoir créé l'article.
-        return super(ProductTemplate, _pour_creation(self)).create(vals_list).with_env(self.env)
+        fiches = super(ProductTemplate, _pour_creation(self)).create(vals_list)
+        # Un article neuf suit la règle du projet, d'où que vienne un autre choix.
+        _verifie_champs_reserves(
+            fiches.filtered(lambda f: f.type == "consu").with_context(
+                **{CLE_ARTICLES_NEUFS: None}),
+            {"invoice_policy": self._quinc_politique_de_facturation()}, {"invoice_policy"})
+        return fiches.with_env(self.env)
+
+    @api.model
+    def _quinc_politique_de_facturation(self):
+        """Ce qui se facture pour une marchandise : les quantités livrées, sauf si le
+        propriétaire a choisi autre chose pour tous dans les réglages."""
+        return self.env["ir.default"].sudo()._get(
+            "product.template", "invoice_policy") or "delivery"
+
+    @api.depends("type")
+    def _compute_invoice_policy(self):
+        # Un service reste facturé sur la commande, comme dans Odoo : personne n'en valide
+        # la livraison.
+        super()._compute_invoice_policy()
+        politique = self._quinc_politique_de_facturation()
+        for fiche in self:
+            fiche.invoice_policy = politique if fiche.type == "consu" else "order"
+
+    def copy_data(self, default=None):
+        vals_list = super().copy_data(default=default)
+        if not _decide_seul(self.env) and "invoice_policy" not in (default or {}):
+            for vals in vals_list:
+                vals.pop("invoice_policy", None)
+        return vals_list
 
     def write(self, vals):
         _verifie_archivage(self, vals)
@@ -269,6 +299,13 @@ class ProductProduct(models.Model):
             code = code12 + self._quinc_ean13_checksum(code12)
             if not any(u.search_count([("barcode", "=", code)], limit=1) for u in usages):
                 return code
+
+
+class ResConfigSettings(models.TransientModel):
+    _inherit = "res.config.settings"
+
+    # Ce que l'écran des réglages annonce tant que rien n'y est choisi.
+    default_invoice_policy = fields.Selection(default="delivery")
 
 
 class ReportPlancheCodes(models.AbstractModel):

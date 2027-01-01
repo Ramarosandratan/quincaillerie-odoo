@@ -9,13 +9,14 @@ _logger = logging.getLogger(__name__)
 
 def migrate(cr, version):
     """Cloisonne les ventes par magasin, installe les tarifs des clients et leur plafond de
-    crédit. Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà
+    crédit, facture les marchandises sur les quantités livrées. Le magasin par défaut des utilisateurs, champ calculé et enregistré, est déjà
     rempli par Odoo quand il crée la colonne."""
     env = api.Environment(cr, SUPERUSER_ID, {})
     _rattache_les_devis(env)
     _installe_les_tarifs(env)
     _note_les_prix_en_place(env)
     _active_le_plafond_de_credit(env)
+    _facture_sur_le_livre(env)
 
 
 def _rattache_les_devis(env):
@@ -72,3 +73,15 @@ def _note_les_prix_en_place(env):
         for ligne in env[modele].search([("quinc_prix_verifie", "=", False)]):
             if ligne._quinc_a_un_prix():
                 ligne._quinc_note_le_prix(SUPERUSER_ID)
+
+
+def _facture_sur_le_livre(env):
+    """Les articles déjà créés, archivés compris, mais pas les services. Une commande confirmée
+    avant la mise à jour garde, comme le veut Odoo, ce qu'elle avait à facturer jusqu'à sa
+    prochaine livraison."""
+    for societe in env["res.company"].search([]):
+        if any(societe._quinc_shop_warehouse(nom, code) for nom, code in QUINC_SHOPS):
+            societe._quinc_setup_facturation()
+    env["product.template"].with_context(active_test=False, tracking_disable=True).search([
+        ("type", "=", "consu"), ("invoice_policy", "!=", "delivery"),
+    ]).invoice_policy = "delivery"

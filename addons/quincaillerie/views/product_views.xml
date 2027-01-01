@@ -95,6 +95,9 @@
             <field name="purchase_method" position="attributes">
                 <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
             </field>
+            <field name="invoice_policy" position="attributes">
+                <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
+            </field>
             <field name="route_ids" position="attributes">
                 <attribute name="readonly" add="quinc_reglages_reserves" separator=" or "/>
             </field>
