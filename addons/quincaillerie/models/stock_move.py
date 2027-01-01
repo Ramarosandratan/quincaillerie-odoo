@@ -407,16 +407,21 @@ class StockMove(models.Model):
     def _quinc_verifie_les_livraisons(self):
         """Hors propriétaire, on ne livre au client que ce qui est commandé : ce qui part en
         plus serait à crédit sans que personne l'ait accordé. Vaut aussi pour un article
-        ajouté au bon, qu'Odoo mettrait ensuite sur la commande."""
+        ajouté au bon, qu'Odoo mettrait ensuite sur la commande. « Livré » a le sens
+        qu'Odoo lui donne pour compter la commande (`_is_outgoing`) ; une ligne qui sort sans
+        que son mouvement sorte n'y serait pas comptée du tout."""
         if _decide_seul(self.env):
             return
         # L'utilisateur vient de valider ces mouvements avec ses propres droits.
         livres = self.sudo().filtered(
             lambda m: m.state == "done" and not m.scrapped and m.quantity
-            and m.location_dest_id.usage == "customer"
+            and any(e._is_outgoing()
+                    for e in m.location_dest_id | m.move_line_ids.location_dest_id)
             and (m.sale_line_id or m.picking_id.sale_id))
         for mouvement in livres:
-            if not mouvement.sale_line_id or mouvement.sale_line_id._quinc_trop_livree():
+            if (not mouvement.sale_line_id
+                    or not mouvement.location_dest_id._is_outgoing()
+                    or mouvement.sale_line_id._quinc_trop_livree()):
                 raise UserError(_(
                     "La livraison dépasse la commande : faites augmenter la commande.\n"
                     "« %(article)s », %(commande)s : le vendeur augmente la quantité sur la "

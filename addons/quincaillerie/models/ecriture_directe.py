@@ -39,7 +39,7 @@ CHAMPS_SAISIS = {
         # L'en-tête du bon.
         "partner_id", "scheduled_date", "priority", "user_id", "note", "origin",
         "move_type", "picking_properties",
-        # Son trajet, vérifié par `_quinc_garde_transfert` et les règles de magasin.
+        # Son trajet, vérifié par `_quinc_garde_transfert` et `_quinc_verifie_trajet`.
         "location_id", "location_dest_id", "picking_type_id",
         # Ses articles : chaque mouvement est contrôlé à son tour.
         "move_ids", "move_ids_without_package",
@@ -220,20 +220,44 @@ def valeurs_saisies(enregistrements, vals, creation=False):
     return verifiees
 
 
+def _trajets(enregistrements):
+    """Ces documents et ceux qu'ils contiennent, avec leurs emplacements."""
+    documents = enregistrements.sudo()
+    contenus = {
+        "stock.picking": lambda: (documents, documents.move_ids, documents.move_line_ids),
+        "stock.move": lambda: (documents, documents.move_line_ids),
+        "stock.move.line": lambda: (documents,),
+    }.get(enregistrements._name, tuple)()
+    return {document: document.location_id | document.location_dest_id
+            for groupe in contenus for document in groupe}
+
+
+def verifie_trajets(enregistrements, avant=None):
+    """Les emplacements que l'utilisateur vient de donner, quel qu'en soit le moyen :
+    champ, document enfant, stock choisi ou valeur par défaut du contexte."""
+    for document, emplacements in _trajets(enregistrements).items():
+        choisis = emplacements - (avant or {}).get(document, emplacements.browse())
+        if choisis:
+            choisis.with_env(enregistrements.env)._quinc_verifie_trajet(document)
+
+
 def cree_directement(modele, vals_list):
     """La création demandée par l'utilisateur, puis le contrôle du document auquel
     il s'est rattaché, y compris par une valeur par défaut du contexte."""
     vals_list = [valeurs_saisies(modele, vals, creation=True) for vals in vals_list]
     crees = pour_odoo(modele).create(vals_list).with_env(modele.env)
     verifie_documents(crees)
+    verifie_trajets(crees)
     return crees
 
 
 def ecrit_directement(enregistrements, vals):
     vals = valeurs_saisies(enregistrements, vals)
+    avant = _trajets(enregistrements)
     resultat = pour_odoo(sans_defauts(enregistrements)).write(vals)
     if vals.keys() & set(DOCUMENTS):
         verifie_documents(enregistrements)
+    verifie_trajets(enregistrements, avant)
     return resultat
 
 
@@ -252,6 +276,7 @@ def copie_directement(enregistrements, default):
         del default["price_unit"]
     copies = pour_odoo(sans_defauts(enregistrements)).copy(default).with_env(enregistrements.env)
     verifie_documents(copies)
+    verifie_trajets(copies)
     return copies
 
 

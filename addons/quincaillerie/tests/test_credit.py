@@ -579,6 +579,158 @@ class TestCredit(QuincSecurityCommon):
             with self.subTest(utilisateur=utilisateur.login):
                 self._refuse(action, message=self.TROP_LIVRE)
 
+    # --- La destination d'un bon ---
+
+    def _emplacements_interdits(self):
+        """Ceux qu'aucun bon du magasin ne désigne."""
+        Emplacement = self.env["stock.location"]
+        intersociete = self.env.ref("stock.stock_location_inter_company")
+        societe = self.env["res.company"].create({"name": "Autre société"})
+        return {
+            "transit entre sociétés": intersociete,
+            "son rayon": Emplacement.create(
+                {"name": "Rayon", "usage": "transit", "location_id": intersociete.id}),
+            "archivé": Emplacement.create({
+                "name": "Ancien rayon", "location_id": self.mag1.lot_stock_id.id,
+                "active": False}),
+            "autre société": Emplacement.create(
+                {"name": "Ailleurs", "usage": "customer", "company_id": societe.id}),
+            "perte d'inventaire": self.article.with_company(
+                self.company).property_stock_inventory,
+            "fournisseurs": self.env.ref("stock.stock_location_suppliers"),
+        }
+
+    def test_destination_d_une_livraison_de_vente(self):
+        """Hors de la commande, la marchandise partirait sans être due."""
+        bon = self._confirme(self.vendeur1, 2).picking_ids
+        mouvement, ligne = bon.move_ids, bon.move_line_ids
+        self.assertTrue(ligne)
+        trajet = {"location_id": bon.location_id.id, "location_dest_id": bon.location_dest_id.id}
+        du_mouvement = {"name": "Vis", "product_id": self.vis.id, "product_uom_qty": 1, **trajet}
+        de_la_ligne = {"picking_id": bon.id, "move_id": mouvement.id,
+                       "product_id": self.article.id, "quantity": 1, **trajet}
+        libre = self.env["stock.picking"].create(
+            {"picking_type_id": self.mag1.out_type_id.id, **trajet,
+             "move_ids": [Command.create(du_mouvement)]})
+        for nom, emplacement in self._emplacements_interdits().items():
+            for champ in ("location_dest_id", "location_id"):
+                vals = {champ: emplacement.id}
+                for utilisateur in self.magasinier1 | self.responsable1:
+                    def comme(enregistrements):
+                        return self._comme(enregistrements, utilisateur)
+
+                    def par_defaut(modele, valeurs):
+                        reste = {c: v for c, v in valeurs.items() if c != champ}
+                        return comme(self.env[modele]).with_context(
+                            **{f"default_{champ}": emplacement.id}).create(reste)
+
+                    gestes = {
+                        "bon": lambda: comme(bon).write(vals),
+                        "mouvement": lambda: comme(mouvement).write(vals),
+                        "ligne": lambda: comme(ligne).write(vals),
+                        "mouvement par le bon": lambda: comme(bon).write(
+                            {"move_ids": [Command.update(mouvement.id, vals)]}),
+                        "ligne par le mouvement": lambda: comme(mouvement).write(
+                            {"move_line_ids": [Command.update(ligne.id, vals)]}),
+                        "mouvement ajouté par le bon": lambda: comme(bon).write(
+                            {"move_ids": [Command.create({**du_mouvement, **vals})]}),
+                        "mouvement créé": lambda: comme(self.env["stock.move"]).create(
+                            {**du_mouvement, "picking_id": bon.id, **vals}),
+                        "ligne créée": lambda: comme(self.env["stock.move.line"]).create(
+                            {**de_la_ligne, **vals}),
+                        "mouvement par défaut": lambda: par_defaut(
+                            "stock.move", {**du_mouvement, "picking_id": bon.id}),
+                        "ligne par défaut": lambda: par_defaut("stock.move.line", de_la_ligne),
+                    }
+                    # Une sortie sans vente peut rendre la marchandise au fournisseur.
+                    if nom != "fournisseurs":
+                        du_bon = {"picking_type_id": self.mag1.out_type_id.id, **trajet}
+                        gestes.update({
+                            "bon créé": lambda: comme(self.env["stock.picking"]).create(
+                                {**du_bon, **vals}),
+                            "bon par défaut": lambda: par_defaut("stock.picking", du_bon),
+                            "bon copié": lambda: comme(libre).copy(vals),
+                            "mouvement copié": lambda: comme(libre.move_ids).copy(vals),
+                        })
+                    for geste, action in gestes.items():
+                        with self.subTest(emplacement=nom, champ=champ, geste=geste,
+                                          utilisateur=utilisateur.login):
+                            self._refuse_l_acces(action)
+
+    def test_destinations_permises(self):
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": self.mag1.lot_stock_id.id})
+        comptoir = self.env["stock.location"].create({
+            "name": "Comptoir", "usage": "customer",
+            "location_id": self.env.ref("stock.stock_location_customers").id})
+        for utilisateur in self.magasinier1 | self.responsable1:
+            bon = self._confirme(self.vendeur1, 2).picking_ids
+            self._comme(bon.move_line_ids, utilisateur).write({"location_id": rayon.id})
+            self._comme(bon.move_ids, utilisateur).write({"location_dest_id": comptoir.id})
+            self._comme(bon, utilisateur).write({"location_id": rayon.id})
+            self.assertEqual(bon.move_ids.location_dest_id, comptoir)
+        # Le propriétaire n'est pas limité, et son choix n'empêche pas de préparer le bon.
+        perte = self.article.with_company(self.company).property_stock_inventory
+        self._comme(bon, self.patron).write({"location_dest_id": perte.id})
+        self._comme(bon.move_ids, self.patron).write({"location_dest_id": perte.id})
+        self._comme(bon.move_ids, self.magasinier1).write({"quantity": 1})
+        self.assertEqual(bon.move_line_ids.location_dest_id, perte)
+
+    def test_exces_par_le_transit_entre_societes(self):
+        """Odoo compte comme livré ce qui part vers le transit entre sociétés."""
+        intersociete = self.env.ref("stock.stock_location_inter_company")
+        ajout = {"name": "Vis", "product_id": self.vis.id, "product_uom_qty": 5000,
+                 "quantity": 5000, "picked": True, "location_id": self.mag1.lot_stock_id.id,
+                 "location_dest_id": intersociete.id}
+        for utilisateur in self.magasinier1 | self.responsable1:
+            devis = self._confirme(self.vendeur1, 2)
+            bon = devis.picking_ids
+
+            def detourne():
+                self._comme(bon.move_ids, utilisateur).write(
+                    {"location_dest_id": intersociete.id})
+                self._livre(bon, utilisateur, 30)
+
+            def ajoute():
+                self._comme(bon, utilisateur).write({"move_ids": [Command.create(ajout)]})
+                self._comme(bon, utilisateur).button_validate()
+
+            for geste, action in {"excès": detourne, "ajout": ajoute}.items():
+                with self.subTest(geste=geste, utilisateur=utilisateur.login):
+                    self._refuse_l_acces(action)
+            self.assertEqual(devis.order_line.qty_delivered, 0)
+            self.assertEqual(len(devis.order_line), 1)
+            devis.action_cancel()
+
+    def test_exces_compte_comme_odoo(self):
+        """Même si le bon désigne déjà un autre emplacement de sortie, ou si une ligne
+        ne suit pas son mouvement."""
+        clients = self.env.ref("stock.stock_location_customers")
+        intersociete = self.env.ref("stock.stock_location_inter_company")
+        rayon = self.env["stock.location"].create(
+            {"name": "Rayon", "location_id": self.mag1.lot_stock_id.id})
+        devis = self._confirme(self.vendeur1, 2)
+        mouvement = devis.picking_ids.move_ids
+        mouvement.write({"location_dest_id": intersociete.id})
+        mouvement.write({"quantity": 30, "picked": True})
+        fait = mouvement.with_user(self.magasinier1).sudo()
+        with self.env.cr.savepoint():
+            mouvement._action_done()
+            self.assertEqual(devis.order_line.qty_delivered, 30)
+            self._refuse(fait._quinc_verifie_les_livraisons, message=self.TROP_LIVRE)
+        for utilisateur in self.magasinier1 | self.responsable1:
+            bon = self._confirme(self.vendeur1, 1, self.autre).picking_ids
+
+            def separe():
+                self._comme(bon.move_ids, utilisateur).write({"quantity": 30, "picked": True})
+                self._comme(bon.move_ids, utilisateur).write({"location_dest_id": rayon.id})
+                self._comme(bon.move_line_ids, utilisateur).write(
+                    {"location_dest_id": clients.id})
+                self._comme(bon, utilisateur).button_validate()
+
+            with self.subTest(utilisateur=utilisateur.login):
+                self._refuse(separe, message=self.TROP_LIVRE)
+
     def test_facture_liee_a_la_main(self):
         facture = self._facture(900000, self.autre)
         lien = {"invoice_lines": [Command.link(facture.invoice_line_ids.id)]}
