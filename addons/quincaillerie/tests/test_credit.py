@@ -808,6 +808,24 @@ class TestCredit(QuincSecurityCommon):
                          (300000, 300000))
         self.assertEqual((devis.state, self._dette(self.sans_plafond)), ("sale", 0))
 
+    def test_remboursement_hors_de_la_caisse(self):
+        """Commencé depuis la liste des commandes, il ne s'y paie qu'avec le propriétaire."""
+        _devis, vente = self._devis_paye("quinc-hors-caisse")
+        especes = vente.payment_ids.payment_method_id
+
+        def paie(utilisateur):
+            action = self._comme(vente, utilisateur).refund()
+            self._comme(self.env["pos.make.payment"], utilisateur).with_context(
+                active_id=action["res_id"]).create({
+                    "config_id": vente.config_id.id, "amount": -300000,
+                    "payment_method_id": especes.id}).check()
+            return self.env["pos.order"].browse(action["res_id"])
+
+        # Odoo n'ouvre pas cet assistant au vendeur.
+        self._refuse_l_acces(lambda: paie(self.vendeur1))
+        self._refuse_l_acces(lambda: paie(self.responsable1), "s'enregistre à la caisse")
+        self.assertEqual(paie(self.patron).state, "paid")
+
     def test_ticket_encaisse_fige(self):
         """Tout ce qui dit qu'un devis a été payé, ticket et lignes."""
         devis, vente = self._devis_paye("quinc-fige-1")

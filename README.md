@@ -309,6 +309,15 @@ Limites :
 - **la dette d'une commande confirmée reste à son client** : hors propriétaire, on ne change ni le
   client ni l'adresse de facturation, et on ne détache pas de sa société un contact qui a un
   plafond. Une commande annulée après livraison compte encore pour ce qui est livré ;
+- **on ne livre que ce qui est commandé** : hors propriétaire, une livraison plus grande que la
+  commande, ou avec un article ajouté, est refusée. Le vendeur augmente d'abord la commande, ce qui
+  contrôle le crédit. Pour un échange, recevez le retour avant de livrer le remplacement. La
+  quantité livrée ne se saisit pas à la main sur la commande : un service (pose, transport) qui se
+  facture à la quantité livrée demande donc le propriétaire ;
+- **une vente encaissée ne change plus**, sauf par le propriétaire : ni ses articles, ni ses prix, ni
+  ses paiements. Un paiement s'enregistre seulement sur l'écran de caisse. Une erreur de moyen de
+  paiement se corrige donc avec le propriétaire, et un remboursement se fait à la caisse : commencé
+  depuis la liste des commandes (« Retourner les produits »), il ne peut pas y être payé ;
 - **le propriétaire règle les caisses** (tarif proposé, moyens de paiement, coupures de monnaie,
   imprimantes…) : les autres rôles les ouvrent, vendent et les clôturent, sans pouvoir changer leurs
   réglages ;
