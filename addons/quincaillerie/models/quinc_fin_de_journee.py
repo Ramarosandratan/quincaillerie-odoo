@@ -58,8 +58,8 @@ class QuincFinDeJournee(models.TransientModel):
         for fiche in self:
             if not fiche.warehouse_id or not fiche.jour:
                 fiche.update({
-                    "caisse": 0, "mouvements": 0, "ecarts": 0, "reglements": 0, "total_a_trouver": 0,
-                    "nouveaux_credits": 0, "detail": False})
+                    "caisse": 0, "mouvements": 0, "ecarts": 0, "reglements": 0,
+                    "total_a_trouver": 0, "nouveaux_credits": 0, "detail": False})
                 continue
             fiche._quinc_verifie_acces()
             par_moyen = fiche._quinc_caisse_par_moyen()

@@ -6,8 +6,8 @@ from .account_move import FUSEAU
 
 class QuincCreditEnCours(models.Model):
     """Une ligne par facture ouverte, et une par avoir pas encore déduit, en négatif : le total
-    d'un client est ce qu'il doit pour ce qui est facturé. Les tranches de retard sont des colonnes : la liste
-    groupée par client en donne les totaux."""
+    d'un client est ce qu'il doit pour ce qui est facturé. Les tranches de retard sont des
+    colonnes : la liste groupée par client en donne les totaux."""
     _name = "quinc.credit.en.cours"
     _description = "Crédit en cours"
     _auto = False
@@ -27,7 +27,8 @@ class QuincCreditEnCours(models.Model):
     retard = fields.Integer("Jours de retard", readonly=True, aggregator="max")
     reste_du = fields.Monetary("Reste dû", readonly=True)
     tranche_0_30 = fields.Monetary(
-        "0-30 jours", readonly=True, help="Pas encore échu, ou depuis 30 jours au plus. Les avoirs y sont déduits.")
+        "0-30 jours", readonly=True,
+        help="Pas encore échu, ou depuis 30 jours au plus. Les avoirs y sont déduits.")
     tranche_31_60 = fields.Monetary("31-60 jours", readonly=True)
     tranche_61_90 = fields.Monetary("61-90 jours", readonly=True)
     tranche_plus_90 = fields.Monetary("Plus de 90 jours", readonly=True)

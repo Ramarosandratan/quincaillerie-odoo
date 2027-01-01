@@ -497,7 +497,8 @@ class TestFacture(QuincFactureCommon):
                         "changement": lambda: Saisies.onchange(
                             {"move_id": facture.id}, ["move_id"], {champ: {}}),
                         "ouverture": lambda: Saisies.with_context(
-                            default_move_id=facture.id).onchange({}, [], {"move_id": {}, champ: {}}),
+                            default_move_id=facture.id).onchange(
+                                {}, [], {"move_id": {}, champ: {}}),
                     }.items():
                         with self.subTest(utilisateur=utilisateur.login, facture=facture.name,
                                           champ=champ, geste=geste):
